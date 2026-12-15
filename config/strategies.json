@@ -1,0 +1,22 @@
+{
+  "rookie": {
+    "name": "Rookie",
+    "designedFor": "Finding a niche and building confidence",
+    "preferredMissions": ["answer-question", "join-conversation", "original-post"]
+  },
+  "connector": {
+    "name": "Connector",
+    "designedFor": "Building peer relationships",
+    "preferredMissions": ["follow-up", "join-conversation", "distinct-threads"]
+  },
+  "creator": {
+    "name": "Creator",
+    "designedFor": "Developing recognizable ideas",
+    "preferredMissions": ["original-post", "join-conversation", "answer-question"]
+  },
+  "builder": {
+    "name": "Builder",
+    "designedFor": "Learning from people who could use a product or free resource",
+    "preferredMissions": ["problem-conversation", "follow-up", "original-post"]
+  }
+}

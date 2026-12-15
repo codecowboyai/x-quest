@@ -1,0 +1,16 @@
+{
+  "softPerLocalDay": 8,
+  "hardPerLocalDay": 12,
+  "plannedSyncsPerDay": 2,
+  "cachedProfileDays": 7,
+  "notes": "Application policy, not an X platform limit. Two full syncs are reserved for morning and evening (up to four reads total). Optional daytime activity checks and batched watchlist checks share the 8 soft / 12 hard app budget. A watchlist scan runs only when the Bot can query the approved list in one supported public read; otherwise it is deferred and reported. Premium status does not raise limits.",
+  "fastUpdateChecksPerDayMax": 2,
+  "authorWatchlistChecksPerDayMax": 2,
+  "authorWatchlistMaxAccounts": 15,
+  "maxReadsPerBatchedWatchlistCheck": 1,
+  "scheduledReadsPerFullSync": 2,
+  "reserveScheduledSyncSlots": [
+    "morning",
+    "evening"
+  ]
+}

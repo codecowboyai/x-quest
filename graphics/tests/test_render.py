@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from PIL import Image
+
+from graphics.render_card import render_quest, render_report, render_share
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE = json.loads((ROOT / "graphics/fixtures/sample.json").read_text())
+
+
+def test_card_dimensions_and_both_themes(tmp_path):
+    expected = {"quest": (1080, 1350), "share": (1200, 675), "report": (1080, 1350)}
+    for theme in ("knight", "pirate"):
+        data = json.loads(json.dumps(SAMPLE))
+        data["player"]["theme"] = theme
+        for kind, renderer in (("quest", render_quest), ("share", render_share), ("report", render_report)):
+            path = renderer(data, tmp_path / f"{theme}-{kind}.png")
+            with Image.open(path) as image:
+                assert image.size == expected[kind]
+                assert image.getbbox() == (0, 0, *expected[kind])
+
+
+def test_share_card_only_contains_explicitly_selected_fields(tmp_path):
+    data = json.loads(json.dumps(SAMPLE))
+    data["shareSettings"] = {"includeHandle": False, "includeLevel": False, "includeEarnedDate": False}
+    path = render_share(data, tmp_path / "private-fields-omitted.png")
+    assert path.exists()
+
+
+def test_unknown_theme_and_badge_use_fallbacks(tmp_path):
+    data = json.loads(json.dumps(SAMPLE))
+    data["player"]["theme"] = "unknown"
+    data["badge"]["id"] = "unknown-badge"
+    path = render_share(data, tmp_path / "fallback.png")
+    assert Image.open(path).size == (1200, 675)

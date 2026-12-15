@@ -1,0 +1,351 @@
+"""Render quest, share, report, and public-post alert cards from JSON. No network."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+import warnings
+
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST_PATH = ROOT / "graphics/assets/manifest.json"
+
+
+def _manifest() -> dict:
+    return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+
+
+def _rgb(value: str) -> tuple[int, int, int]:
+    value = value.lstrip("#")
+    return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
+
+
+def _font(size: int, bold: bool = False):
+    # Avenir Next gives cards a warm, contemporary voice on macOS; portable fallbacks
+    # keep the renderer usable on Linux and Windows without bundling proprietary fonts.
+    avenir = "/System/Library/Fonts/Avenir Next.ttc"
+    candidates = ([(avenir, 0), ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 0), ("DejaVuSans-Bold.ttf", 0)]
+                  if bold else [(avenir, 7), ("/System/Library/Fonts/Supplemental/Arial.ttf", 0), ("DejaVuSans.ttf", 0)])
+    for name, index in candidates:
+        try:
+            return ImageFont.truetype(name, size=size, index=index)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow versions before scalable default fonts.
+        return ImageFont.load_default()
+
+
+def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
+    text = str(text or "—")
+    if max_width is None:
+        draw.text(xy, text, font=font, fill=fill)
+        return
+    words = text.split()
+    lines, line = [], ""
+    for word in words:
+        trial = f"{line} {word}".strip()
+        if draw.textbbox((0, 0), trial, font=font)[2] <= max_width or not line:
+            line = trial
+        else:
+            lines.append(line)
+            line = word
+    if line:
+        lines.append(line)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        tail = lines[-1]
+        while tail and draw.textbbox((0, 0), tail + "…", font=font)[2] > max_width:
+            tail = tail[:-1]
+        lines[-1] = tail.rstrip() + "…"
+    y = xy[1]
+    for content in lines:
+        draw.text((xy[0], y), content, font=font, fill=fill)
+        box = draw.textbbox((xy[0], y), content, font=font)
+        y = box[3] + spacing
+
+
+def _canvas(card_type: str, theme_name: str):
+    manifest = _manifest()
+    theme_name = theme_name if theme_name in manifest["palettes"] else "knight"
+    palette = {key: _rgb(value) if key != "rarity" else {k: _rgb(v) for k, v in value.items()} for key, value in manifest["palettes"][theme_name].items()}
+    width, height = manifest["cards"][card_type]["size"]
+    scale = 2
+    background_rel = manifest["assets"]["backgrounds"][theme_name][card_type]
+    background_path = ROOT / "graphics" / background_rel
+    if background_path.exists():
+        background = Image.open(background_path).convert("RGB").resize((width * scale, height * scale))
+    else:
+        background = Image.new("RGB", (width * scale, height * scale), palette["bg"])
+        if not background_path.exists():
+            warnings.warn(f"Missing background {background_path}; using a solid fallback.", RuntimeWarning)
+    # Add restrained geometric accents so cards remain legible with missing art.
+    draw = ImageDraw.Draw(background, "RGBA")
+    draw.ellipse((width * scale - 320, -220, width * scale + 200, 300), outline=(*palette["accent"], 48), width=5)
+    draw.ellipse((width * scale - 280, -180, width * scale + 160, 260), outline=(*palette["accent"], 30), width=4)
+    return background, draw, palette, manifest["cards"][card_type]["boxes"], scale, manifest
+
+
+def _panel(draw, box, palette, scale, radius=22):
+    x, y, w, h = box
+    draw.rounded_rectangle((x*scale, y*scale, (x+w)*scale, (y+h)*scale), radius=radius*scale, fill=(*palette["panel"], 236), outline=(*palette["accent"], 65), width=2*scale)
+
+
+def _finish(image: Image.Image, out: str | Path, target_size: tuple[int, int]) -> Path:
+    path = Path(out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = image.resize(target_size, Image.Resampling.LANCZOS)
+    image.save(path, "PNG", optimize=True)
+    return path
+
+
+def render_quest(data: dict, out: str | Path) -> Path:
+    image, draw, p, _, s, manifest = _canvas("quest", data.get("player", {}).get("theme", "knight"))
+    width, height = manifest["cards"]["quest"]["size"]
+    quests = data.get("quests", [])
+    quest = next((row for row in quests if row.get("status") != "verified"), quests[0] if quests else {})
+    cleared = quest.get("status") == "verified"
+    accent, success, text, muted = p["accent"], p["success"], p["text"], p["muted"]
+    gold = (255, 211, 120) if data.get("player", {}).get("theme") == "knight" else (255, 196, 112)
+
+    # Rich atmospheric glow behind the conversation token.
+    glow = Image.new("RGBA", image.size, (0,0,0,0))
+    gd = ImageDraw.Draw(glow)
+    cx, cy = 850*s, 340*s
+    gd.ellipse((cx-230*s,cy-230*s,cx+230*s,cy+230*s),fill=(*accent,50))
+    gd.ellipse((cx-150*s,cy-150*s,cx+150*s,cy+150*s),fill=(*success,35))
+    glow=glow.filter(ImageFilter.GaussianBlur(68*s))
+    image=image.convert("RGBA");image.alpha_composite(glow);draw=ImageDraw.Draw(image,"RGBA")
+
+    # Brand and date occupy one compact row.
+    draw.rounded_rectangle((64*s,62*s,112*s,110*s),radius=15*s,fill=(*accent,255))
+    _text(draw,(74*s,75*s),"XQ",_font(17*s,True),p["bg"])
+    _text(draw,(129*s,67*s),"X QUEST",_font(19*s,True),text)
+    _text(draw,(129*s,91*s),"DAILY MISSION",_font(15*s,True),muted)
+    raw_date=str(data.get("date","TODAY"))
+    try:
+        from datetime import date as _date
+        date_label=_date.fromisoformat(raw_date).strftime("%a  ·  %b %-d").upper()
+    except (ValueError,TypeError): date_label=raw_date.upper()
+    draw.rounded_rectangle((742*s,66*s,1016*s,112*s),radius=22*s,fill=(*p["panel"],225),outline=(*accent,95),width=1*s)
+    _text(draw,(763*s,80*s),date_label,_font(15*s,True),text)
+
+    # Oversized quest type, title and orbital conversation illustration.
+    draw.rounded_rectangle((66*s,156*s,260*s,202*s),radius=20*s,fill=(*p["panel"],245),outline=(*accent,180),width=2*s)
+    _text(draw,(84*s,170*s),"TODAY’S QUEST",_font(18*s,True),text,max_width=166*s,max_lines=1)
+    title=quest.get("title","One good move beats ten noisy ones.")
+    _text(draw,(66*s,216*s),title,_font(54*s,True),text,max_width=675*s,max_lines=3,spacing=8*s)
+    brief=quest.get("brief","A useful action, a clear win, then back to your day.")
+    _text(draw,(70*s,414*s),brief,_font(25*s),muted,max_width=630*s,max_lines=3,spacing=9*s)
+
+    # A luminous speech token gives this a game identity without retro UI chrome.
+    rings=Image.new("RGBA",image.size,(0,0,0,0));rd=ImageDraw.Draw(rings)
+    for radius,alpha,width_px in ((176,38,2),(148,70,2),(116,80,1)):
+        rd.ellipse(((cx-radius*s),(cy-radius*s),(cx+radius*s),(cy+radius*s)),outline=(*accent,alpha),width=width_px*s)
+    for angle in range(0,360,45):
+        import math
+        rad=math.radians(angle); px=cx+176*s*math.cos(rad);py=cy+176*s*math.sin(rad)
+        rd.ellipse((px-4*s,py-4*s,px+4*s,py+4*s),fill=(*(success if angle%90 else accent),230))
+    image.alpha_composite(rings);draw=ImageDraw.Draw(image,"RGBA")
+    bubble_box=(cx-92*s,cy-72*s,cx+92*s,cy+66*s)
+    draw.rounded_rectangle(bubble_box,radius=34*s,fill=(226,255,250,245),outline=(*accent,255),width=3*s)
+    draw.polygon(((cx-38*s,cy+55*s),(cx-64*s,cy+95*s),(cx+2*s,cy+64*s)),fill=(226,255,250,245))
+    for idx,dx in enumerate((-35,0,35)):
+        rr=10*s if idx==1 else 8*s
+        draw.ellipse((cx+dx-rr,cy-rr,cx+dx+rr,cy+rr),fill=(*p["bg"],255))
+    draw.ellipse((cx+55*s,cy-111*s,cx+69*s,cy-97*s),fill=(*gold,255))
+
+    # One clear coaching note, then a bold, verifiable checkpoint.
+    draw.rounded_rectangle((66*s,552*s,1014*s,710*s),radius=23*s,fill=(*p["panel"],235),outline=(*accent,78),width=2*s)
+    draw.rounded_rectangle((87*s,574*s,130*s,617*s),radius=11*s,fill=(*accent,35))
+    draw.line((99*s,603*s,117*s,585*s),fill=(*accent,255),width=3*s)
+    draw.line((109*s,585*s,117*s,585*s,117*s,593*s),fill=(*accent,255),width=3*s,joint="curve")
+    _text(draw,(147*s,579*s),"WHY THIS FITS",_font(19*s,True),accent)
+    why=quest.get("whyItFits","A useful contribution helps you build real conversations.")
+    _text(draw,(87*s,630*s),why,_font(25*s),text,max_width=875*s,max_lines=2,spacing=8*s)
+
+    # Checkpoint panel uses green to signal a real completion condition.
+    draw.rounded_rectangle((66*s,728*s,1014*s,917*s),radius=23*s,fill=(10,26,32,239),outline=(*success,115),width=2*s)
+    draw.rounded_rectangle((88*s,750*s,136*s,798*s),radius=13*s,fill=(*success,35),outline=(*success,100),width=1*s)
+    draw.line((100*s,773*s,109*s,783*s,125*s,761*s),fill=(*success,255),width=4*s,joint="curve")
+    _text(draw,(154*s,756*s),"CHECKPOINT",_font(19*s,True),success)
+    win=quest.get("winCondition","The relevant public activity appears in a verified sync.")
+    _text(draw,(88*s,815*s),win,_font(26*s,True),text,max_width=880*s,max_lines=3,spacing=8*s)
+
+    # Bright reward footer acts as a satisfying payoff and closes the composition.
+    reward_colors=((255,190,108),(255,128,139))
+    reward_tile=Image.new("RGBA",(948*s,246*s),(0,0,0,0)); rd=ImageDraw.Draw(reward_tile)
+    for yy in range(246*s):
+        t=yy/max(1,246*s-1)
+        color=tuple(round(reward_colors[0][i]*(1-t)+reward_colors[1][i]*t) for i in range(3))
+        rd.line((0,yy,948*s,yy),fill=(*color,255))
+    mask=Image.new("L",reward_tile.size,0);ImageDraw.Draw(mask).rounded_rectangle((0,0,948*s-1,228*s-1),radius=26*s,fill=255)
+    image.alpha_composite(Image.composite(reward_tile,Image.new("RGBA",reward_tile.size,(0,0,0,0)),mask),(66*s,939*s))
+    draw=ImageDraw.Draw(image,"RGBA")
+    xp=max(0,int(quest.get("xp",0)));pace=str(quest.get("effort") or "15–20")
+    _text(draw,(100*s,967*s),"VERIFIED REWARD",_font(19*s,True),(30,24,34))
+    _text(draw,(98*s,1010*s),f"+{xp} XP",_font(65*s,True),(30,24,34))
+    _text(draw,(100*s,1092*s),"GOOD CONVERSATIONS > GRINDING",_font(17*s,True),(58,39,45))
+    draw.rounded_rectangle((676*s,963*s,985*s,1161*s),radius=20*s,fill=(15,25,39,235),outline=(255,255,255,82),width=1*s)
+    _text(draw,(704*s,982*s),"TIME BUDGET",_font(16*s,True),muted)
+    _text(draw,(704*s,1022*s),f"{pace}",_font(40*s,True),text)
+    _text(draw,(704*s,1074*s),"MINUTES  ·  YOUR PACE",_font(15*s,True),muted)
+    # Tiny playful sign-off, never louder than the mission itself.
+    signoff="NICELY DONE. THE FEED CAN FEND FOR ITSELF." if cleared else "DO THE HUMAN THING. LET THE FEED COPE."
+    _text(draw,(68*s,1244*s),signoff,_font(16*s,True),muted)
+    _text(draw,(790*s,1244*s),"X QUEST  ·  OPEN SOURCE",_font(15*s,True),muted)
+    return _finish(image,out,tuple(manifest["cards"]["quest"]["size"]))
+
+
+def render_post_alert(data: dict, out: str | Path) -> Path:
+    """Render an opt-in, public-post opportunity card; it never sends a reply."""
+    image, draw, p, _, s, manifest = _canvas("post", data.get("player", {}).get("theme", "knight"))
+    alert = data.get("alert", data)
+    accent, success, text, muted = p["accent"], p["success"], p["text"], p["muted"]
+    date_text = str(alert.get("createdAt", data.get("date", "")))[:10]
+    try:
+        from datetime import date as _date, datetime as _datetime
+        from zoneinfo import ZoneInfo
+        stamp = _datetime.fromisoformat(str(alert["createdAt"]).replace("Z", "+00:00"))
+        zone_name = data.get("player", {}).get("timeZone", "UTC")
+        stamp = stamp.astimezone(ZoneInfo(zone_name))
+        date_text = f"{stamp.strftime('%b %d').replace(' 0', ' ')}  ·  {stamp.strftime('%I:%M %p').lstrip('0')} {stamp.tzname()}".upper()
+    except (ValueError, TypeError, KeyError, OSError):
+        try:
+            from datetime import date as _date
+            date_text = _date.fromisoformat(date_text).strftime("%b %d").replace(" 0", " ").upper()
+        except (ValueError, TypeError):
+            pass
+
+    draw.rounded_rectangle((64*s,62*s,112*s,110*s),radius=15*s,fill=(*accent,255))
+    _text(draw,(74*s,75*s),"XQ",_font(17*s,True),p["bg"])
+    _text(draw,(129*s,67*s),"X QUEST",_font(19*s,True),text)
+    _text(draw,(129*s,91*s),"CONVERSATION RADAR",_font(15*s,True),muted)
+    draw.rounded_rectangle((786*s,66*s,1016*s,112*s),radius=22*s,fill=(*p["panel"],235),outline=(*success,115),width=2*s)
+    _text(draw,(808*s,80*s),"NEW SIGNAL",_font(16*s,True),success)
+
+    draw.rounded_rectangle((66*s,151*s,392*s,198*s),radius=20*s,fill=(*accent,25),outline=(*accent,100),width=1*s)
+    _text(draw,(83*s,165*s),"POSSIBLE CONVERSATION",_font(16*s,True),accent)
+
+    author_name=str(alert.get("authorName", "A creator you follow"))[:80]
+    handle=str(alert.get("authorHandle", "@author"))[:64]
+    avatar=author_name.strip()[:1].upper() or "@"
+    draw.ellipse((68*s,225*s,132*s,289*s),fill=(*accent,255))
+    _text(draw,(88*s,238*s),avatar,_font(26*s,True),p["bg"])
+    _text(draw,(154*s,226*s),author_name,_font(24*s,True),text,max_width=660*s,max_lines=1)
+    _text(draw,(154*s,260*s),handle,_font(19*s),muted,max_width=600*s,max_lines=1)
+    topic=str(alert.get("topic", "Your topics"))[:48]
+    draw.rounded_rectangle((790*s,235*s,1012*s,279*s),radius=20*s,fill=(18,31,46,255),outline=(*accent,85),width=1*s)
+    _text(draw,(808*s,248*s),topic.upper(),_font(13*s,True),accent,max_width=184*s,max_lines=1)
+
+    # The post itself is the visual centerpiece; preserve its public wording as evidence.
+    draw.rounded_rectangle((66*s,318*s,1014*s,685*s),radius=27*s,fill=(17,31,47,246),outline=(184,210,230,50),width=2*s)
+    _text(draw,(91*s,340*s),"“",_font(72*s,True),accent)
+    post_text=str(alert.get("text", ""))[:1000]
+    _text(draw,(102*s,394*s),post_text,_font(30*s),text,max_width=850*s,max_lines=7,spacing=11*s)
+    draw.line((100*s,625*s,980*s,625*s),fill=(184,210,230,42),width=1*s)
+    _text(draw,(102*s,641*s),f"PUBLIC POST  ·  {date_text}",_font(16*s,True),muted)
+
+    draw.rounded_rectangle((66*s,717*s,1014*s,872*s),radius=22*s,fill=(*p["panel"],238),outline=(*accent,80),width=1*s)
+    _text(draw,(91*s,740*s),"WHY IT MAY FIT",_font(18*s,True),accent)
+    why=str(alert.get("whyRelevant", ""))[:260]
+    _text(draw,(91*s,779*s),why,_font(24*s),text,max_width=886*s,max_lines=2,spacing=8*s)
+
+    draw.rounded_rectangle((66*s,896*s,1014*s,1118*s),radius=22*s,fill=(10,26,32,239),outline=(*success,95),width=2*s)
+    _text(draw,(91*s,919*s),"IF YOU WANT TO JOIN IN",_font(18*s,True),success)
+    angle=str(alert.get("suggestedAngle", ""))[:320]
+    _text(draw,(91*s,962*s),angle,_font(25*s,True),text,max_width=886*s,max_lines=3,spacing=9*s)
+
+    # Card preview is visual; the Bot message should attach the verified clickable post URL.
+    draw.rounded_rectangle((66*s,1144*s,1014*s,1233*s),radius=24*s,fill=(*accent,255))
+    draw.ellipse((91*s,1165*s,133*s,1207*s),fill=(*p["bg"],255))
+    draw.line((106*s,1186*s,119*s,1186*s),fill=(*accent,255),width=3*s)
+    draw.line((114*s,1180*s,120*s,1186*s,114*s,1192*s),fill=(*accent,255),width=3*s)
+    _text(draw,(153*s,1170*s),"OPEN THE THREAD ON X",_font(21*s,True),p["bg"])
+    _text(draw,(68*s,1263*s),"A conversation idea, not homework. No reply was sent.",_font(16*s,True),muted)
+    _text(draw,(790*s,1263*s),"X QUEST  ·  PUBLIC SIGNAL",_font(13*s,True),muted)
+    return _finish(image,out,tuple(manifest["cards"]["post"]["size"]))
+
+
+def render_share(data: dict, out: str | Path) -> Path:
+    image, draw, p, b, s, manifest = _canvas("share", data.get("player", {}).get("theme", "knight"))
+    badge=data.get("badge",{});badge_id=badge.get("id","default")
+    if badge_id not in manifest["badgeMappings"]:
+        warnings.warn(f"Unknown badge {badge_id}; using the default mapping.",RuntimeWarning)
+    mapping=manifest["badgeMappings"].get(badge_id,manifest["badgeMappings"]["default"])
+    badge_path=ROOT/"graphics"/mapping["art"]
+    x,y,w,h=b["badge"]
+    draw.rounded_rectangle((x*s,y*s,(x+w)*s,(y+h)*s),radius=30*s,fill=(*p["panel"],235),outline=(*p["accent"],80),width=2*s)
+    glow=Image.new("RGBA",image.size,(0,0,0,0));glow_draw=ImageDraw.Draw(glow)
+    glow_draw.ellipse(((x+38)*s,(y+90)*s,(x+w-38)*s,(y+h-90)*s),fill=(*p["accent"],34))
+    glow=glow.filter(ImageFilter.GaussianBlur(28*s));image=image.convert("RGBA");image.alpha_composite(glow);draw=ImageDraw.Draw(image,"RGBA")
+    if badge_path.exists():
+        icon=Image.open(badge_path).convert("RGBA").resize((230*s,230*s),Image.Resampling.LANCZOS)
+        image.alpha_composite(icon,(int((x+(w-230)/2)*s),int((y+(h-230)/2)*s))) if image.mode=="RGBA" else image.paste(icon,(int((x+(w-230)/2)*s),int((y+(h-230)/2)*s)),icon)
+        draw=ImageDraw.Draw(image,"RGBA")
+    else:
+        warnings.warn(f"Missing badge art {badge_path}; drawing a generic badge.",RuntimeWarning)
+        draw.regular_polygon((int((x+w/2)*s),int((y+h/2)*s),95*s),n_sides=6,rotation=30,fill=(*p["accent"],255))
+    color=p["rarity"].get(badge.get("rarity",mapping["rarity"]),p["accent"])
+    _text(draw,(b["title"][0]*s,b["title"][1]*s),badge.get("name",mapping["title"]),_font(46*s,True),p["text"],max_width=b["title"][2]*s,max_lines=2)
+    _text(draw,(b["description"][0]*s,b["description"][1]*s),badge.get("description","A verified milestone."),_font(23*s),p["muted"],max_width=b["description"][2]*s,max_lines=3)
+    settings=data.get("shareSettings",{});player=data.get("player",{})
+    if settings.get("includeHandle") and player.get("handle"):
+        _text(draw,(b["handle"][0]*s,b["handle"][1]*s),player["handle"],_font(22*s,True),color,max_width=b["handle"][2]*s,max_lines=1)
+    if settings.get("includeLevel"):
+        _text(draw,(b["level"][0]*s,b["level"][1]*s),f"LEVEL {player.get('level',1)}",_font(21*s,True),p["text"],max_width=b["level"][2]*s,max_lines=1)
+    if settings.get("includeEarnedDate"):
+        _text(draw,(b["earned"][0]*s,b["earned"][1]*s),f"EARNED {badge.get('earnedAt','—')}",_font(15*s,True),p["muted"],max_width=b["earned"][2]*s,max_lines=1)
+    _text(draw,(b["footer"][0]*s,b["footer"][1]*s),"X QUEST  ·  OPEN SOURCE",_font(15*s,True),p["muted"])
+    return _finish(image,out,tuple(manifest["cards"]["share"]["size"]))
+
+
+def render_report(data: dict, out: str | Path) -> Path:
+    image, draw, p, b, s, _ = _canvas("report", data.get("player", {}).get("theme", "knight"))
+    _text(draw,(b["title"][0]*s,b["title"][1]*s),"EVENING REPORT",_font(42*s,True),p["text"])
+    _text(draw,(b["date"][0]*s,b["date"][1]*s),data.get("date","—"),_font(18*s,True),p["muted"])
+    _panel(draw,b["hero"],p,s);x,y,w,h=b["hero"]
+    report=data.get("report",{})
+    _text(draw,((x+30)*s,(y+31)*s),f"+{int(report.get('xpEarned',0))} XP",_font(50*s,True),p["accent"])
+    completed=int(report.get("completedQuests",0));_text(draw,((x+30)*s,(y+105)*s),f"{completed} quest{'s' if completed != 1 else ''} verified",_font(23*s,True),p["text"])
+    _text(draw,((x+30)*s,(y+154)*s),"Verified activity earns rewards; follower change is not attributed to a quest.",_font(16*s),p["muted"],max_width=(w-60)*s,max_lines=2)
+    follower_change = data.get("follower",{}).get("change")
+    follower_label = f"{follower_change:+,}" if isinstance(follower_change, int) else "—"
+    for key,label,value in (("streak","STREAK",data.get("streak",{}).get("current",0)),("follower","FOLLOWER CHANGE",follower_label)):
+        _panel(draw,b[key],p,s);x,y,w,h=b[key];_text(draw,(x*s+24*s,y*s+17*s),label,_font(14*s,True),p["muted"]);_text(draw,(x*s+24*s,y*s+45*s),str(value),_font(27*s,True),p["accent"])
+    badge=data.get("badge")
+    if badge:
+        _panel(draw,b["badge"],p,s);x,y,w,h=b["badge"]
+        _text(draw,((x+28)*s,(y+24)*s),f"BADGE UNLOCKED  ·  {badge.get('name','Achievement')}",_font(22*s,True),p["accent"],max_width=(w-55)*s,max_lines=1)
+        _text(draw,((x+28)*s,(y+70)*s),badge.get("description","Verified milestone"),_font(16*s),p["text"],max_width=(w-55)*s,max_lines=3)
+    _panel(draw,b["summary"],p,s);x,y,w,h=b["summary"]
+    _text(draw,((x+28)*s,(y+25)*s),"TODAY’S NOTES",_font(15*s,True),p["accent"])
+    notes=[q.get("title","Quest") for q in data.get("quests",[])[:3] if q.get("status")=="verified"]
+    body="\n".join(f"• {q}" for q in notes) or "No quest verified today; pending or unavailable evidence remains open."
+    _text(draw,((x+28)*s,(y+64)*s),body,_font(17*s),p["text"],max_width=(w-56)*s,max_lines=6,spacing=12)
+    best=report.get("bestReply")
+    if best:
+        _text(draw,((x+28)*s,(y+170)*s),f"Evidence note: {best}",_font(14*s),p["muted"],max_width=(w-56)*s,max_lines=3)
+    _text(draw,(b["footer"][0]*s,b["footer"][1]*s),"X QUEST  ·  OPEN DASHBOARD",_font(15*s,True),p["muted"])
+    return _finish(image,out,tuple(_manifest()["cards"]["report"]["size"]))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser=argparse.ArgumentParser(description="Render a synthetic X Quest card")
+    parser.add_argument("kind",choices=["quest","share","report","post"])
+    parser.add_argument("--data",default="fixtures/demo/card.json")
+    parser.add_argument("--out",required=True)
+    args=parser.parse_args(argv)
+    data=json.loads(Path(args.data).read_text(encoding="utf-8"))
+    renderer={"quest":render_quest,"share":render_share,"report":render_report,"post":render_post_alert}[args.kind]
+    renderer(data,args.out)
+    print(Path(args.out).resolve())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

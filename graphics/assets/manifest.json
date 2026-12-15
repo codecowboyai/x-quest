@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "palettes": {
+    "knight": {
+      "bg": "#0b1424",
+      "panel": "#14263b",
+      "accent": "#30d9e8",
+      "text": "#f4f7fb",
+      "muted": "#aab9ca",
+      "success": "#71e0b0",
+      "rarity": {
+        "common": "#91a5b7",
+        "uncommon": "#54c9ab",
+        "rare": "#65a9f4",
+        "epic": "#ba8df2"
+      }
+    },
+    "pirate": {
+      "bg": "#11131d",
+      "panel": "#1c202c",
+      "accent": "#ffad78",
+      "text": "#f5f2ed",
+      "muted": "#b7ad9f",
+      "success": "#95dda5",
+      "rarity": {
+        "common": "#b7ad9f",
+        "uncommon": "#95dda5",
+        "rare": "#82b5ff",
+        "epic": "#d2a1ff"
+      }
+    }
+  },
+  "fonts": {
+    "title": "Avenir Next",
+    "body": "Avenir Next",
+    "accent": "Avenir Next",
+    "fallback": "DejaVu Sans / system"
+  },
+  "assets": {
+    "backgrounds": {
+      "knight": {
+        "quest": "assets/backgrounds/knight-quest.png",
+        "share": "assets/backgrounds/knight-share.png",
+        "report": "assets/backgrounds/knight-report.png",
+        "post": "assets/backgrounds/knight-quest.png"
+      },
+      "pirate": {
+        "quest": "assets/backgrounds/pirate-quest.png",
+        "share": "assets/backgrounds/pirate-share.png",
+        "report": "assets/backgrounds/pirate-report.png",
+        "post": "assets/backgrounds/pirate-quest.png"
+      }
+    },
+    "badges": {
+      "trailhead": "assets/badges/trailhead.png",
+      "conversation-starter": "assets/badges/conversation-starter.png",
+      "back-for-more": "assets/badges/back-for-more.png",
+      "bridge-builder": "assets/badges/bridge-builder.png",
+      "first-breakout": "assets/badges/first-breakout.png",
+      "steady-hand": "assets/badges/steady-hand.png",
+      "default": "assets/badges/default.png"
+    },
+    "levels": {
+      "1": "assets/levels/level-1.png",
+      "2": "assets/levels/level-2.png",
+      "3": "assets/levels/level-3.png",
+      "4": "assets/levels/level-4.png",
+      "5": "assets/levels/level-5.png",
+      "default": "assets/levels/default.png"
+    }
+  },
+  "cards": {
+    "quest": {
+      "size": [
+        1080,
+        1350
+      ],
+      "boxes": {
+        "title": [
+          72,
+          66,
+          936,
+          75
+        ],
+        "date": [
+          72,
+          142,
+          936,
+          30
+        ],
+        "identity": [
+          72,
+          220,
+          620,
+          110
+        ],
+        "level": [
+          830,
+          220,
+          178,
+          108
+        ],
+        "xp": [
+          72,
+          372,
+          936,
+          135
+        ],
+        "streak": [
+          72,
+          545,
+          450,
+          95
+        ],
+        "follower": [
+          558,
+          545,
+          450,
+          95
+        ],
+        "questStart": [
+          72,
+          700,
+          936,
+          135
+        ],
+        "footer": [
+          72,
+          1235,
+          936,
+          45
+        ]
+      }
+    },
+    "share": {
+      "size": [
+        1200,
+        675
+      ],
+      "boxes": {
+        "badge": [
+          82,
+          105,
+          300,
+          420
+        ],
+        "title": [
+          430,
+          135,
+          690,
+          95
+        ],
+        "description": [
+          430,
+          245,
+          690,
+          115
+        ],
+        "handle": [
+          430,
+          412,
+          690,
+          44
+        ],
+        "level": [
+          430,
+          470,
+          690,
+          50
+        ],
+        "earned": [
+          430,
+          530,
+          690,
+          36
+        ],
+        "footer": [
+          82,
+          615,
+          1036,
+          28
+        ]
+      }
+    },
+    "report": {
+      "size": [
+        1080,
+        1350
+      ],
+      "boxes": {
+        "title": [
+          72,
+          72,
+          936,
+          75
+        ],
+        "date": [
+          72,
+          145,
+          936,
+          30
+        ],
+        "hero": [
+          72,
+          225,
+          936,
+          230
+        ],
+        "streak": [
+          72,
+          490,
+          450,
+          95
+        ],
+        "follower": [
+          558,
+          490,
+          450,
+          95
+        ],
+        "badge": [
+          72,
+          640,
+          936,
+          170
+        ],
+        "summary": [
+          72,
+          850,
+          936,
+          285
+        ],
+        "footer": [
+          72,
+          1235,
+          936,
+          45
+        ]
+      }
+    },
+    "post": {
+      "size": [
+        1080,
+        1350
+      ],
+      "boxes": {}
+    }
+  },
+  "badgeMappings": {
+    "trailhead": {
+      "title": "Trailhead",
+      "rarity": "common",
+      "art": "assets/badges/trailhead.png"
+    },
+    "conversation-starter": {
+      "title": "Conversation Starter",
+      "rarity": "common",
+      "art": "assets/badges/conversation-starter.png"
+    },
+    "back-for-more": {
+      "title": "Back for More",
+      "rarity": "uncommon",
+      "art": "assets/badges/back-for-more.png"
+    },
+    "bridge-builder": {
+      "title": "Bridge Builder",
+      "rarity": "uncommon",
+      "art": "assets/badges/bridge-builder.png"
+    },
+    "first-breakout": {
+      "title": "First Breakout",
+      "rarity": "rare",
+      "art": "assets/badges/first-breakout.png"
+    },
+    "steady-hand": {
+      "title": "Steady Hand",
+      "rarity": "rare",
+      "art": "assets/badges/steady-hand.png"
+    },
+    "default": {
+      "title": "New Achievement",
+      "rarity": "common",
+      "art": "assets/badges/default.png"
+    }
+  },
+  "largeAccountThreshold": 10000,
+  "notes": "Quest share cards use a single privacy-preserving mission spotlight; no handle, follower count, or personal goal is included by default. All boxes use logical output pixels. Render at 2x and downsample with LANCZOS."
+}

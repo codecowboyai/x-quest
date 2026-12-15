@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/codecowboyai/x-quest/blob/main/skill/schema/observation.schema.json",
+  "title": "Normalized X Quest observation",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "localDate",
+    "observedAt",
+    "coverage",
+    "profile",
+    "activity"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "localDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "observedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "coverage": {
+      "enum": [
+        "verified",
+        "partial",
+        "unavailable"
+      ]
+    },
+    "profile": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "followers": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "observedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "activity": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/activityItem"
+          }
+        }
+      }
+    },
+    "conversationOutcomes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "postId",
+          "originalPost",
+          "repliedByOther"
+        ],
+        "properties": {
+          "postId": {
+            "type": "string"
+          },
+          "originalPost": {
+            "type": "boolean"
+          },
+          "repliedByOther": {
+            "type": "boolean"
+          },
+          "threadUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        }
+      }
+    },
+    "impressions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "postId",
+          "value"
+        ],
+        "properties": {
+          "postId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "sourceLinks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "publicSignals": {
+      "type": "object",
+      "description": "Optional results from opt-in public notification reads; omitted or unavailable data must not create alerts.",
+      "properties": {
+        "coverage": {
+          "enum": [
+            "verified",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "unansweredPublicReplies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "authorHandle",
+              "text",
+              "createdAt",
+              "url",
+              "verifiedUnanswered"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "authorHandle": {
+                "type": "string"
+              },
+              "authorName": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "verifiedUnanswered": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "authorPosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "authorHandle",
+              "text",
+              "createdAt",
+              "url",
+              "topic",
+              "whyRelevant",
+              "suggestedAngle"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "authorHandle": {
+                "type": "string"
+              },
+              "authorName": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "topic": {
+                "type": "string"
+              },
+              "whyRelevant": {
+                "type": "string"
+              },
+              "suggestedAngle": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "activityItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "original",
+            "reply",
+            "repost",
+            "quote",
+            "reply_received"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "threadId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replyRecipientId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri"
+        }
+      }
+    }
+  }
+}

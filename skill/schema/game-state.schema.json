@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/codecowboyai/x-quest/blob/main/skill/schema/game-state.schema.json",
+  "title": "X Quest game state",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "gameVersion",
+    "player",
+    "xp",
+    "snapshots",
+    "dailyRecords",
+    "awardLedger",
+    "achievements",
+    "contacts",
+    "budget",
+    "streak",
+    "dashboardPageId",
+    "supportMessageShown"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "gameVersion": {
+      "type": "string"
+    },
+    "player": {
+      "type": "object",
+      "required": [
+        "id",
+        "handle",
+        "strategy",
+        "pace",
+        "theme",
+        "timeZone"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "handle": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "topics": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string"
+          }
+        },
+        "strategy": {
+          "enum": [
+            "rookie",
+            "connector",
+            "creator",
+            "builder"
+          ]
+        },
+        "pace": {
+          "enum": [
+            "casual",
+            "standard",
+            "sprint"
+          ]
+        },
+        "theme": {
+          "enum": [
+            "knight",
+            "pirate"
+          ]
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "followerTarget": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "targetDate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "largeAccountThreshold": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "xp": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dailyRecords": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "awardLedger": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "achievements": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "contacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "budget": {
+      "type": "object"
+    },
+    "streak": {
+      "type": "object",
+      "required": [
+        "current",
+        "best",
+        "status"
+      ]
+    },
+    "dashboardPageId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "supportMessageShown": {
+      "type": "boolean"
+    },
+    "supportMessageShownAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "automation": {
+      "type": "object",
+      "properties": {
+        "schedule": {
+          "type": "object",
+          "properties": {
+            "morningSyncAt": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            "eveningSyncAt": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            "fastUpdateTimes": {
+              "type": "array",
+              "maxItems": 2,
+              "items": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              }
+            },
+            "timeZone": {
+              "type": "string"
+            }
+          }
+        },
+        "notifications": {
+          "type": "object",
+          "properties": {
+            "unansweredPublicReplies": {
+              "type": "boolean"
+            },
+            "authorPostOpportunities": {
+              "type": "boolean"
+            },
+            "delivery": {
+              "enum": [
+                "daytime_digest",
+                "evening_digest"
+              ]
+            },
+            "quietHours": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "authorWatchlist": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "required": [
+              "handle"
+            ],
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "topics": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "addedAt": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "alertLedger": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "pendingAlerts": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "url"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "reply_waiting",
+                  "author_post"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "localDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "authorHandle": {
+                "type": "string"
+              },
+              "authorName": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 520
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "topic": {
+                "type": "string"
+              },
+              "whyRelevant": {
+                "type": "string",
+                "maxLength": 240
+              },
+              "suggestedAngle": {
+                "type": "string",
+                "maxLength": 280
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

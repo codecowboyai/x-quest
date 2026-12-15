@@ -16,6 +16,9 @@ private-state/
 exports/
 *.export.json
 *.game-state.json
+/game-state.json
+*.json.bak
+*.json.lock
 
 # Logs and generated local artifacts
 logs/
@@ -35,3 +38,4 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+*.egg-info/

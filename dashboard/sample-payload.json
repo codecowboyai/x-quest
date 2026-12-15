@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "localDate": "2026-12-01",
+  "player": {"handle": "@demo_player", "strategy": "connector", "pace": "standard", "theme": "knight"},
+  "progress": {"level": 3, "xp": 214, "currentThreshold": 180, "nextThreshold": 320, "streak": {"current": 3, "best": 3, "status": "verified"}},
+  "quests": [
+    {"id": "synthetic-quest-1", "title": "Continue a conversation", "brief": "Ask one thoughtful follow-up in a thread you joined earlier this week.", "kind": "core", "status": "verified", "xp": 15, "evidenceIds": ["synthetic-reply-1"]},
+    {"id": "synthetic-quest-2", "title": "Join a useful conversation", "brief": "Add a specific example from experience.", "kind": "core", "status": "awaiting", "xp": 15, "evidenceIds": []}
+  ],
+  "badges": {"earned": [{"id": "trailhead", "name": "Trailhead", "rarity": "common", "description": "Complete your first verified core quest."}], "locked": [{"id": "conversation-starter", "name": "Conversation Starter", "rarity": "common", "description": "An observed original post receives a reply from another account."}]},
+  "followerTrend": [{"localDate": "2026-11-29", "observedAt": "2026-11-29T20:00:00Z", "followers": 244, "coverage": "verified"}, {"localDate": "2026-11-30", "observedAt": "2026-11-30T20:00:00Z", "followers": null, "coverage": "unavailable"}, {"localDate": "2026-12-01", "observedAt": "2026-12-01T20:00:00Z", "followers": 248, "coverage": "verified"}],
+  "latestReport": "1 of 2 core quests verified; +15 XP. Follower growth is a trend, not attributed to a quest.",
+  "sync": {"coverage": "partial", "lastSuccessfulAt": "2026-12-01T20:05:00Z", "usedReads": 4, "remainingReads": 8, "softLimit": 8, "hardLimit": 12, "deferred": ["reply-recipient classification"]},
+  "evidence": [{"label": "Synthetic conversation", "url": "https://example.com/synthetic/thread-1"}],
+  "historyTrimmed": false
+}

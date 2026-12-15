@@ -1,31 +1,39 @@
 # X Quest
 
-X Quest turns growing on X into a daily RPG: choose a strategy and pace, get quests that fit your goals, and see what you accomplished. The project uses Grok Bot’s built-in public X reads so players can get progress updates without manually counting replies.
+X Quest combines a growth engine with a daily RPG: it recommends a useful next action for your goals on X, then turns that action into a short quest with a clear win condition and a reason to return. The intended Grok Bot experience uses built-in public X reads to verify supported activity, while the local Python engine scores synthetic or normalized observations without making network calls.
 
-> **Status:** Early development. The current repository is a documentation foundation; a playable release is not available yet.
+> **Status:** Early development. The local demo, rules engine, dashboard preview, and card renderer are implemented; Grok Bot tool access, scheduling, Page updates, and template installation still require platform validation.
 
-## How it plays
+## Install and quick start
 
-Choose a strategy and a pace, receive daily quests, use X as usual, then return for automatically tracked progress and a recap. The design rewards useful conversations over reply volume and does not ask players to log replies manually.
+See [INSTALL.md](INSTALL.md) for local setup and the Grok Bot validation boundary. From a checkout with Python 3.11 or later:
 
-For example: *Start one thoughtful conversation with someone in your field and continue it with a useful follow-up.*
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+python -m engine.cli demo --out build/demo
+```
 
-## What the prototype showed
+The demo uses synthetic data and no network. It writes sample state, dashboard payloads, and card previews under `build/demo/`.
 
-In the reported Grok Bot proof of concept, built-in public reads reproduced one day of activity and follower counts for a single test account. A Page update was acknowledged at the same URL. Rendered updates, scheduled runs, fresh-user installation, durable state, and behavior at scale still require validation.
+## What works locally
 
-## What’s planned for v0.1
+- Four strategy profiles and three selectable paces, with independent Knight and Pirate themes.
+- Deterministic quest assignment, evidence checks, XP, levels, six badge rules, and idempotent award ledgers.
+- An auditable read planner with soft and hard app-level budgets, cooldown state, and normalized observation input. It does not call X or Grok.
+- Atomic local state persistence, JSON schema contracts, a responsive dashboard with timestamped follower counts, descriptive daily activity stats and evidence links, opt-in sync/alert preferences with a bounded public author watchlist, and synthetic-data quest/post-alert cards.
 
-These are planned capabilities; they are not implemented in the current checkout:
+The reported Grok Bot proof of concept reproduced one day of public activity and follower counts for one test account using built-in reads. A Page update was acknowledged at the same URL, but its rendered result was not visually verified. Tool availability, scheduling, persistent state, real template installation, Page privacy/rendering, and shared rate-limit behavior remain to be tested in Grok Bot.
 
-- Strategy and pace selection
-- Daily quests, XP, and badges
-- Automatic activity tracking within a conservative read budget
-- A personal dashboard and shareable cards
+## Product principles
 
-## Installation status
-
-No playable installation is available yet. The current checkout contains project documentation only; it has no distributable skill, verified setup steps, or published Grok Bot template. See [INSTALL.md](INSTALL.md) for the distribution plan and current status.
+- Let players choose their strategy and pace; make changing pace safe.
+- Reward verified actions and conversation outcomes, not raw reply volume.
+- Never require manual reply logging or promise follower growth from a tactic.
+- Treat measured activity as evidence and relevance as coaching judgment.
+- Use public reads only. Never post, like, follow, reply, repost, or DM for a player.
+- Keep v0.1 signup-free. Do not collect email or ship personal game state.
 
 ## About the maker
 
@@ -33,8 +41,14 @@ X Quest is built by CodeCowboyAI. I build practical AI tools and experiment with
 
 ## Support X Quest
 
-If you’d like to see X Quest develop, give this repository a ⭐ and follow [@anozerov on X](https://x.com/anozerov) for updates on the challenge and what I learn along the way.
+If X Quest helps you build a better routine on X, give the [repo](https://github.com/codecowboyai/x-quest) a ⭐. It helps more people discover the project.
+
+Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 challenge and what I learn along the way.
+
+Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
+
+Releases: [X Quest releases](https://github.com/codecowboyai/x-quest/releases). No tagged release is available yet.
 
 ## License
 
-X Quest is open source under the [MIT License](LICENSE). Any future third-party assets must retain their own license notices.
+X Quest is open source under the [MIT License](LICENSE). Future third-party fonts and art must retain their own license notices.

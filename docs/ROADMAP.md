@@ -1,40 +1,31 @@
 # Roadmap
 
-The roadmap keeps the core product decisions consistent: players can choose a flexible pace; useful conversations matter more than reply volume; players do not log replies manually; and automatic syncing starts with a conservative read budget.
+Core decisions: flexible pace; useful conversations over reply volume; no manual reply logging; conservative default sync budget; public reads only; no automated X write actions.
 
-## Milestone 1: Local demo
-
-**Goal:** Demonstrate the game loop without connecting to an account.
+## Milestone 1: Local demo — implemented foundation
 
 Acceptance criteria:
 
-- Game state is anonymous and stored locally for the demo.
-- Scoring is deterministic for a given input.
-- Synthetic X observations exercise the scoring and recap flow.
-- Card and dashboard previews work with synthetic data.
-- Flexible pace and useful-conversation scoring are represented; no manual reply logging is required.
+- Anonymous player state, deterministic scoring, and synthetic observations run locally.
+- The demo includes a rate-limited day and successful retry, quest completion, and at least one badge unlock.
+- Dashboard payload and Knight/Pirate card previews render from synthetic data.
+- Tests cover duplicate evidence, idempotent awards, budget exhaustion, state persistence, and payload/card constraints.
 
-## Milestone 2: Private Grok Bot beta
-
-**Goal:** Validate the Bot workflow in a clean test environment before public distribution.
+## Milestone 2: Private Grok Bot beta — pending
 
 Acceptance criteria:
 
-- A fresh user can complete onboarding in a clean test Bot.
-- Activity uses Grok Bot’s built-in public X reads only, with a conservative default sync budget.
-- Game state persists across runs.
-- A scheduled routine runs and produces a rendered update.
-- The update to the existing Page is visually verified at the same URL.
-- Account-plan access and usage limitations are recorded.
+- A fresh player completes signup-free onboarding with strategy, pace, topics, optional goal, and a verified public profile lookup.
+- Built-in public reads only are normalized into the observation contract; read use and missing coverage are visible.
+- State survives restart; one routine is explicitly approved and tested.
+- One personal Page is created/reused and an update is visually verified in place, including privacy.
+- Shared rate limits, cooldown, plan access, and failure recovery are documented.
 
-## Milestone 3: Public v0.1
-
-**Goal:** Release a usable, clearly documented public version.
+## Milestone 3: Public v0.1 — pending
 
 Acceptance criteria:
 
-- Installation instructions are verified from a fresh setup.
-- A v0.1.0 release is tagged.
-- The Grok Bot template link is tested end to end before it is published in the docs.
-- Screenshots use synthetic data and are verified against the released experience.
-- Known limitations, access requirements, and usage limits are documented.
+- Fresh-install instructions are verified from a tagged source release.
+- Bot template is published and tested before its URL is linked.
+- Synthetic screenshots, known limitations, access requirements, and upgrade/rollback steps are documented.
+- No personal game state, credentials, paid connector requirement, hosted backend, or X write operation ships by default.

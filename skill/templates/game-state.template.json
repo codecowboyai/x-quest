@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "gameVersion": "0.1.0-dev.1",
+  "player": {
+    "id": "",
+    "handle": "",
+    "goal": "",
+    "topics": [],
+    "strategy": "rookie",
+    "pace": "casual",
+    "theme": "knight",
+    "timeZone": "UTC",
+    "followerTarget": null,
+    "targetDate": null,
+    "largeAccountThreshold": 10000
+  },
+  "xp": 0,
+  "snapshots": [],
+  "dailyRecords": {},
+  "awardLedger": {},
+  "achievements": [],
+  "contacts": {},
+  "budget": {},
+  "streak": {
+    "current": 0,
+    "best": 0,
+    "status": "open"
+  },
+  "dashboardPageId": null,
+  "supportMessageShownAt": null,
+  "automation": {
+    "schedule": {
+      "morningSyncAt": "09:00",
+      "eveningSyncAt": "21:00",
+      "fastUpdateTimes": [],
+      "timeZone": "UTC"
+    },
+    "notifications": {
+      "unansweredPublicReplies": false,
+      "authorPostOpportunities": false,
+      "delivery": "evening_digest",
+      "quietHours": {
+        "start": "22:00",
+        "end": "08:00"
+      }
+    },
+    "authorWatchlist": [],
+    "alertLedger": {},
+    "pendingAlerts": []
+  },
+  "supportMessageShown": false
+}

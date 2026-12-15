@@ -1,0 +1,262 @@
+"""Deterministic scoring from normalized observations; no X or Grok client."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+import json
+from pathlib import Path
+
+from .achievements import eligible_ids, unlock
+from .missions import generate_missions
+from .notifications import collect_notifications
+from .timeutil import local_day
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _catalog() -> dict:
+    return json.loads((ROOT / "config" / "missions.json").read_text(encoding="utf-8"))
+
+
+def _previous_mission_ids(state: dict, day: str) -> list[str]:
+    yesterday = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+    return [m["missionId"] for m in state.get("dailyRecords", {}).get(yesterday, {}).get("missions", [])]
+
+
+def _ensure_day(state: dict, day: str) -> dict:
+    records = state.setdefault("dailyRecords", {})
+    if day not in records:
+        player = state["player"]
+        records[day] = {
+            "localDate": day,
+            "status": "open",
+            "coverage": "unavailable",
+            "missions": generate_missions(
+                player["strategy"], player["pace"], day,
+                player_id=player.get("id", "player"),
+                previous_ids=_previous_mission_ids(state, day),
+            ),
+            "usedEvidenceIds": [],
+            "allCoreComplete": False,
+            "xpEarned": 0,
+            "report": "",
+        }
+    return records[day]
+
+
+def _item_is_for_day(item: dict, day: str, zone: str) -> bool:
+    created = item.get("createdAt")
+    if not created:
+        return item.get("localDate", day) == day
+    try:
+        return local_day(created, zone) == day
+    except (ValueError, TypeError):
+        return False
+
+
+def _matching_evidence(mission: dict, items: list[dict], used: set[str], day: str, zone: str, contacts: dict) -> list[dict]:
+    definition = _catalog()["missions"][mission["missionId"]]
+    types = set(definition["activityTypes"])
+    candidates = []
+    for item in items:
+        evidence_id = str(item.get("id", ""))
+        if not evidence_id or evidence_id in used or item.get("type") not in types:
+            continue
+        if not _item_is_for_day(item, day, zone):
+            continue
+        if definition.get("requiresPriorContact"):
+            recipient = item.get("replyRecipientId")
+            prior = contacts.get(recipient) if recipient else None
+            if not prior or prior >= day:
+                continue
+        candidates.append(item)
+    distinct = definition.get("distinctBy")
+    if distinct:
+        found = set()
+        unique = []
+        for item in candidates:
+            key = item.get(distinct)
+            if key and key not in found:
+                unique.append(item)
+                found.add(key)
+        candidates = unique
+    return candidates[:int(definition["minimum"])]
+
+
+def _streak(state: dict, today: str) -> dict:
+    records = state.get("dailyRecords", {})
+    complete = {day for day, row in records.items() if row.get("allCoreComplete")}
+    missed = {day for day, row in records.items() if row.get("status") == "missed"}
+    pending = {day for day, row in records.items() if row.get("status") == "pending"}
+    current = 0
+    cursor = date.fromisoformat(today)
+    status = "open"
+    saw_day = False
+    for _ in range(366):
+        day = cursor.isoformat()
+        if day in missed:
+            status = "broken"
+            break
+        if day in pending:
+            status = "pending"
+            saw_day = True
+        elif day in complete:
+            current += 1
+            saw_day = True
+            if status != "pending":
+                status = "verified"
+        elif not saw_day and day == today:
+            status = "open"
+        elif saw_day:
+            status = "pending"
+        else:
+            break
+        cursor -= timedelta(days=1)
+    previous_best = int(state.get("streak", {}).get("best", 0))
+    return {"current": current, "best": max(previous_best, current), "status": status}
+
+
+def finalize_day(state: dict, day: str) -> dict:
+    record = state.get("dailyRecords", {}).get(day)
+    if not record:
+        return state
+    if record.get("coverage") == "verified" and not record.get("allCoreComplete"):
+        record["status"] = "missed"
+    elif record.get("coverage") != "verified":
+        record["status"] = "pending"
+    state["streak"] = _streak(state, day)
+    return state
+
+
+def score_observation(state: dict, observation: dict) -> dict:
+    """Apply one normalized observation idempotently and return the same state."""
+    if observation.get("schemaVersion") != 1:
+        raise ValueError("Unsupported observation schema.")
+    day = observation.get("localDate")
+    date.fromisoformat(day)
+    coverage = observation.get("coverage", "unavailable")
+    if coverage not in {"verified", "partial", "unavailable"}:
+        raise ValueError("coverage must be verified, partial, or unavailable")
+    record = _ensure_day(state, day)
+    new_alerts = collect_notifications(state, observation)
+    automation = state.setdefault("automation", {})
+    pending = automation.setdefault("pendingAlerts", [])
+    pending_ids = {row.get("id") for row in pending}
+    pending.extend(row for row in new_alerts if row.get("id") not in pending_ids)
+    automation["pendingAlerts"] = pending
+    if coverage == "unavailable":
+        record["coverage"] = "unavailable"
+        record["status"] = "pending"
+        record["report"] = "Awaiting verification; no scores were changed."
+        state["streak"] = _streak(state, day)
+        return state
+
+    record["coverage"] = coverage
+    zone = state["player"].get("timeZone", "UTC")
+    items = observation.get("activity", {}).get("items", [])
+    observed_types = {"original": "originalPosts", "reply": "repliesSent", "reply_received": "repliesReceived", "repost": "reposts", "quote": "quotes"}
+    observed_ids: dict[str, set[str]] = {key: set() for key in observed_types.values()}
+    evidence_rows = []
+    for item in items:
+        item_id = str(item.get("id", ""))
+        kind = item.get("type")
+        if item_id and kind in observed_types and _item_is_for_day(item, day, zone):
+            observed_ids[observed_types[kind]].add(item_id)
+            if item.get("url"):
+                evidence_rows.append({"label": {"original": "Original post", "reply": "Reply", "reply_received": "Reply received", "repost": "Repost", "quote": "Quote"}[kind], "url": item["url"]})
+    for outcome in observation.get("conversationOutcomes", []):
+        if outcome.get("threadUrl"):
+            evidence_rows.append({"label": "Conversation thread", "url": outcome["threadUrl"]})
+    record["activityStats"] = {key: len(ids) for key, ids in observed_ids.items()}
+    record["activityStatsCoverage"] = coverage
+    record["evidence"] = evidence_rows[:50]
+    used = set(record.setdefault("usedEvidenceIds", []))
+    definitions = _catalog()
+    for mission in record["missions"]:
+        if mission.get("status") == "verified":
+            continue
+        evidence = _matching_evidence(mission, items, used, day, zone, state.setdefault("contacts", {}))
+        if len(evidence) < mission["minimum"]:
+            mission["status"] = "awaiting"
+            continue
+        mission["status"] = "verified"
+        mission["evidenceIds"] = [str(item["id"]) for item in evidence]
+        for item in evidence:
+            used.add(str(item["id"]))
+    newly_verified = any(m.get("status") == "verified" for m in record["missions"])
+    record["usedEvidenceIds"] = sorted(used)
+    core = [m for m in record["missions"] if m["kind"] == "core"]
+    record["allCoreComplete"] = bool(core) and all(m["status"] == "verified" for m in core)
+
+    xp_cfg = definitions["xp"]
+    day_xp = 0
+    for mission in record["missions"]:
+        if mission.get("status") != "verified":
+            continue
+        event = f"{day}:mission:{mission['id']}"
+        if event not in state.setdefault("awardLedger", {}):
+            award = int(mission["xpValue"])
+            max_award = max(0, int(xp_cfg["dailyCap"]) - day_xp)
+            award = min(award, max_award)
+            state["awardLedger"][event] = {"kind": "mission", "localDay": day, "missionId": mission["id"], "xp": award}
+            state["xp"] += award
+        day_xp += int(state["awardLedger"].get(event, {}).get("xp", 0))
+    if record["allCoreComplete"]:
+        event = f"{day}:core-day-bonus"
+        if event not in state.setdefault("awardLedger", {}):
+            award = min(int(xp_cfg["coreDayBonus"]), max(0, int(xp_cfg["dailyCap"]) - day_xp))
+            state["awardLedger"][event] = {"kind": "core-day-bonus", "localDay": day, "xp": award}
+            state["xp"] += award
+        day_xp += int(state["awardLedger"].get(event, {}).get("xp", 0))
+    record["xpEarned"] = day_xp
+    record["status"] = "complete" if record["allCoreComplete"] else ("pending" if coverage == "partial" else "verified")
+
+    profile = observation.get("profile", {})
+    followers = profile.get("followers")
+    if isinstance(followers, int) and followers >= 0 and profile.get("observedAt"):
+        snapshot_id = f"{day}:{profile['observedAt']}"
+        if not any(row.get("id") == snapshot_id for row in state.setdefault("snapshots", [])):
+            state["snapshots"].append({"id": snapshot_id, "localDate": day, "observedAt": profile["observedAt"], "followers": followers, "coverage": coverage})
+
+    for item in items:
+        recipient = item.get("replyRecipientId")
+        if recipient:
+            state["contacts"].setdefault(recipient, day)
+    for achievement_id in eligible_ids(state, day, observation):
+        unlock(state, achievement_id, day)
+    if newly_verified and not state.get("supportMessageShown", False):
+        community = json.loads((ROOT / "config" / "community.json").read_text(encoding="utf-8"))
+        state["supportMessageShown"] = True
+        state["supportMessageShownAt"] = observation.get("observedAt")
+        record["communitySupportMessage"] = community["supportAfterFirstVerifiedQuest"]
+    record["report"] = _make_report(record, state)
+    state["streak"] = _streak(state, day)
+    return state
+
+
+def _make_report(record: dict, state: dict) -> str:
+    completed = sum(m["status"] == "verified" for m in record["missions"])
+    total = len(record["missions"])
+    return f"{completed} of {total} quests verified; +{record['xpEarned']} XP. Follower growth is a trend, not attributed to a quest."
+
+
+def level_for_xp(xp: int) -> tuple[int, int, int | None]:
+    config = json.loads((ROOT / "config" / "levels.json").read_text(encoding="utf-8"))
+    thresholds = config["thresholds"]
+    level = 1
+    current = thresholds[0]
+    for index, threshold in enumerate(thresholds):
+        if xp >= threshold:
+            level = index + 1
+            current = threshold
+        else:
+            break
+    if level < len(thresholds):
+        next_level = thresholds[level]
+    else:
+        current = thresholds[-1] + (level - len(thresholds)) * 200
+        while xp >= current + 200:
+            level += 1
+            current += 200
+        next_level = current + 200
+    return level, current, next_level

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "x-quest"
+version = "0.1.0.dev1"
+description = "A synthetic-data-first growth RPG engine and Grok Bot skill contract."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "CodeCowboyAI" }]
+dependencies = ["Pillow>=10.0,<13"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0,<9"]
+
+[tool.setuptools]
+packages = ["engine", "graphics"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "graphics/tests"]
+addopts = "-q"

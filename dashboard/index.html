@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>X Quest — Today</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="shell" id="app" aria-live="polite">
+    <header class="topbar" id="top">
+      <a class="brand" href="#top" aria-label="X Quest home"><span class="brand-mark">XQ</span><span>X Quest</span></a>
+      <div class="player-chip"><span class="sync-dot"></span><span id="handle">Player</span><span class="level-pill" id="level">LV 1</span></div>
+    </header>
+    <section class="mission-layout" aria-labelledby="mission-title">
+      <article class="mission-card">
+        <div class="mission-top"><p class="eyebrow"><span class="live-dot"></span><span id="date-label">TODAY'S QUEST</span></p><span class="quest-index" id="quest-index">FIELD NOTE 01</span></div>
+        <div class="mission-heading"><div><p class="kicker" id="mission-kicker">YOUR DAILY MOVE</p><h1 id="mission-title">One good move beats ten noisy ones.</h1></div><div class="mission-sigil" aria-hidden="true"><span>✳</span><i></i><i></i></div></div>
+        <p class="mission-brief" id="mission-brief">A useful action, a clear win, then back to your day.</p>
+        <div class="mission-details">
+          <div class="detail-block"><span class="detail-label"><span class="detail-icon">↗</span> WHY THIS FITS</span><p id="mission-why">Small, relevant conversations are easier to build on.</p></div>
+          <div class="detail-block win-block"><span class="detail-label"><span class="detail-icon">✓</span> YOU'RE DONE WHEN</span><p id="mission-win">The action appears in a verified activity sync.</p></div>
+        </div>
+        <div class="mission-bottom"><div class="mission-meta"><span class="time-chip" id="mission-time">◷ 5–10 min</span><span class="xp-chip" id="mission-xp">+15 XP</span></div><span id="mission-status" class="status-note">No engagement-goblin rituals required.</span></div>
+      </article>
+      <aside class="run-card" aria-label="Run status">
+        <div class="run-top"><div><p class="eyebrow">YOUR RUN</p><h2 id="level-title">Level 1 · Rookie</h2></div><span class="level-orbit" aria-hidden="true">✳</span></div>
+        <div class="level-progress"><div class="level-label"><span>LEVEL PROGRESS</span><strong id="xp-current">0 / 80 XP</strong></div><div class="progress-track"><span id="xp-fill"></span></div><p id="xp-caption">0 XP total · next level ahead</p></div>
+        <div class="run-metrics"><div class="metric"><span class="metric-icon streak-icon">↗</span><div><strong id="streak">0</strong><span id="streak-label">day streak</span></div></div><div class="metric"><span class="metric-icon">✦</span><div><strong id="today-xp">0</strong><span>XP today</span></div></div></div>
+        <div class="run-quip" id="run-quip">The feed is vast. Your mission is mercifully small.</div>
+      </aside>
+    </section>
+    <section class="next-moves panel" id="other-moves-section"><div class="section-head"><div><p class="eyebrow" id="other-moves-eyebrow">IF YOU HAVE A LITTLE MORE TIME</p><h2 id="other-moves-title">Side quests</h2></div><span class="count-pill" id="quest-count">0 moves</span></div><div id="quest-list" class="quest-list"></div><p class="quest-footnote">XP follows verified, useful actions. Reply volume is not the game.</p></section>
+    <section class="signal-grid">
+      <section class="panel sync"><div class="section-head"><div><p class="eyebrow">ACTIVITY CHECK</p><h2>What we could verify</h2></div><span class="coverage" id="coverage">No fresh data</span></div><p id="latest-report" class="report-copy">No verified activity yet. Your first sync will add a snapshot.</p><div class="activity-stats" id="activity-stats" aria-label="Observed activity"></div><small class="stats-foot" id="activity-coverage">Unknown is not zero.</small><details class="sync-details"><summary>Sync details <span id="sync-time">No successful sync yet</span></summary><div class="budget"><div class="budget-top"><span>Daily read budget</span><strong id="budget-label">0 / 12</strong></div><div class="budget-track"><span id="budget-fill"></span></div><small>Platform reads stay within the daily cap.</small></div><div class="evidence-list" id="evidence-list"></div></details></section>
+      <section class="panel trend"><div class="section-head"><div><p class="eyebrow">LONG-TERM SIGNAL</p><h2>Audience snapshots</h2></div><span class="subtle">A trend, not a promise</span></div><div class="audience-summary"><div class="audience-current"><span class="stat-label">LATEST VERIFIED</span><strong id="follower-current">Unknown</strong><small id="follower-asof">No verified snapshot yet</small></div><div class="audience-change"><span class="stat-label">CHANGE SINCE PRIOR</span><strong id="follower-change">Unknown</strong><small>Observed counts · no quest attribution</small></div></div><div class="chart-range" id="trend-range">Observed range · awaiting snapshots</div><div id="trend-chart" class="trend-chart" role="img" aria-label="Follower count snapshots"></div><p class="chart-foot" id="trend-note">Quest activity is not credited with causing follower changes.</p></section>
+    </section>
+    <section class="panel badges"><div class="section-head"><div><p class="eyebrow">COLLECT THE MOMENTS</p><h2>Badge collection</h2></div><span class="count-pill" id="badge-count">0 earned</span></div><div class="collection-banner"><span class="collection-ornament">✧</span><span id="collection-copy">Milestones worth keeping.</span><span class="collection-ornament">✧</span></div><div id="badge-list" class="badge-grid"></div></section>
+    <footer><span>X Quest <span class="footer-dot">·</span> Open source</span><span>Play at your pace. Leave the feed better than you found it.</span></footer>
+    <div id="error" class="error" role="status" hidden></div>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>

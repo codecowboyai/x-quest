@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+import json
+from pathlib import Path
+
+import pytest
+
+from engine.achievements import eligible_ids, unlock
+from engine.budget import BudgetError, cache_profile, cached_profile, new_budget, plan_sync, record_attempt
+from engine.dashboard import build_payload, serialize_payload, safe_evidence_url
+from engine.missions import generate_missions
+from engine.scoring import score_observation
+from engine.state import StateError, load_state, migrate_file, new_state, save_state, update_state
+from engine.timeutil import local_day
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _observation(state, day, items=None, **extra):
+    return {
+        "schemaVersion": 1,
+        "localDate": day,
+        "observedAt": f"{day}T20:00:00Z",
+        "coverage": "verified",
+        "profile": {"handle": "@demo_player", "followers": 250, "observedAt": f"{day}T19:59:00Z"},
+        "activity": {"items": items or []},
+        **extra,
+    }
+
+
+def _evidence_for_record(state, day):
+    items = []
+    for i, mission in enumerate(state["dailyRecords"][day]["missions"]):
+        config = json.loads((ROOT / "config/missions.json").read_text())["missions"][mission["missionId"]]
+        for j in range(config["minimum"]):
+            row = {"id": f"e-{day}-{i}-{j}", "type": config["activityTypes"][0], "createdAt": f"{day}T14:00:00Z", "threadId": f"thread-{day}-{i}-{j}"}
+            if config.get("requiresPriorContact"):
+                row["replyRecipientId"] = "known-peer"
+            items.append(row)
+    return items
+
+
+@pytest.mark.parametrize("strategy", ["rookie", "connector", "creator", "builder"])
+@pytest.mark.parametrize("pace,expected", [("casual", 3), ("standard", 3), ("sprint", 3)])
+def test_all_strategy_pace_combinations_assign_up_to_three(strategy, pace, expected):
+    missions = generate_missions(strategy, pace, "2026-12-01")
+    assert len(missions) <= expected
+    assert len({m["missionId"] for m in missions}) == len(missions)
+    assert sum(m["kind"] == "core" for m in missions) >= 1
+
+
+def test_assignment_is_stable_and_avoids_exact_consecutive_mission():
+    day1 = generate_missions("rookie", "standard", "2026-12-01")
+    day2 = generate_missions("rookie", "standard", "2026-12-02", previous_ids=[m["missionId"] for m in day1])
+    assert day1 == generate_missions("rookie", "standard", "2026-12-01")
+    assert not ({m["missionId"] for m in day1} & {m["missionId"] for m in day2})
+
+
+def test_duplicate_evidence_cannot_complete_two_missions_and_retry_is_idempotent():
+    state = new_state(strategy="connector", pace="standard")
+    day = "2026-12-01"
+    one_reply = [{"id": "same-evidence", "type": "reply", "createdAt": f"{day}T10:00:00Z", "threadId": "thread-1", "replyRecipientId": "peer"}]
+    state["contacts"]["peer"] = "2026-11-30"
+    observation = _observation(state, day, one_reply)
+    score_observation(state, observation)
+    verified = [m for m in state["dailyRecords"][day]["missions"] if m["status"] == "verified"]
+    assert len(verified) == 1
+    assert verified[0]["evidenceIds"] == ["same-evidence"]
+    xp = state["xp"]
+    ledger = dict(state["awardLedger"])
+    score_observation(state, observation)
+    assert state["xp"] == xp
+    assert state["awardLedger"] == ledger
+    assert state["supportMessageShown"] is True
+    support = state["dailyRecords"][day].get("communitySupportMessage")
+    score_observation(state, observation)
+    assert state["dailyRecords"][day].get("communitySupportMessage") == support
+
+
+def test_sprint_scoring_respects_cap_and_badges_award_once():
+    state = new_state(strategy="creator", pace="sprint")
+    day = "2026-12-01"
+    record = state["dailyRecords"].setdefault(day, {"missions": generate_missions("creator", "sprint", day), "usedEvidenceIds": [], "allCoreComplete": False, "coverage": "unavailable", "status": "open", "xpEarned": 0})
+    state["contacts"]["known-peer"] = "2026-11-30"
+    items = _evidence_for_record(state, day)
+    obs = _observation(state, day, items, conversationOutcomes=[{"postId": "post-1", "originalPost": True, "repliedByOther": True}])
+    score_observation(state, obs)
+    assert state["dailyRecords"][day]["allCoreComplete"]
+    assert state["dailyRecords"][day]["xpEarned"] <= 55
+    assert state["xp"] <= 55
+    before = state["xp"]
+    score_observation(state, obs)
+    assert state["xp"] == before
+    assert state["supportMessageShown"] is True
+
+
+def test_unavailable_is_pending_and_missing_followers_are_not_zero():
+    state = new_state()
+    day = "2026-12-02"
+    obs = {"schemaVersion": 1, "localDate": day, "observedAt": f"{day}T20:00:00Z", "coverage": "unavailable", "profile": {}, "activity": {"items": []}}
+    score_observation(state, obs)
+    assert state["dailyRecords"][day]["status"] == "pending"
+    assert state["dailyRecords"][day]["coverage"] == "unavailable"
+    assert state["snapshots"] == []
+    assert state["xp"] == 0
+
+
+def test_partial_coverage_keeps_incomplete_quests_pending_and_awards_only_verified():
+    state = new_state(strategy="connector", pace="standard")
+    day = "2026-12-03"
+    missions = generate_missions("connector", "standard", day)
+    state["dailyRecords"][day] = {"missions": missions, "usedEvidenceIds": [], "allCoreComplete": False, "status": "open", "coverage": "unavailable", "xpEarned": 0}
+    mission = missions[0]
+    cfg = json.loads((ROOT / "config/missions.json").read_text())["missions"][mission["missionId"]]
+    items = [{"id": "partial-proof", "type": cfg["activityTypes"][0], "createdAt": f"{day}T14:00:00Z", "threadId": "partial-thread"}]
+    score_observation(state, _observation(state, day, items, coverage="partial", profile={}))
+    record = state["dailyRecords"][day]
+    assert record["coverage"] == "partial"
+    assert record["status"] == "pending"
+    assert state["xp"] == sum(m["xpValue"] for m in record["missions"] if m["status"] == "verified")
+
+
+def test_late_evening_activity_uses_player_local_calendar_day():
+    state = new_state(strategy="rookie", pace="casual", time_zone="America/Los_Angeles")
+    day = "2026-12-01"
+    missions = generate_missions("rookie", "casual", day)
+    state["dailyRecords"][day] = {"missions": missions, "usedEvidenceIds": [], "allCoreComplete": False, "status": "open", "coverage": "unavailable", "xpEarned": 0}
+    cfg = json.loads((ROOT / "config/missions.json").read_text())["missions"][missions[0]["missionId"]]
+    item = {"id": "late-local-evidence", "type": cfg["activityTypes"][0], "createdAt": "2026-12-02T07:30:00Z", "threadId": "late-thread"}
+    score_observation(state, _observation(state, day, [item], observedAt="2026-12-02T07:45:00Z", profile={}))
+    assert missions[0]["status"] == "verified"
+
+
+def test_negative_follower_change_is_a_snapshot_not_a_penalty():
+    state = new_state()
+    day = "2026-12-01"
+    state["snapshots"] = [{"id": "old", "localDate": "2026-11-30", "followers": 251, "observedAt": "2026-11-30T20:00:00Z", "coverage": "verified"}]
+    obs = _observation(state, day, [], profile={"handle": "@demo_player", "followers": 247, "observedAt": f"{day}T20:00:00Z"})
+    score_observation(state, obs)
+    assert state["snapshots"][-1]["followers"] == 247
+    assert state["xp"] == 0
+
+
+@pytest.mark.parametrize("timestamp,zone,expected", [
+    ("2026-03-08T09:30:00Z", "America/Los_Angeles", "2026-03-08"),
+    ("2026-03-08T10:30:00Z", "America/Los_Angeles", "2026-03-08"),
+    ("2026-11-01T08:30:00Z", "America/Los_Angeles", "2026-11-01"),
+    ("2026-11-01T09:30:00Z", "America/Los_Angeles", "2026-11-01"),
+])
+def test_time_zone_boundaries_and_dst(timestamp, zone, expected):
+    assert local_day(timestamp, zone) == expected
+
+
+def test_invalid_timezone_is_explicit():
+    with pytest.raises(ValueError):
+        local_day("2026-12-01T00:00:00Z", "Mars/Olympus")
+
+
+def test_read_budget_counts_failures_enforces_cooldown_and_reuses_cache():
+    budget = new_budget("2026-12-01")
+    record_attempt(budget, "profile", succeeded=False, attempted_at="2026-12-01T20:00:00Z", retry_after="2026-12-01T20:30:00Z")
+    assert budget["attempted"] == 1
+    with pytest.raises(BudgetError):
+        record_attempt(budget, "too-soon", succeeded=True, attempted_at="2026-12-01T20:05:00Z")
+    for index in range(11):
+        record_attempt(budget, f"r{index}", succeeded=True, attempted_at="2026-12-01T20:31:00Z")
+    assert budget["attempted"] == 12
+    with pytest.raises(BudgetError):
+        record_attempt(budget, "over-limit", succeeded=True, attempted_at="2026-12-01T20:32:00Z")
+    cache_profile(budget, "synthetic-account", {"followers": 42}, "2026-12-01T20:00:00Z")
+    assert cached_profile(budget, "synthetic-account", "2026-12-08T19:59:59Z") == {"followers": 42}
+    assert cached_profile(budget, "synthetic-account", "2026-12-09T20:00:01Z") is None
+    plan = plan_sync(budget)
+    assert plan["networkCallsMade"] == 0
+    assert plan["reads"] == []
+
+
+def test_state_roundtrip_atomic_backup_and_concurrent_updates(tmp_path):
+    path = tmp_path / "game-state.json"
+    save_state(new_state(), path)
+    def add_one(_):
+        def update(state):
+            state["xp"] += 1
+        update_state(path, update)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(add_one, range(32)))
+    state = load_state(path)
+    assert state["xp"] == 32
+    assert path.with_suffix(".json.bak").exists()
+    assert json.loads(path.read_text())["schemaVersion"] == 1
+
+
+def test_migration_preserves_progress_and_failed_migration_keeps_backup(tmp_path):
+    path = tmp_path / "game-state.json"
+    old = {"schemaVersion": 0, "xp": 217, "player": {"id": "synthetic-player", "strategy": "builder"}, "dailyRecords": {}}
+    path.write_text(json.dumps(old))
+    migrated = migrate_file(path)
+    assert migrated["xp"] == 217
+    assert migrated["player"]["strategy"] == "builder"
+    assert migrated["player"]["pace"] == "casual"
+    bad = dict(migrated, schemaVersion=9)
+    path.write_text(json.dumps(bad))
+    original = path.read_text()
+    with pytest.raises(StateError):
+        migrate_file(path)
+    assert path.read_text() == original
+    assert path.with_suffix(".json.bak").exists()
+
+
+def test_dashboard_payload_trims_old_history_and_sanitizes_evidence():
+    state = new_state()
+    state["dailyRecords"]["2026-12-01"] = {"missions": [], "coverage": "partial", "report": "current-day survives"}
+    state["snapshots"] = [{"id": str(i), "localDate": (date(2019, 1, 1) + timedelta(days=i)).isoformat(), "followers": 200+i, "observedAt": f"2019-01-01T00:{i%60:02d}:00Z", "coverage": "verified"} for i in range(2500)]
+    state["dailyRecords"]["2026-12-01"]["evidence"] = [
+        {"label": "safe", "url": "https://example.com/synthetic/ok"},
+        {"label": "bad", "url": "javascript:alert(1)"},
+        {"label": "userinfo", "url": "https://user:pass@example.org/"},
+    ]
+    payload = build_payload(state, "2026-12-01", max_bytes=2048)
+    raw = serialize_payload(payload, max_bytes=2048)
+    assert len(raw) <= 2048
+    assert payload["historyTrimmed"] is True
+    assert payload["latestReport"] == "current-day survives"
+    assert [item["label"] for item in payload["evidence"]] == ["safe"]
+    assert safe_evidence_url("javascript:alert(1)") is None
+
+
+def test_dashboard_exposes_timestamped_audience_counts_and_descriptive_activity_stats():
+    state = new_state()
+    day = "2026-12-04"
+    state["snapshots"] = [{"id": "prior", "localDate": "2026-12-03", "followers": 318, "observedAt": "2026-12-03T21:00:00Z", "coverage": "verified"}]
+    items = [
+        {"id": "rp-1", "type": "repost", "createdAt": f"{day}T10:00:00Z", "url": "https://example.com/synthetic/repost-1"},
+        {"id": "rp-2", "type": "repost", "createdAt": f"{day}T11:00:00Z"},
+        {"id": "qt-1", "type": "quote", "createdAt": f"{day}T12:00:00Z", "url": "https://example.com/synthetic/quote-1"},
+    ]
+    observation = _observation(state, day, items, profile={"handle": "@demo_player", "followers": 321, "observedAt": f"{day}T21:00:00Z"})
+    before_xp = state["xp"]
+    score_observation(state, observation)
+    payload = build_payload(state, day)
+    assert state["xp"] == before_xp
+    assert payload["activityStats"] == {"originalPosts": 0, "repliesSent": 0, "repliesReceived": 0, "reposts": 2, "quotes": 1, "coverage": "verified"}
+    assert payload["audience"] == {"followers": 321, "observedAt": f"{day}T21:00:00Z", "localDate": day, "coverage": "verified", "changeSincePrevious": 3}
+    assert len(payload["evidence"]) == 2
+
+
+def test_partial_activity_stats_remain_explicitly_partial():
+    state = new_state()
+    day = "2026-12-04"
+    observation = _observation(state, day, [
+        {"id": "rp-1", "type": "repost", "createdAt": f"{day}T10:00:00Z"},
+        {"id": "rp-1", "type": "repost", "createdAt": f"{day}T10:00:00Z"},
+    ], coverage="partial", profile={})
+    score_observation(state, observation)
+    payload = build_payload(state, day)
+    assert payload["activityStats"]["reposts"] == 1
+    assert payload["activityStats"]["coverage"] == "partial"
+
+
+def test_all_badge_fixtures_unlock_their_configured_badge():
+    for path in sorted((ROOT / "fixtures/achievements").glob("*.json")):
+        fixture = json.loads(path.read_text())
+        current = fixture["localDate"]
+        state = new_state()
+        state["dailyRecords"] = {day: {"allCoreComplete": True, "missions": []} for day in fixture["coreDays"]}
+        state["dailyRecords"].setdefault(current, {"allCoreComplete": current in fixture["coreDays"], "missions": []})
+        state["contacts"] = fixture["contacts"]
+        observation = {"activity": {"items": fixture["activity"]}, "conversationOutcomes": fixture["conversationOutcomes"], "impressions": fixture["impressions"]}
+        assert fixture["id"] in eligible_ids(state, current, observation), path.name
+        assert unlock(state, fixture["id"], current) is True
+        assert unlock(state, fixture["id"], current) is False
+
+
+def test_local_fixtures_do_not_contain_private_handle_or_credentials():
+    for path in (ROOT / "fixtures").rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            assert "@anozerov" not in text
+            assert "ghp_" not in text and "Bearer " not in text
+

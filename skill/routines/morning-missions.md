@@ -1,0 +1,3 @@
+# Morning missions routine
+
+At the player-approved local morning time, perform the first full sync: read the public profile snapshot and exact-local-day activity within the reserved budget. Reuse cached profile data if the player explicitly chose a lighter morning check. Normalize public replies/mentions only where supported, then generate up to three strategy- and pace-matched quests with a reason, win condition, effort, and XP. If unanswered-public-reply alerts are enabled, add only verified new threads with no later reply from the player. Reuse stable mission and alert IDs on retry. Update the existing dashboard Page when available. Respect quiet hours and routine toggles. Never send a reply or DM.

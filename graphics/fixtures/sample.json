@@ -1,0 +1,16 @@
+{
+  "player": {"handle": "@demo_player", "level": 3, "theme": "knight", "goal": "Build useful conversations", "followerTarget": 1000},
+  "date": "2026-12-01",
+  "xp": {"current": 214, "earnedToday": 35, "nextThreshold": 320},
+  "streak": {"current": 3, "status": "verified"},
+  "follower": {"current": 248, "change": 4, "coverage": "verified"},
+  "quests": [
+    {"id": "demo-q1", "title": "Answer a real question", "brief": "Share one example from experience.", "status": "verified", "kind": "core", "xp": 15},
+    {"id": "demo-q2", "title": "Continue a conversation", "brief": "Ask one thoughtful follow-up.", "status": "awaiting", "kind": "optional", "xp": 10}
+  ],
+  "badge": {"id": "trailhead", "name": "Trailhead", "description": "Complete your first verified core quest.", "rarity": "common", "earnedAt": "2026-11-29"},
+  "shareSettings": {"includeHandle": true, "includeLevel": true, "includeEarnedDate": true},
+  "report": {"completedQuests": 1, "xpEarned": 35, "followerChange": 4, "bestReply": "A synthetic example started a follow-up question."},
+  "readBudget": {"used": 3, "remaining": 9, "lastSuccessfulAt": "2026-12-01T20:05:00Z", "coverage": "verified"},
+  "evidence": [{"label": "Synthetic conversation", "url": "https://example.com/synthetic/thread-1"}]
+}

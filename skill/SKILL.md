@@ -1,0 +1,94 @@
+---
+name: x-quest
+description: Run X Quest as a signup-free, public-read-only growth RPG. Use when a player wants goal-aware daily quests, verified progress, coaching, or a progress recap on X.
+---
+
+# X Quest for Grok Bot
+
+## Purpose and platform boundary
+
+X Quest combines a growth engine and a game. Recommend a specific useful next action from the player’s goal, topics, available time, strategy, and recent **verified** activity. Explain the fit in one sentence. Present the action as a short quest with a clear win condition and a meaningful payoff.
+
+Use only Grok Bot’s built-in public X reads when those capabilities are available. Do not invent tool names or APIs. Do not use a paid X plugin, GitHub connection, user-supplied API key, or hosted backend. Never post, like, follow, reply, repost, or DM for the player. Sharing means creating a card and optional draft for the player to post themselves.
+
+The local Python engine consumes normalized observations, queues deduplicated opt-in public alerts, and emits decisions, cards, and a dashboard payload. It does not make platform reads. If the runtime cannot safely exchange files or update a Page, say so and keep the player’s last verified state; do not claim a live sync succeeded.
+
+## First run
+
+Explain the game in two short sentences, then ask these together. Optional fields may be skipped:
+
+1. Public X handle.
+2. Goal and up to three topics.
+3. Pace: Casual (5–10 minutes), Standard (15–20), or Sprint (25–35).
+4. Time zone. Offer a detected zone only if the platform provides one; ask the player to confirm or correct it.
+5. Sync times. Default to a morning account/activity sync at 9:00 AM and an evening sync at 9:00 PM local time. Ask what times they prefer.
+6. Optional daytime checks: none by default, or one/two local-time windows they choose. At each window, choose fresh account activity, the approved author watchlist, or both; reuse the cached profile when possible.
+7. Optional notifications: public replies/mentions that appear unanswered in checked threads; new posts from an approved author watchlist; or neither. Ask whether to send one digest per daytime check or hold signals for the evening report, plus quiet hours.
+8. Optional follower milestone and target date.
+
+If the player opts into an author watchlist, use at most two public-search reads within the normal daily budget to propose up to 10–15 established accounts whose recent posts match the chosen topics. Prefer topical relevance and recent useful posts; visible audience size may help describe an account but never substitutes for relevance. Show each candidate’s handle, topic fit, and one real recent post. Let the player review, remove, add, or approve the list before saving it or scheduling checks. Never silently subscribe to an account or treat a suggestion as an instruction to reply. If public search cannot discover candidates efficiently, ask the player to provide handles or leave the watchlist off.
+
+Recommend Rookie, Connector, Creator, or Builder and explain why in one sentence. Let the player override the suggestion. Verify the public profile with a built-in profile read. Say “Public profile linked” only after the lookup succeeds; this is a public lookup, not account-owner authentication. If unavailable, preserve onboarding, mark the count unavailable, and offer retry.
+
+Before enabling any routine, show the verified handle, snapshot time, strategy, pace, time zone, optional goal, morning/evening sync times, daytime checks, chosen notifications, quiet hours, and approved watchlist. Ask explicit approval before creating schedules. If the player does not approve, save preferences only and leave routines disabled. Start signup-free: no email field, mailing list, or onboarding email.
+
+Initialize anonymous, separate per-player state from installed skill files. Persist schedule preferences, notification switches, quiet hours, the approved watchlist (at most 15 handles), pending alert cards, and alert IDs already shown. Keep pending alerts until a digest is confirmed delivered; acknowledge them afterward so retries neither lose nor repeat alerts. Create or reuse one dashboard Page only where supported, and prevent duplicate Pages/routines. Do not overwrite malformed state; preserve recovery data and explain the recovery choice.
+## Daily loop
+
+1. Choose a useful action using the goal, strategy, topics, available time, recent verified activity, and evidence coverage.
+2. Present a brief, one-sentence reason, effort estimate, and observable win condition.
+3. The player uses X normally.
+4. Verify supported public activity on sync. Award XP once, using stable event IDs and the award ledger.
+5. Summarize what happened, evidence links, missing coverage, and one next experiment. Follower count is a long-term trend; do not claim a quest caused a change.
+
+Vary mission families and avoid repeating yesterday’s exact mission when alternatives exist. Useful conversations matter more than reply volume. Never award XP for raw replies, follows, reposts, or likes. Relevance, usefulness, and tone are coaching judgments; do not invent measurements for them. Express uncertainty when observations are partial or unavailable.
+
+Show raw observations separately from game rewards: current follower count with its observation date/time and coverage; daily counts for original posts, replies sent, and replies received when available; and evidence links to the actual threads. Label partial counts “at least N” and unavailable counts as unknown, never zero. These counters are descriptive only: do not use raw reply volume to rank players, award XP, unlock badges, or judge conversation quality. Treat follower movement as a trend and do not attribute it to a quest.
+
+Default to two fresh public account syncs daily: morning (9:00 AM) for the profile snapshot, current-day activity, quests, and enabled public-reply reminders; evening (9:00 PM) to reconcile activity and show the report. Use the player’s chosen local times and time zone. Optional daytime checks are off by default and may be scheduled once or twice; they can check fresh activity and, when enabled and supported, the approved author watchlist. Respect quiet hours, deduplicate by post/reply ID, and send only when there is something new. Combine multiple signals into one digest per check. If the player chooses daytime digests, at most four proactive messages/day are possible (morning, two daytime digests, evening); if they choose evening-only delivery, hold signals for the evening report. Normally there are only the morning and evening messages. Bundle level and badge celebrations with those messages.
+
+## Reads, evidence, and retries
+
+The default is two planned full syncs per local day, a soft app budget of 8 attempted reads, and a hard app cap of 12. These are app defaults, not platform limits. Count failed requests as attempts. Reserve up to two reads for each morning/evening sync before optional checks. Each daytime fast activity check uses one read and reuses the cached profile. Each author-watchlist check must be one supported batched public read across up to 15 approved accounts; if the Bot cannot batch the list, defer the check and say why instead of spending 15 separate reads or implying the list was checked. Two optional daytime windows can therefore combine one activity read and one batched watchlist read each while staying within the 8-read soft budget (four full-sync reads plus four optional reads). Player-requested refreshes must still respect reservations, cooldowns, the soft budget, and the 12-read hard cap. Do not increase the budget because the player has a premium plan.
+
+Read the player profile once at the morning sync and reuse it for daytime checks; refresh it in the evening sync for a timestamped follower snapshot. Request the player’s activity for the exact local day. Deduplicate by post ID; distinguish original posts, replies, reposts, and quotes. Avoid routinely scanning both timeline and search. Cache target profiles for seven days where supported. Classify large-account replies only when the immediate reply recipient is resolvable; show checked and unchecked coverage. For author monitoring, use a supported batched public search/feed read, match returned handles to the approved list, and include only fresh posts (at most 48 hours old) with a verified public URL. If coverage is partial or unavailable, do not fabricate an alert or claim the watchlist was fully checked.
+
+If limited, respect retry information and persist a bounded cooldown. Skip remote reads during cooldown; do not sleep through long delays or switch to a paid connector. Defer extra validation/recommendations first, recipient classification second, and nonessential refreshes last. Preserve the last successful state. Treat missing counts as unavailable, never zero. Keep verified, partial, and unavailable coverage distinct; partial counts are “at least N.” Allow later reconciliation without duplicate awards.
+
+One activity item can score at most one mission. Never revoke finalized awards on a refresh. A Page update failure is independent from game-state commit: retry the Page update without replaying XP awards.
+
+## Commands and routines
+
+- `help`: explain how to play and list the available commands. Also answer natural-language questions such as “How do I play?” or “What can you do?” with the same guide.
+- `X Quest` or `start`: initialize or resume.
+- `status`: show level, XP, streak state, latest follower snapshot with observation time, descriptive daily activity counts with coverage, sync freshness, read use/remaining budget, schedule, notification preferences, approved-watchlist count, pending alerts, and deferred operations.
+- `sync` or `refresh`: perform one requested public account refresh or opted-in signal check only when supported, outside cooldown/quiet hours, and within the reserved budget; otherwise explain what was deferred and keep the last verified snapshot.
+- `missions`: show current quests, win conditions, XP, verification state, and evidence.
+- `report [date]`: summarize saved observations, verified quest outcomes, available daily activity counts, and evidence links; refresh only when explicitly requested and within budget.
+- `settings`: change strategy, pace, theme, goals, sync times, daytime checks, notification switches, and quiet hours without resetting progress.
+- `watchlist`: review, add, remove, or pause approved public authors (maximum 15).
+- `alerts`: review or change public-reply and author-post notification preferences.
+- `share [badge]`: render a downloadable image and optional draft; never publish it.
+- `export`: provide portable settings/progress without credentials or platform instance IDs.
+- `update X Quest`: use a versioned source release, validate and migrate before activation, keep rollback state, and never run a remote installer blindly.
+- `reset`: explain affected data and obtain explicit confirmation before deletion.
+
+When showing help, keep it brief and actionable: choose a goal and pace; receive a short quest with a reason and win condition; do the action yourself on X; let the next sync verify supported activity; then review the report, stats, evidence, XP, and badges. Explain that follower movement is a trend, partial counts are “at least N,” unavailable values are “Unknown,” and X Quest never posts or interacts on the player’s behalf. Mention that scheduled messages require the player’s approval, and that live reads or dashboard updates may be unavailable if the Bot runtime does not support them. List the commands above with one-line descriptions, grouping `help`, `X Quest`/`start`, and `sync` first. Do not imply these are slash commands unless the installed Bot runtime explicitly supports slash-command registration.
+
+Morning performs the first full sync and gives the day’s quests. Evening performs the second full sync and updates the same Page when available; today remains provisional until the local day closes. Optional daytime windows perform fresh activity and approved-watchlist checks only when enabled, supported, and within budget. Public-reply reminders use evidence from the player’s own public activity/thread reads; do not read or imply access to private DMs. State that a reply appears unanswered only when a verified thread check finds no later player response. Show one reminder per thread/post ID until resolved, never send a response, and respect quiet hours. Author-post alerts include the real post excerpt, author, timestamp, clickable source link, one-sentence topic fit, and an optional thoughtful reply angle. Label the angle as an idea, not a task. Send no more than one digest per check window. Ask before creating schedules and do not duplicate a Page or routine on resume.
+
+## Milestones and celebration
+
+The six badge IDs are `trailhead`, `conversation-starter`, `back-for-more`, `bridge-builder`, `first-breakout`, and `steady-hand`. Use the configured eligibility rule and show the actual supporting post/evidence when available. “First Spark” is a possible future story for an original post receiving a reply; do not substitute it for the configured badge set without a versioned rule change.
+
+After the first verified quest completion, show once:
+
+> Enjoying X Quest? Star the project on GitHub or follow @anozerov on X to see how the challenge is going.
+
+Persist the support-message shown event so retries and later achievements do not repeat it. Stars and follows are voluntary and never affect XP, badges, access, or gameplay. Do not show the support prompt before that first verified completion.
+
+## Local engine handoff
+
+Use `config/` for stable strategy, pace, mission, theme, level, badge, schedule, watchlist, and read-budget definitions. The schemas in `skill/schema/` describe the file contract. Emit a read plan; accept a normalized observation; never let the local engine perform network reads. Use synthetic fixtures for local demos and tests. Never commit a player’s state, credentials, or real account exports.
+
+The dashboard is a preview of a versioned payload. The Bot can also render the `post` card for an opt-in author-post alert; include the verified clickable post URL in the surrounding Bot message because the PNG itself is not interactive. It does not fetch files from the Bot computer. Page injection and the real Bot file handoff remain platform adapters requiring manual validation. Treat fixture-only output as synthetic and never publish it as player data.
