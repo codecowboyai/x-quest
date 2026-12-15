@@ -24,7 +24,8 @@ def generate_missions(
 ) -> list[dict]:
     strategies = _read_config("strategies.json")
     paces = _read_config("paces.json")
-    catalog = _read_config("missions.json")["missions"]
+    mission_config = _read_config("missions.json")
+    catalog = mission_config["missions"]
     if strategy not in strategies or pace not in paces:
         raise ValueError("Unknown strategy or pace.")
     previous_ids = set(previous_ids or [])
@@ -67,7 +68,7 @@ def generate_missions(
                 "winCondition": config.get("winCondition", "The relevant public activity appears in a verified sync."),
                 "effort": paces[pace]["minutes"],
                 "kind": kind,
-                "xpValue": 15 if kind == "core" else 10,
+                "xpValue": int(mission_config["xp"][kind]),
                 "minimum": config["minimum"],
                 "status": "awaiting",
                 "evidenceIds": [],

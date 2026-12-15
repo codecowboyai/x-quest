@@ -31,10 +31,11 @@
     }
   },
   "fonts": {
-    "title": "Avenir Next",
-    "body": "Avenir Next",
-    "accent": "Avenir Next",
-    "fallback": "DejaVu Sans / system"
+    "title": "assets/fonts/NotoSans.ttf",
+    "body": "assets/fonts/NotoSans.ttf",
+    "accent": "assets/fonts/NotoSans.ttf",
+    "emoji": "assets/fonts/NotoEmoji.ttf",
+    "fallback": "bundled OFL Noto Sans and Noto Emoji"
   },
   "assets": {
     "backgrounds": {

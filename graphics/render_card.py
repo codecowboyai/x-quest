@@ -24,48 +24,124 @@ def _rgb(value: str) -> tuple[int, int, int]:
 
 
 def _font(size: int, bold: bool = False):
-    # Avenir Next gives cards a warm, contemporary voice on macOS; portable fallbacks
-    # keep the renderer usable on Linux and Windows without bundling proprietary fonts.
-    avenir = "/System/Library/Fonts/Avenir Next.ttc"
-    candidates = ([(avenir, 0), ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 0), ("DejaVuSans-Bold.ttf", 0)]
-                  if bold else [(avenir, 7), ("/System/Library/Fonts/Supplemental/Arial.ttf", 0), ("DejaVuSans.ttf", 0)])
-    for name, index in candidates:
-        try:
-            return ImageFont.truetype(name, size=size, index=index)
-        except OSError:
-            continue
+    manifest = _manifest()
+    font_path = ROOT / "graphics" / manifest["fonts"]["body"]
     try:
-        return ImageFont.load_default(size=size)
-    except TypeError:  # Pillow versions before scalable default fonts.
-        return ImageFont.load_default()
+        font = ImageFont.truetype(str(font_path), size=size)
+        if bold:
+            try:
+                axes = font.get_variation_axes()
+                values = [axis["default"] for axis in axes]
+                for index, axis in enumerate(axes):
+                    if axis.get("name", "").casefold() == "weight":
+                        values[index] = min(axis["maximum"], max(axis["minimum"], 700))
+                font.set_variation_by_axes(values)
+            except (AttributeError, OSError, ValueError):
+                pass
+        font._xquest_bold = bold
+        return font
+    except OSError as exc:
+        raise RuntimeError(f"Required bundled font is missing: {font_path}") from exc
+
+
+def _emoji_font(size: int):
+    path = ROOT / "graphics" / _manifest()["fonts"]["emoji"]
+    return ImageFont.truetype(str(path), size=size)
+
+
+def _is_emoji(char: str) -> bool:
+    point = ord(char)
+    return 0x1F000 <= point <= 0x1FAFF or 0x2600 <= point <= 0x27FF
+
+
+def _draw_runs(draw, xy, text, font, fill):
+    x, y = xy
+    run = ""
+    current_emoji = None
+    for char in text:
+        is_emoji = _is_emoji(char)
+        if current_emoji is not None and is_emoji != current_emoji:
+            selected = _emoji_font(font.size) if current_emoji else font
+            draw.text((x, y), run, font=selected, fill=fill)
+            x += draw.textbbox((0, 0), run, font=selected)[2]
+            run = ""
+        run += char
+        current_emoji = is_emoji
+    if run:
+        selected = _emoji_font(font.size) if current_emoji else font
+        draw.text((x, y), run, font=selected, fill=fill)
+
+
+def _measure(draw, text, font):
+    total = 0
+    run = ""
+    current_emoji = None
+    for char in text:
+        is_emoji = _is_emoji(char)
+        if current_emoji is not None and is_emoji != current_emoji:
+            selected = _emoji_font(font.size) if current_emoji else font
+            total += draw.textbbox((0, 0), run, font=selected)[2]
+            run = ""
+        run += char
+        current_emoji = is_emoji
+    if run:
+        selected = _emoji_font(font.size) if current_emoji else font
+        total += draw.textbbox((0, 0), run, font=selected)[2]
+    return total
 
 
 def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
-    text = str(text or "—")
+    text = str(text) if text not in (None, "") else "—"
     if max_width is None:
-        draw.text(xy, text, font=font, fill=fill)
+        _draw_runs(draw, xy, text, font, fill)
         return
     words = text.split()
-    lines, line = [], ""
-    for word in words:
-        trial = f"{line} {word}".strip()
-        if draw.textbbox((0, 0), trial, font=font)[2] <= max_width or not line:
-            line = trial
-        else:
-            lines.append(line)
-            line = word
-    if line:
-        lines.append(line)
+    selected_font = font
+    def wrap(active_font):
+        result, line = [], ""
+        for original in words:
+            pieces = [original]
+            while any(_measure(draw, piece, active_font) > max_width for piece in pieces):
+                word = pieces.pop(0)
+                if _measure(draw, word, active_font) <= max_width:
+                    pieces.insert(0, word)
+                    break
+                chunk, rest = "", ""
+                for char in word:
+                    if not chunk or _measure(draw, chunk + char, active_font) <= max_width:
+                        chunk += char
+                    else:
+                        rest += char
+                if not chunk:
+                    chunk, rest = word[0], word[1:]
+                pieces.insert(0, rest) if rest else None
+                pieces.insert(0, chunk)
+                if not rest:
+                    break
+            for word in pieces:
+                trial = f"{line} {word}".strip()
+                if _measure(draw, trial, active_font) <= max_width or not line:
+                    line = trial
+                else:
+                    result.append(line)
+                    line = word
+        if line:
+            result.append(line)
+        return result
+    lines = wrap(selected_font)
+    while len(lines) > max_lines and getattr(selected_font, "size", 14) > 14:
+        selected_font = _font(selected_font.size - 2, getattr(font, "_xquest_bold", False))
+        lines = wrap(selected_font)
     if len(lines) > max_lines:
         lines = lines[:max_lines]
         tail = lines[-1]
-        while tail and draw.textbbox((0, 0), tail + "…", font=font)[2] > max_width:
+        while tail and _measure(draw, tail + "…", selected_font) > max_width:
             tail = tail[:-1]
         lines[-1] = tail.rstrip() + "…"
     y = xy[1]
     for content in lines:
-        draw.text((xy[0], y), content, font=font, fill=fill)
-        box = draw.textbbox((xy[0], y), content, font=font)
+        _draw_runs(draw, (xy[0], y), content, selected_font, fill)
+        box = draw.textbbox((xy[0], y), content, font=selected_font)
         y = box[3] + spacing
 
 
@@ -93,6 +169,16 @@ def _canvas(card_type: str, theme_name: str):
 def _panel(draw, box, palette, scale, radius=22):
     x, y, w, h = box
     draw.rounded_rectangle((x*scale, y*scale, (x+w)*scale, (y+h)*scale), radius=radius*scale, fill=(*palette["panel"], 236), outline=(*palette["accent"], 65), width=2*scale)
+
+
+def _optional_number(value, *, signed=False):
+    if value is None or value == "—" or value == "":
+        return "—"
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{number:+,}" if signed else f"{number:,}"
 
 
 def _finish(image: Image.Image, out: str | Path, target_size: tuple[int, int]) -> Path:
@@ -186,9 +272,11 @@ def render_quest(data: dict, out: str | Path) -> Path:
     mask=Image.new("L",reward_tile.size,0);ImageDraw.Draw(mask).rounded_rectangle((0,0,948*s-1,228*s-1),radius=26*s,fill=255)
     image.alpha_composite(Image.composite(reward_tile,Image.new("RGBA",reward_tile.size,(0,0,0,0)),mask),(66*s,939*s))
     draw=ImageDraw.Draw(image,"RGBA")
-    xp=max(0,int(quest.get("xp",0)));pace=str(quest.get("effort") or "15–20")
+    xp_value = _optional_number(quest.get("xp"))
+    xp_label = f"+{xp_value} XP" if xp_value != "—" else "— XP"
+    pace=str(quest.get("effort") or "15–20")
     _text(draw,(100*s,967*s),"VERIFIED REWARD",_font(19*s,True),(30,24,34))
-    _text(draw,(98*s,1010*s),f"+{xp} XP",_font(65*s,True),(30,24,34))
+    _text(draw,(98*s,1010*s),xp_label,_font(65*s,True),(30,24,34))
     _text(draw,(100*s,1092*s),"GOOD CONVERSATIONS > GRINDING",_font(17*s,True),(58,39,45))
     draw.rounded_rectangle((676*s,963*s,985*s,1161*s),radius=20*s,fill=(15,25,39,235),outline=(255,255,255,82),width=1*s)
     _text(draw,(704*s,982*s),"TIME BUDGET",_font(16*s,True),muted)
@@ -309,13 +397,19 @@ def render_report(data: dict, out: str | Path) -> Path:
     _text(draw,(b["title"][0]*s,b["title"][1]*s),"EVENING REPORT",_font(42*s,True),p["text"])
     _text(draw,(b["date"][0]*s,b["date"][1]*s),data.get("date","—"),_font(18*s,True),p["muted"])
     _panel(draw,b["hero"],p,s);x,y,w,h=b["hero"]
-    report=data.get("report",{})
-    _text(draw,((x+30)*s,(y+31)*s),f"+{int(report.get('xpEarned',0))} XP",_font(50*s,True),p["accent"])
-    completed=int(report.get("completedQuests",0));_text(draw,((x+30)*s,(y+105)*s),f"{completed} quest{'s' if completed != 1 else ''} verified",_font(23*s,True),p["text"])
+    report=data.get("report") or {}
+    xp_value = _optional_number(report.get("xpEarned"))
+    xp_label = f"+{xp_value} XP" if xp_value != "—" else "— XP"
+    _text(draw,((x+30)*s,(y+31)*s),xp_label,_font(50*s,True),p["accent"])
+    completed_value = _optional_number(report.get("completedQuests"))
+    completed_label = f"{completed_value} quest{'s' if completed_value != '1' else ''} verified" if completed_value != "—" else "— quests verified"
+    _text(draw,((x+30)*s,(y+105)*s),completed_label,_font(23*s,True),p["text"])
     _text(draw,((x+30)*s,(y+154)*s),"Verified activity earns rewards; follower change is not attributed to a quest.",_font(16*s),p["muted"],max_width=(w-60)*s,max_lines=2)
-    follower_change = data.get("follower",{}).get("change")
+    follower_change = (data.get("follower") or {}).get("change")
     follower_label = f"{follower_change:+,}" if isinstance(follower_change, int) else "—"
-    for key,label,value in (("streak","STREAK",data.get("streak",{}).get("current",0)),("follower","FOLLOWER CHANGE",follower_label)):
+    streak_data = data.get("streak") or {}
+    streak_value = _optional_number(streak_data.get("current"))
+    for key,label,value in (("streak","STREAK",streak_value),("follower","FOLLOWER CHANGE",follower_label)):
         _panel(draw,b[key],p,s);x,y,w,h=b[key];_text(draw,(x*s+24*s,y*s+17*s),label,_font(14*s,True),p["muted"]);_text(draw,(x*s+24*s,y*s+45*s),str(value),_font(27*s,True),p["accent"])
     badge=data.get("badge")
     if badge:

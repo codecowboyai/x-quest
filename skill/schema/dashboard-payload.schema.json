@@ -3,9 +3,10 @@
   "$id": "https://github.com/codecowboyai/x-quest/blob/main/skill/schema/dashboard-payload.schema.json",
   "title": "X Quest dashboard payload",
   "type": "object",
-  "required": ["schemaVersion", "player", "progress", "quests", "badges", "followerTrend", "audience", "activityStats", "latestReport", "sync", "evidence"],
+  "required": ["schemaVersion", "asOf", "player", "progress", "quests", "badges", "followerTrend", "audience", "activityStats", "latestReport", "sync", "evidence"],
   "properties": {
     "schemaVersion": {"const": 1},
+    "asOf": {"type": "string", "format": "date-time"},
     "player": {"type": "object", "required": ["handle", "theme", "strategy", "pace"]},
     "progress": {"type": "object", "required": ["level", "xp", "nextThreshold", "streak"]},
     "quests": {"type": "array", "maxItems": 3, "items": {"type": "object", "required": ["id", "title", "kind", "status", "xp"]}},

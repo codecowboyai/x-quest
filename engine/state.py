@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import threading
 from typing import Callable, Iterator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SCHEMA_VERSION = 1
 GAME_VERSION = "0.1.0-dev.1"
@@ -90,6 +91,20 @@ def validate_state(state: dict) -> None:
         raise StateError(f"Unsupported state schema: {state['schemaVersion']}.")
     if not isinstance(state["player"], dict) or not isinstance(state["dailyRecords"], dict):
         raise StateError("Player and dailyRecords must be objects.")
+    try:
+        ZoneInfo(str(state["player"].get("timeZone", "UTC")))
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise StateError(f"Unknown IANA time zone: {state['player'].get('timeZone')}") from exc
+    try:
+        import jsonschema
+        schema_path = Path(__file__).resolve().parents[1] / "skill/schema/game-state.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(state)
+    except ImportError as exc:
+        raise StateError("State schema validation requires jsonschema; install the X Quest package dependencies.") from exc
+    except jsonschema.ValidationError as exc:
+        location = ".".join(str(part) for part in exc.absolute_path) or "<root>"
+        raise StateError(f"State schema validation failed at {location}: {exc.message}") from exc
     automation = state.get("automation", {})
     if not isinstance(automation, dict):
         raise StateError("automation must be an object.")
@@ -156,7 +171,7 @@ def _atomic_write(path: Path, state: dict, *, backup: bool = True) -> None:
     validate_state(state)
     path.parent.mkdir(parents=True, exist_ok=True)
     if backup and path.exists():
-        shutil.copy2(path, path.with_suffix(path.suffix + ".bak"))
+        _preserve_backup(path)
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -221,8 +236,7 @@ def migrate_file(path: str | Path, target_version: int = SCHEMA_VERSION) -> dict
     with _locked(path):
         if not path.exists():
             raise StateError("Cannot migrate a missing state file.")
-        backup_path = path.with_suffix(path.suffix + ".bak")
-        shutil.copy2(path, backup_path)
+        _preserve_backup(path)
         try:
             old = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -230,3 +244,16 @@ def migrate_file(path: str | Path, target_version: int = SCHEMA_VERSION) -> dict
         migrated = migrate_state(old, target_version)
         _atomic_write(path, migrated, backup=False)
         return migrated
+
+
+def _preserve_backup(path: Path, *, generations: int = 5) -> None:
+    """Keep the most recent backup plus four prior generations."""
+    latest = path.with_suffix(path.suffix + ".bak")
+    for index in range(generations - 1, 0, -1):
+        older = path.with_suffix(path.suffix + f".bak.{index}")
+        newer = path.with_suffix(path.suffix + f".bak.{index - 1}") if index > 1 else latest
+        if newer.exists():
+            if index == generations - 1:
+                older.unlink(missing_ok=True)
+            newer.replace(older)
+    shutil.copy2(path, latest)

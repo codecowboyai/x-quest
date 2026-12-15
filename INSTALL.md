@@ -1,6 +1,6 @@
 # Installation and validation
 
-X Quest is an early-development project. The local demo and graphics tools run from source. **Grok Bot installation is not yet verified:** there is no published Bot template or tagged source release, and the Bot has not been tested with this skill end to end.
+X Quest is an early-development project. The local engine now accepts schema-validated normalized observations through `ingest`. **Grok Bot installation is not yet verified:** no tagged source release has been published, and the Bot has not been tested with this skill end to end.
 
 ## Local synthetic demo
 
@@ -10,10 +10,32 @@ Requirements: Python 3.11 or later. Pillow is installed from the package metadat
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[dev]'
-python -m engine.cli demo --out build/demo
+python -m engine.cli demo
 ```
 
-The demo initializes a synthetic player, processes multiple simulated days including a rate-limited day and retry, scores quests, unlocks achievements, emits a dashboard payload, and renders cards. It never accesses a real account.
+The demo initializes a synthetic player, processes multiple simulated days including a rate-limited day and retry, scores quests, unlocks achievements, emits a dashboard payload, and renders cards under `/workspace/x-quest/output/demo/`. It never accesses a real account.
+
+## Manual tagged-source installation (when v0.1.0 is published)
+
+The skill file alone is only instructions; install the versioned engine and assets separately into persistent storage. In a Bot runtime that supports a shell and persistent `/workspace`, use:
+
+```sh
+mkdir -p /workspace/x-quest
+git clone --branch v0.1.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+python -m venv /workspace/x-quest/.venv
+/workspace/x-quest/.venv/bin/python -m pip install /workspace/x-quest/app
+mkdir -p /workspace/x-quest/output
+/workspace/x-quest/.venv/bin/python -m engine.cli start --state /workspace/x-quest/game-state.json
+```
+
+At each supported sync, save the normalized observation JSON and run:
+
+```sh
+/workspace/x-quest/.venv/bin/python -m engine.cli ingest /workspace/x-quest/output/observation.json --state /workspace/x-quest/game-state.json
+/workspace/x-quest/.venv/bin/python -m engine.cli page --state /workspace/x-quest/game-state.json --out /workspace/x-quest/output/dashboard-page.html
+```
+
+`ingest` checks `skill/schema/observation.schema.json`, sanitizes public text, finalizes elapsed local days, scores the observation, and commits state through the CLI. The Bot must pass the rendered Page document to its supported Page update mechanism. This runtime handoff still needs manual validation. Do not run these commands until the `v0.1.0` tag is published.
 
 ## Grok Bot template
 

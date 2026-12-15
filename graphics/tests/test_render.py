@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from graphics.render_card import render_quest, render_report, render_share
+from graphics.render_card import render_quest, render_report, render_share, _manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = json.loads((ROOT / "graphics/fixtures/sample.json").read_text())
@@ -36,3 +36,27 @@ def test_unknown_theme_and_badge_use_fallbacks(tmp_path):
     data["badge"]["id"] = "unknown-badge"
     path = render_share(data, tmp_path / "fallback.png")
     assert Image.open(path).size == (1200, 675)
+
+
+def test_long_token_emoji_and_unknown_values_render(tmp_path):
+    data = json.loads((ROOT / "fixtures/demo/card.json").read_text())
+    data["quests"][0]["title"] = "ExtraordinarilyLongUnbrokenQuestTitle 🚀"
+    data["quests"][0]["xp"] = None
+    assert render_quest(data, tmp_path / "quest.png").is_file()
+    report_data = {"player": {"theme": "knight"}, "date": "2026-12-15", "report": {"xpEarned": "—", "completedQuests": None}, "streak": {"current": None}, "follower": None}
+    assert render_report(report_data, tmp_path / "report.png").is_file()
+
+
+def test_every_manifest_image_path_exists():
+    manifest = _manifest()
+    paths = []
+    for group in manifest["assets"].values():
+        if not isinstance(group, dict):
+            continue
+        for value in group.values():
+            if isinstance(value, str):
+                paths.append(value)
+            elif isinstance(value, dict):
+                paths.extend(item for item in value.values() if isinstance(item, str))
+    for relative in set(paths):
+        assert (ROOT / "graphics" / relative).is_file(), relative

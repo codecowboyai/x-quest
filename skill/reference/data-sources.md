@@ -8,6 +8,8 @@ When supported, surface the latest exact follower total with its observation tim
 
 The reported proof of concept reproduced one day of public activity and follower counts for one account. A Page data-slot update was acknowledged at the same URL, but render, privacy, persistence, schedule, fresh-user import, and shared rate-limit behavior still need real platform validation. The 8 soft/12 hard daily read budget is an app policy, not a platform limit.
 
+The `conversation-starter` and `first-breakout` badges require explicit `capabilities.repliedByOthersAvailable: true` and `capabilities.impressionsAvailable: true`, respectively. Set a capability to true only after this Bot runtime returns that signal in a public read and the normalized data is checked. If absent or false, leave the badge unavailable and do not infer the event from engagement counts or timelines.
+
 Never use a paid X plugin, request a paid X API key, connect to GitHub from the Bot, or perform X write actions on a player’s behalf.
 
 

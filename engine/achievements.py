@@ -18,12 +18,13 @@ def eligible_ids(state: dict, local_day: str, observation: dict) -> list[str]:
     ids = []
     records = state.get("dailyRecords", {})
     current = records.get(local_day, {})
+    capabilities = observation.get("capabilities", {})
     core_complete = bool(current.get("allCoreComplete"))
     if core_complete:
         ids.append("trailhead")
 
     for outcome in observation.get("conversationOutcomes", []):
-        if outcome.get("originalPost") and outcome.get("repliedByOther") and outcome.get("postId"):
+        if capabilities.get("repliedByOthersAvailable") is True and outcome.get("originalPost") and outcome.get("repliedByOther") and outcome.get("postId"):
             ids.append("conversation-starter")
             break
 
@@ -39,7 +40,7 @@ def eligible_ids(state: dict, local_day: str, observation: dict) -> list[str]:
                 break
 
     threshold = int(cfg.get("breakoutImpressions", 1000))
-    for row in observation.get("impressions", []):
+    for row in observation.get("impressions", []) if capabilities.get("impressionsAvailable") is True else []:
         value = row.get("value")
         if isinstance(value, int) and value >= threshold and row.get("postId"):
             ids.append("first-breakout")

@@ -30,6 +30,14 @@
         "unavailable"
       ]
     },
+    "capabilities": {
+      "type": "object",
+      "description": "Explicit platform evidence availability flags. Unknown capabilities must remain false or omitted.",
+      "properties": {
+        "repliedByOthersAvailable": {"type": "boolean"},
+        "impressionsAvailable": {"type": "boolean"}
+      }
+    },
     "profile": {
       "type": "object",
       "properties": {
@@ -235,6 +243,7 @@
         "createdAt"
       ],
       "properties": {
+        "text": {"type": "string", "maxLength": 280},
         "id": {
           "type": "string"
         },
@@ -246,6 +255,10 @@
             "quote",
             "reply_received"
           ]
+        },
+        "coachReview": {
+          "enum": ["relevant", "off-topic", "unknown"],
+          "description": "Grok coaching judgment for a public reply; required to score reply quests, never used to rank reply volume."
         },
         "createdAt": {
           "type": "string",

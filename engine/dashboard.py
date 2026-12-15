@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from .achievements import config as achievement_config
@@ -11,6 +12,7 @@ from .scoring import level_for_xp
 
 PAYLOAD_VERSION = 1
 DEFAULT_MAX_BYTES = 60_000
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def safe_evidence_url(value: str | None) -> str | None:
@@ -42,8 +44,12 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
     earned_ids = {row.get("id") for row in state.get("achievements", [])}
     badges_cfg = achievement_config()["achievements"]
     earned = [{**row, "art": f"../graphics/assets/{badges_cfg.get(row.get('id'), {}).get('art', 'badges/default.png')}"} for row in state.get("achievements", [])]
+    capabilities = record.get("capabilities", {})
     locked = [
-        {"id": badge_id, "name": cfg["name"], "rarity": cfg["rarity"], "description": cfg["description"], "art": f"../graphics/assets/{cfg['art']}"}
+        {"id": badge_id, "name": cfg["name"], "rarity": cfg["rarity"],
+         "description": (cfg["description"] if not cfg.get("requiresCapability") or capabilities.get(cfg["requiresCapability"]) is True else "Unavailable: this X public-read signal is not verified for the current runtime."),
+         "availability": ("available" if not cfg.get("requiresCapability") or capabilities.get(cfg["requiresCapability"]) is True else "unavailable"),
+         "art": f"../graphics/assets/{cfg['art']}"}
         for badge_id, cfg in badges_cfg.items() if badge_id not in earned_ids
     ]
     budget = state.get("budget", {})
@@ -96,6 +102,7 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
 
     payload = {
         "schemaVersion": PAYLOAD_VERSION,
+        "asOf": datetime.now().astimezone().isoformat(timespec="seconds"),
         "localDate": day,
         "player": {
             "handle": str(player.get("handle", ""))[:32],
@@ -138,6 +145,12 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
     while len(_json_bytes(payload)) > max_bytes and payload["followerTrend"]:
         payload["followerTrend"].pop(0)
         payload["historyTrimmed"] = True
+    if len(_json_bytes(payload)) > max_bytes:
+        for badge in payload["badges"]["locked"]:
+            badge.pop("art", None)
+        for badge in payload["badges"]["earned"]:
+            badge.pop("art", None)
+        payload["historyTrimmed"] = True
     while len(_json_bytes(payload)) > max_bytes and payload["evidence"]:
         payload["evidence"].pop()
     if len(_json_bytes(payload)) > max_bytes:
@@ -152,3 +165,24 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     if len(data) > max_bytes:
         raise ValueError(f"Dashboard payload is {len(data)} bytes; cap is {max_bytes} bytes")
     return data
+
+
+def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/main/graphics/assets/") -> str:
+    """Build a self-contained Page document with the current payload injected inline."""
+    page_data = json.loads(json.dumps(payload))
+    for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):
+        for badge in group:
+            relative = badge.get("art", "")
+            filename = relative.removeprefix("../graphics/assets/")
+            local_asset = ROOT / "graphics" / "assets" / filename
+            if filename and local_asset.is_file():
+                badge["art"] = asset_base_url.rstrip("/") + "/" + filename
+            else:
+                badge.pop("art", None)
+    document = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+    styles = (ROOT / "dashboard" / "styles.css").read_text(encoding="utf-8")
+    script = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
+    document = document.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{styles}\n</style>")
+    data_script = "<script>window.X_QUEST_DATA=" + json.dumps(page_data, ensure_ascii=False).replace("</", "<\\/") + ";</script>"
+    document = document.replace('<script src="app.js" defer></script>', data_script + f"<script>\n{script}\n</script>")
+    return document

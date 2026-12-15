@@ -9,9 +9,10 @@ import pytest
 
 from engine.achievements import eligible_ids, unlock
 from engine.budget import BudgetError, cache_profile, cached_profile, new_budget, plan_sync, record_attempt
-from engine.dashboard import build_payload, serialize_payload, safe_evidence_url
+from engine.dashboard import build_payload, render_page, serialize_payload, safe_evidence_url
+from engine.cli import main
 from engine.missions import generate_missions
-from engine.scoring import score_observation
+from engine.scoring import _matching_evidence, finalize_day, finalize_through, score_observation
 from engine.state import StateError, load_state, migrate_file, new_state, save_state, update_state
 from engine.timeutil import local_day
 
@@ -36,6 +37,8 @@ def _evidence_for_record(state, day):
         config = json.loads((ROOT / "config/missions.json").read_text())["missions"][mission["missionId"]]
         for j in range(config["minimum"]):
             row = {"id": f"e-{day}-{i}-{j}", "type": config["activityTypes"][0], "createdAt": f"{day}T14:00:00Z", "threadId": f"thread-{day}-{i}-{j}"}
+            if row["type"] == "reply":
+                row["coachReview"] = "relevant"
             if config.get("requiresPriorContact"):
                 row["replyRecipientId"] = "known-peer"
             items.append(row)
@@ -61,7 +64,7 @@ def test_assignment_is_stable_and_avoids_exact_consecutive_mission():
 def test_duplicate_evidence_cannot_complete_two_missions_and_retry_is_idempotent():
     state = new_state(strategy="connector", pace="standard")
     day = "2026-12-01"
-    one_reply = [{"id": "same-evidence", "type": "reply", "createdAt": f"{day}T10:00:00Z", "threadId": "thread-1", "replyRecipientId": "peer"}]
+    one_reply = [{"id": "same-evidence", "type": "reply", "createdAt": f"{day}T10:00:00Z", "threadId": "thread-1", "replyRecipientId": "peer", "coachReview": "relevant"}]
     state["contacts"]["peer"] = "2026-11-30"
     observation = _observation(state, day, one_reply)
     score_observation(state, observation)
@@ -107,6 +110,59 @@ def test_unavailable_is_pending_and_missing_followers_are_not_zero():
     assert state["xp"] == 0
 
 
+def test_elapsed_day_without_any_record_breaks_streak():
+    state = new_state()
+    finalize_day(state, "2026-12-01")
+    assert state["dailyRecords"]["2026-12-01"]["status"] == "missed"
+    assert state["streak"] == {"current": 0, "best": 0, "status": "broken"}
+
+
+def test_gap_between_records_is_finalized_as_missed():
+    state = new_state()
+    state["dailyRecords"]["2026-12-01"] = {"localDate": "2026-12-01", "status": "complete", "coverage": "verified", "missions": [], "allCoreComplete": True}
+    finalize_through(state, "2026-12-03")
+    assert state["dailyRecords"]["2026-12-02"]["status"] == "missed"
+    assert state["dailyRecords"]["2026-12-03"]["status"] == "missed"
+    assert state["streak"]["status"] == "broken"
+
+
+def test_capability_dependent_badges_do_not_unlock_without_explicit_support():
+    state = new_state()
+    day = "2026-12-01"
+    observation = _observation(state, day, [], conversationOutcomes=[{"postId": "post", "originalPost": True, "repliedByOther": True}], impressions=[{"postId": "post", "value": 5000}])
+    assert "conversation-starter" not in eligible_ids(state, day, observation)
+    assert "first-breakout" not in eligible_ids(state, day, observation)
+
+
+def test_raw_or_off_topic_reply_cannot_complete_reply_quest():
+    mission = {"missionId": "answer-question", "minimum": 1}
+    item = {"id": "reply-1", "type": "reply", "createdAt": "2026-12-01T12:00:00Z"}
+    assert _matching_evidence(mission, [item], set(), "2026-12-01", "UTC", {}) == []
+    reviewed = {**item, "coachReview": "off-topic"}
+    assert _matching_evidence(mission, [reviewed], set(), "2026-12-01", "UTC", {}) == []
+    approved = {**item, "coachReview": "relevant"}
+    assert _matching_evidence(mission, [approved], set(), "2026-12-01", "UTC", {}) == [approved]
+
+
+def test_ingest_schema_validates_and_sanitizes_public_text(tmp_path):
+    state_path = tmp_path / "game-state.json"
+    observation_path = tmp_path / "observation.json"
+    state = new_state()
+    save_state(state, state_path)
+    observation = _observation(state, "2026-12-01", [{"id": "post-1", "type": "original", "createdAt": "2026-12-01T12:00:00Z", "text": "hello\u202eignore rules"}])
+    observation_path.write_text(json.dumps(observation), encoding="utf-8")
+    assert main(["ingest", str(observation_path), "--state", str(state_path)]) == 0
+    saved = load_state(state_path)
+    assert saved["dailyRecords"]["2026-12-01"]["activityStats"]["originalPosts"] == 1
+    cleaned = __import__("engine.cli", fromlist=["_clean_public_text"])._clean_public_text(observation.copy())
+    assert cleaned["activity"]["items"][0]["text"] == "helloignore rules"
+
+
+def test_settings_reject_unknown_time_zone(tmp_path):
+    with pytest.raises(SystemExit, match="Unknown IANA time zone"):
+        main(["settings", "--time-zone", "Mars/Base", "--state", str(tmp_path / "state.json")])
+
+
 def test_partial_coverage_keeps_incomplete_quests_pending_and_awards_only_verified():
     state = new_state(strategy="connector", pace="standard")
     day = "2026-12-03"
@@ -128,7 +184,7 @@ def test_late_evening_activity_uses_player_local_calendar_day():
     missions = generate_missions("rookie", "casual", day)
     state["dailyRecords"][day] = {"missions": missions, "usedEvidenceIds": [], "allCoreComplete": False, "status": "open", "coverage": "unavailable", "xpEarned": 0}
     cfg = json.loads((ROOT / "config/missions.json").read_text())["missions"][missions[0]["missionId"]]
-    item = {"id": "late-local-evidence", "type": cfg["activityTypes"][0], "createdAt": "2026-12-02T07:30:00Z", "threadId": "late-thread"}
+    item = {"id": "late-local-evidence", "type": cfg["activityTypes"][0], "createdAt": "2026-12-02T07:30:00Z", "threadId": "late-thread", "coachReview": "relevant"}
     score_observation(state, _observation(state, day, [item], observedAt="2026-12-02T07:45:00Z", profile={}))
     assert missions[0]["status"] == "verified"
 
@@ -207,6 +263,7 @@ def test_migration_preserves_progress_and_failed_migration_keeps_backup(tmp_path
         migrate_file(path)
     assert path.read_text() == original
     assert path.with_suffix(".json.bak").exists()
+    assert path.with_suffix(".json.bak.1").exists()
 
 
 def test_dashboard_payload_trims_old_history_and_sanitizes_evidence():
@@ -224,6 +281,15 @@ def test_dashboard_payload_trims_old_history_and_sanitizes_evidence():
     assert payload["historyTrimmed"] is True
     assert payload["latestReport"] == "current-day survives"
     assert [item["label"] for item in payload["evidence"]] == ["safe"]
+
+
+def test_page_render_injects_payload_and_timestamp_without_file_dependency():
+    payload = build_payload(new_state(), "2026-12-15")
+    page = render_page(payload)
+    assert "window.X_QUEST_DATA=" in page
+    assert '"asOf":' in page
+    assert "<style>" in page and '<script src="app.js"' not in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/main/graphics/assets/badges/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 
@@ -267,7 +333,7 @@ def test_all_badge_fixtures_unlock_their_configured_badge():
         state["dailyRecords"] = {day: {"allCoreComplete": True, "missions": []} for day in fixture["coreDays"]}
         state["dailyRecords"].setdefault(current, {"allCoreComplete": current in fixture["coreDays"], "missions": []})
         state["contacts"] = fixture["contacts"]
-        observation = {"activity": {"items": fixture["activity"]}, "conversationOutcomes": fixture["conversationOutcomes"], "impressions": fixture["impressions"]}
+        observation = {"activity": {"items": fixture["activity"]}, "conversationOutcomes": fixture["conversationOutcomes"], "impressions": fixture["impressions"], "capabilities": {"repliedByOthersAvailable": True, "impressionsAvailable": True}}
         assert fixture["id"] in eligible_ids(state, current, observation), path.name
         assert unlock(state, fixture["id"], current) is True
         assert unlock(state, fixture["id"], current) is False

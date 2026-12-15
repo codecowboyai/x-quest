@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "asOf": "2026-12-15T12:00:00-06:00",
   "localDate": "2026-12-01",
   "player": {"handle": "@demo_player", "strategy": "connector", "pace": "standard", "theme": "knight"},
   "progress": {"level": 3, "xp": 214, "currentThreshold": 180, "nextThreshold": 320, "streak": {"current": 3, "best": 3, "status": "verified"}},

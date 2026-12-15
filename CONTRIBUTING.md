@@ -6,4 +6,4 @@ When reporting a bug, include the steps to reproduce it and what you expected to
 
 Quest and strategy proposals should support flexible pace, reward useful conversations over reply volume, and avoid manual reply logging. Dashboard and badge-art proposals should explain the player need they address.
 
-The local demo uses synthetic data only. Set up a virtual environment, install `-e '.[dev]'`, then run `python -m engine.cli demo --out build/demo` and `pytest`. Do not use real account exports in tests or fixtures. Please do not treat Grok Bot platform behaviors as verified by local tests.
+The local demo uses synthetic data only. Set up a virtual environment, install `-e '.[dev]'`, then run `python -m engine.cli demo --out /tmp/x-quest-demo` and `pytest`. Do not use real account exports in tests or fixtures. Please do not treat Grok Bot platform behaviors as verified by local tests.

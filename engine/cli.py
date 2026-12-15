@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from datetime import date, datetime, time, timedelta, timezone
 import json
+import unicodedata
 from pathlib import Path
 import shutil
 import sys
@@ -12,8 +13,8 @@ import sys
 from .budget import BudgetError, new_budget, plan_sync, record_attempt
 from .dashboard import build_payload, serialize_payload
 from .missions import generate_missions
-from .scoring import level_for_xp, score_observation
-from .state import DEFAULT_STATE_PATH, load_state, new_state, save_state
+from .scoring import finalize_through, level_for_xp, score_observation
+from .state import DEFAULT_STATE_PATH, load_state, migrate_file, new_state, save_state
 from .timeutil import utc_iso
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,70 @@ SUPPORT_MESSAGE = "Enjoying X Quest? Star the project on GitHub or follow @anoze
 def _write_json(path: Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"Cannot read valid JSON from {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise SystemExit("Input JSON must contain an object at its root.")
+    return value
+
+
+def _validate_schema(value: dict, schema_name: str) -> dict:
+    try:
+        import jsonschema
+        schema = _read_json(ROOT / "skill" / "schema" / schema_name)
+        jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(value)
+    except ImportError as exc:
+        raise SystemExit("Schema validation requires jsonschema; install the project with `python -m pip install -e .`.") from exc
+    except jsonschema.ValidationError as exc:
+        location = ".".join(str(part) for part in exc.absolute_path) or "<root>"
+        raise SystemExit(f"Input failed {schema_name} validation at {location}: {exc.message}") from exc
+    return value
+
+
+def _clean_public_text(value: dict) -> dict:
+    """Normalize public text and strip control/bidi characters before persistence."""
+    forbidden = {"text", "authorName", "whyRelevant", "suggestedAngle", "topic"}
+    def visit(node):
+        if isinstance(node, dict):
+            for key, child in list(node.items()):
+                if key in forbidden and isinstance(child, str):
+                    normalized = unicodedata.normalize("NFC", child)
+                    node[key] = "".join(
+                        char for char in normalized
+                        if char in "\n\t" or (unicodedata.category(char)[0] != "C" and char not in "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+                    ).strip()
+                else:
+                    visit(child)
+        elif isinstance(node, list):
+            for child in node:
+                visit(child)
+    visit(value)
+    return value
+
+
+def _validate_observation_schema(value: dict) -> dict:
+    return _clean_public_text(_validate_schema(value, "observation.schema.json"))
+
+
+def _validate_state_schema(value: dict) -> dict:
+    return _validate_schema(value, "game-state.schema.json")
+
+
+def _merge_portable_state(current: dict, incoming: dict) -> dict:
+    """Restore exported progress while retaining this installation's identity fields."""
+    restored = dict(incoming)
+    restored["player"] = {**current["player"], **incoming.get("player", {})}
+    restored["player"]["id"] = current["player"].get("id", "")
+    restored["player"]["handle"] = current["player"].get("handle", "")
+    restored["contacts"] = incoming.get("contacts", {})
+    restored["dashboardPageId"] = current.get("dashboardPageId")
+    restored["budget"] = current.get("budget", {})
+    return restored
 
 
 def _synthetic_observation(state: dict, day: str, offset: int) -> dict:
@@ -55,6 +120,8 @@ def _synthetic_observation(state: dict, day: str, offset: int) -> dict:
                 "url": f"https://example.com/synthetic/{evidence_id}",
             }
             if activity_type == "reply":
+                item["coachReview"] = "relevant"
+            if activity_type == "reply":
                 item["replyRecipientId"] = "demo-contact-1" if mission_cfg.get("requiresPriorContact") else f"demo-contact-{index + 2}"
             items.append(item)
             if activity_type == "original":
@@ -68,6 +135,7 @@ def _synthetic_observation(state: dict, day: str, offset: int) -> dict:
         "localDate": day,
         "observedAt": f"{day}T21:05:00Z",
         "coverage": "verified",
+        "capabilities": {"repliedByOthersAvailable": True, "impressionsAvailable": True},
         "profile": {"handle": "@demo_player", "followers": 240 + offset * 3, "observedAt": f"{day}T21:04:00Z"},
         "activity": {"items": items},
         "conversationOutcomes": outcomes,
@@ -197,10 +265,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="x-quest", description="Local X Quest engine and synthetic demo")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("demo", help="run the offline multi-day synthetic demo")
-    p.add_argument("--out", default="build/demo")
+    p.add_argument("--out", default="/workspace/x-quest/output/demo")
 
     p = sub.add_parser("start", help="initialize or resume local state")
     _state_parser(p)
+
+    p = sub.add_parser("ingest", help="validate and score one normalized observation JSON file")
+    _state_parser(p)
+    p.add_argument("observation", help="path to observation JSON produced by the Grok Bot adapter")
 
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
@@ -214,13 +286,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("date", nargs="?", default=date.today().isoformat())
     p.add_argument("--refresh", action="store_true", help="request platform sync (not implemented by local engine)")
 
+    p = sub.add_parser("page", help="render a self-contained dashboard Page document with an injected snapshot")
+    _state_parser(p)
+    p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--out", default="/workspace/x-quest/output/dashboard-page.html")
+
     p = sub.add_parser("settings", help="show or change local preferences")
     _state_parser(p)
     p.add_argument("--strategy", choices=["rookie", "connector", "creator", "builder"])
     p.add_argument("--pace", choices=["casual", "standard", "sprint"])
     p.add_argument("--theme", choices=["knight", "pirate"])
     p.add_argument("--time-zone")
+    p.add_argument("--handle", help="public X handle")
     p.add_argument("--goal")
+    p.add_argument("--topic", action="append", help="player topic; repeat at most three times")
     p.add_argument("--morning-sync-at", help="local 24-hour time, e.g. 09:00")
     p.add_argument("--evening-sync-at", help="local 24-hour time, e.g. 21:00")
     p.add_argument("--fast-checks", type=int, choices=[0, 1, 2], help="opt in to zero, one, or two daytime X checks")
@@ -241,7 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("share", help="render a local card; never posts to X")
     _state_parser(p)
     p.add_argument("--type", choices=["quest", "share", "report", "post"], default="share")
-    p.add_argument("--out", default="build/share.png")
+    p.add_argument("--out", default="/workspace/x-quest/output/share.png")
     p.add_argument("--badge", default="trailhead")
     p.add_argument("--include-handle", action="store_true", help="include the current handle on the image")
     p.add_argument("--include-level", action="store_true", help="include the current level on the image")
@@ -249,7 +328,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("export", help="write portable progress without platform IDs")
     _state_parser(p)
-    p.add_argument("--out", default="build/x-quest-export.json")
+    p.add_argument("--out", default="/workspace/x-quest/output/x-quest-export.json")
+
+    p = sub.add_parser("import", help="validate and restore portable X Quest progress")
+    _state_parser(p)
+    p.add_argument("source", help="path to a portable export JSON file")
 
     p = sub.add_parser("plan-sync", help="emit an auditable read plan without making reads")
     _state_parser(p)
@@ -259,6 +342,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("update", help="show safe versioned upgrade guidance")
     p.add_argument("target", nargs="?", default="X Quest")
+
+    p = sub.add_parser("migrate", help="migrate a known legacy state schema with a retained backup")
+    _state_parser(p)
 
     p = sub.add_parser("reset", help="reset local state after explicit confirmation")
     _state_parser(p)
@@ -284,15 +370,47 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "update":
         print("Updates use a tagged source release. Back up state, validate/migrate before activation, and keep rollback data. No remote installer is run by this command.")
         return 0
+    if args.command == "migrate":
+        state = migrate_file(path)
+        print(json.dumps({"schemaVersion": state["schemaVersion"], "backup": str(path.with_suffix(path.suffix + ".bak")), "backupGenerations": 5}, indent=2))
+        return 0
+    if args.command == "import":
+        incoming = _read_json(Path(args.source))
+        incoming = _validate_state_schema(incoming)
+        incoming = _merge_portable_state(load_state(path), incoming)
+        save_state(incoming, path)
+        print(f"Imported validated progress to {path}")
+        return 0
     if args.command == "reset":
         if not args.confirm:
             print("Reset would remove local quests, XP, snapshots, and settings. Re-run with --confirm after reviewing the state path.")
             return 2
-        for candidate in (path, path.with_suffix(path.suffix + ".bak")):
+        for candidate in (path, *path.parent.glob(path.name + ".bak*")):
             candidate.unlink(missing_ok=True)
         print(f"Removed local game state at {path}")
         return 0
     state = load_state(path)
+    if args.command == "page":
+        from .dashboard import render_page
+        payload = build_payload(state, args.date)
+        destination = Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(render_page(payload), encoding="utf-8")
+        print(f"Rendered self-contained dashboard Page payload as of {payload['asOf']}: {destination}")
+        return 0
+    if args.command == "ingest":
+        observation = _read_json(Path(args.observation))
+        observation = _validate_observation_schema(observation)
+        observed = datetime.fromisoformat(observation["observedAt"].replace("Z", "+00:00"))
+        from zoneinfo import ZoneInfo
+        local_today = observed.astimezone(ZoneInfo(state["player"].get("timeZone", "UTC"))).date()
+        if date.fromisoformat(observation["localDate"]) > local_today:
+            raise SystemExit("Observation localDate cannot be after observedAt in the player's time zone.")
+        finalize_through(state, (date.fromisoformat(observation["localDate"]) - timedelta(days=1)).isoformat())
+        score_observation(state, observation)
+        save_state(state, path)
+        print(json.dumps({"localDate": observation["localDate"], "xp": state["xp"], "streak": state["streak"], "report": state["dailyRecords"][observation["localDate"]].get("report", "")}, indent=2))
+        return 0
     if args.command == "status":
         automation = state.get("automation", {})
         print(json.dumps({
@@ -321,10 +439,28 @@ def main(argv: list[str] | None = None) -> int:
         schedule = automation.setdefault("schedule", {})
         notifications = automation.setdefault("notifications", {})
         changed = False
+        if args.handle is not None:
+            import re
+            handle = args.handle.strip()
+            if not re.fullmatch(r"@?[A-Za-z0-9_]{1,15}", handle):
+                raise SystemExit("Use a public X handle containing 1–15 letters, numbers, or underscores.")
+            player["handle"] = "@" + handle.lstrip("@")
+            changed = True
+        if args.topic is not None:
+            if len(args.topic) > 3 or any(not topic.strip() or len(topic.strip()) > 80 for topic in args.topic):
+                raise SystemExit("Choose one to three non-empty topics, each no longer than 80 characters.")
+            player["topics"] = [topic.strip() for topic in args.topic]
+            changed = True
         for name in ("strategy", "pace", "theme", "time_zone", "goal"):
             value = getattr(args, name, None)
             if value is not None:
                 key = "timeZone" if name == "time_zone" else name
+                if name == "time_zone":
+                    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+                    try:
+                        ZoneInfo(value)
+                    except (ZoneInfoNotFoundError, ValueError):
+                        raise SystemExit(f"Unknown IANA time zone: {value}")
                 player[key] = value
                 if name == "time_zone":
                     schedule["timeZone"] = value
@@ -393,10 +529,9 @@ def main(argv: list[str] | None = None) -> int:
         ), indent=2))
     elif args.command == "export":
         portable = json.loads(json.dumps(state))
-        portable["player"].pop("id", None)
-        portable["player"].pop("handle", None)
-        portable.pop("contacts", None)
-        portable.pop("dashboardPageId", None)
+        portable["player"]["id"] = ""
+        portable["player"]["handle"] = ""
+        portable["dashboardPageId"] = None
         portable.pop("budget", None)
         _write_json(Path(args.out), portable)
         print(f"Exported portable state: {Path(args.out).resolve()}")

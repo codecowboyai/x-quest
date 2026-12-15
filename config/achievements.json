@@ -3,10 +3,10 @@
   "breakoutImpressions": 1000,
   "achievements": {
     "trailhead": {"name": "Trailhead", "rarity": "common", "description": "Complete your first verified core quest.", "art": "badges/trailhead.png", "repeatable": false},
-    "conversation-starter": {"name": "Conversation Starter", "rarity": "common", "description": "An observed original post receives a reply from another account.", "art": "badges/conversation-starter.png", "repeatable": false},
+    "conversation-starter": {"name": "Conversation Starter", "rarity": "common", "description": "An observed original post receives a reply from another account.", "art": "badges/conversation-starter.png", "requiresCapability": "repliedByOthersAvailable", "repeatable": false},
     "back-for-more": {"name": "Back for More", "rarity": "uncommon", "description": "Complete core quests across three eligible days.", "art": "badges/back-for-more.png", "repeatable": false},
     "bridge-builder": {"name": "Bridge Builder", "rarity": "uncommon", "description": "Have a verified follow-up with a previously encountered account on a later date.", "art": "badges/bridge-builder.png", "repeatable": false},
-    "first-breakout": {"name": "First Breakout", "rarity": "rare", "description": "A post or reply reaches the configured impressions milestone.", "art": "badges/first-breakout.png", "repeatable": false},
+    "first-breakout": {"name": "First Breakout", "rarity": "rare", "description": "A post or reply reaches the configured impressions milestone.", "art": "badges/first-breakout.png", "requiresCapability": "impressionsAvailable", "repeatable": false},
     "steady-hand": {"name": "Steady Hand", "rarity": "rare", "description": "Complete core quests on four verified days in one local week.", "art": "badges/steady-hand.png", "repeatable": false}
   }
 }

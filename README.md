@@ -12,16 +12,16 @@ See [INSTALL.md](INSTALL.md) for local setup and the Grok Bot validation boundar
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[dev]'
-python -m engine.cli demo --out build/demo
+python -m engine.cli demo
 ```
 
-The demo uses synthetic data and no network. It writes sample state, dashboard payloads, and card previews under `build/demo/`.
+The demo uses synthetic data and no network. It writes sample state, dashboard payloads, and card previews under `/workspace/x-quest/output/demo/` by default; use `--out` to choose another directory for local development.
 
 ## What works locally
 
 - Four strategy profiles and three selectable paces, with independent Knight and Pirate themes.
 - Deterministic quest assignment, evidence checks, XP, levels, six badge rules, and idempotent award ledgers.
-- An auditable read planner with soft and hard app-level budgets, cooldown state, and normalized observation input. It does not call X or Grok.
+- An auditable read planner with soft and hard app-level budgets, cooldown state, and schema-validated `ingest` for normalized observations. It does not call X or Grok.
 - Atomic local state persistence, JSON schema contracts, a responsive dashboard with timestamped follower counts, descriptive daily activity stats and evidence links, opt-in sync/alert preferences with a bounded public author watchlist, and synthetic-data quest/post-alert cards.
 
 The reported Grok Bot proof of concept reproduced one day of public activity and follower counts for one test account using built-in reads. A Page update was acknowledged at the same URL, but its rendered result was not visually verified. Tool availability, scheduling, persistent state, real template installation, Page privacy/rendering, and shared rate-limit behavior remain to be tested in Grok Bot.

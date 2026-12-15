@@ -62,6 +62,8 @@ def _matching_evidence(mission: dict, items: list[dict], used: set[str], day: st
         evidence_id = str(item.get("id", ""))
         if not evidence_id or evidence_id in used or item.get("type") not in types:
             continue
+        if item.get("type") == "reply" and item.get("coachReview") != "relevant":
+            continue
         if not _item_is_for_day(item, day, zone):
             continue
         if definition.get("requiresPriorContact"):
@@ -119,12 +121,29 @@ def _streak(state: dict, today: str) -> dict:
 def finalize_day(state: dict, day: str) -> dict:
     record = state.get("dailyRecords", {}).get(day)
     if not record:
-        return state
-    if record.get("coverage") == "verified" and not record.get("allCoreComplete"):
+        record = _ensure_day(state, day)
+        record["coverage"] = "unavailable"
+        record["status"] = "missed"
+    elif record.get("coverage") == "verified" and not record.get("allCoreComplete"):
         record["status"] = "missed"
     elif record.get("coverage") != "verified":
         record["status"] = "pending"
     state["streak"] = _streak(state, day)
+    return state
+
+
+def finalize_through(state: dict, last_closed_day: str) -> dict:
+    """Finalize every calendar day through the supplied local date, including gaps."""
+    date.fromisoformat(last_closed_day)
+    existing = [date.fromisoformat(day) for day in state.get("dailyRecords", {})]
+    if not existing:
+        return state
+    end = date.fromisoformat(last_closed_day)
+    first = max(min(existing), end - timedelta(days=365)).isoformat()
+    cursor = date.fromisoformat(first)
+    while cursor <= end:
+        finalize_day(state, cursor.isoformat())
+        cursor += timedelta(days=1)
     return state
 
 
@@ -138,6 +157,7 @@ def score_observation(state: dict, observation: dict) -> dict:
     if coverage not in {"verified", "partial", "unavailable"}:
         raise ValueError("coverage must be verified, partial, or unavailable")
     record = _ensure_day(state, day)
+    record["capabilities"] = observation.get("capabilities", {})
     new_alerts = collect_notifications(state, observation)
     automation = state.setdefault("automation", {})
     pending = automation.setdefault("pendingAlerts", [])

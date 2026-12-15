@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "CodeCowboyAI" }]
-dependencies = ["Pillow>=10.0,<13"]
+dependencies = ["Pillow>=10.0,<13", "jsonschema>=4.22,<5", "tzdata>=2024.1; platform_system == 'Windows'"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0,<9"]

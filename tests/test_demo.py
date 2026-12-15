@@ -24,7 +24,8 @@ def test_offline_demo_runs_retry_badges_cards_and_dashboard(tmp_path):
     assert state["supportMessageShown"] is True
     assert (out / "first-completion-support.txt").exists()
     assert (out / "graphics/assets/badges/trailhead.png").is_file()
-    assert len(list((out / "cards").glob("*.png"))) == 6
+    assert len(list((out / "cards").glob("*.png"))) == 8
+    assert (out / "cards/knight-post.png").is_file()
     with Image.open(out / "cards/knight-quest.png") as image:
         assert image.size == (1080, 1350)
     dashboard = json.loads((out / "dashboard/dashboard-payload.json").read_text())
