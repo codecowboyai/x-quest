@@ -213,6 +213,7 @@ def test_force_ingest_allows_activity_counts_to_decrease_after_deletion():
     assert state["dailyRecords"][day]["activityStats"]["originalPosts"] == 1
     score_observation(state, _observation(state, day, []), force=True)
     assert state["dailyRecords"][day]["activityStats"]["originalPosts"] == 0
+    assert "Counts were reduced with --force" in state["dailyRecords"][day]["report"]
 
 
 def test_javascript_evidence_links_are_not_saved():
@@ -241,6 +242,13 @@ def test_installed_cli_works_outside_source_checkout(tmp_path):
     assert run.returncode == 0, run.stderr
     assert state_path.exists()
     assert "Initialized local X Quest state" in run.stdout
+
+
+def test_manual_install_docs_use_editable_source_install():
+    for relative in ("INSTALL.md", "skill/SKILL.md"):
+        contents = (ROOT / relative).read_text(encoding="utf-8")
+        assert "pip install -e /workspace/x-quest/app" in contents
+        assert "pip install /workspace/x-quest/app" not in contents
 
 
 def test_partial_coverage_keeps_incomplete_quests_pending_and_awards_only_verified():

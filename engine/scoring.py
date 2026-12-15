@@ -219,11 +219,12 @@ def score_observation(state: dict, observation: dict, *, force: bool = False) ->
     incoming_ids = {str(item["id"]) for item in day_items}
     existing_record = state.get("dailyRecords", {}).get(day, {})
     previous_ids = set(existing_record.get("activityItemIds", []))
+    previous_stats = existing_record.get("activityStats", {})
+    previous_count = sum(value for value in previous_stats.values() if isinstance(value, int) and value >= 0)
+    count_reduced = bool(force and (previous_ids - incoming_ids or (not previous_ids and len(incoming_ids) < previous_count)))
     if coverage != "unavailable" and not force:
         if previous_ids and not previous_ids.issubset(incoming_ids):
             raise ScoringError("Observation omits previously recorded activity; refusing to reduce this day’s verified counts.")
-        previous_stats = existing_record.get("activityStats", {})
-        previous_count = sum(value for value in previous_stats.values() if isinstance(value, int) and value >= 0)
         if not previous_ids and previous_count > len(incoming_ids):
             raise ScoringError("Observation contains fewer activity items than the saved day; refusing to reduce its counts.")
     record = _ensure_day(state, day)
@@ -259,6 +260,8 @@ def score_observation(state: dict, observation: dict, *, force: bool = False) ->
     record["activityStats"] = {key: len(ids) for key, ids in observed_ids.items()}
     record["activityStatsCoverage"] = coverage
     record["activityItemIds"] = sorted(incoming_ids)
+    if count_reduced:
+        record["activityCountWarning"] = "Counts were reduced with --force to reconcile removed posts. Previously earned XP and badges remain final."
     record["evidence"] = evidence_rows[:50]
     used = set(record.setdefault("usedEvidenceIds", []))
     definitions = _catalog()
@@ -327,7 +330,10 @@ def score_observation(state: dict, observation: dict, *, force: bool = False) ->
 def _make_report(record: dict, state: dict) -> str:
     completed = sum(m["status"] == "verified" for m in record["missions"])
     total = len(record["missions"])
-    return f"{completed} of {total} quests verified; +{record['xpEarned']} XP. Follower growth is a trend, not attributed to a quest."
+    report = f"{completed} of {total} quests verified; +{record['xpEarned']} XP. Follower growth is a trend, not attributed to a quest."
+    if record.get("activityCountWarning"):
+        report += " " + record["activityCountWarning"]
+    return report
 
 
 def level_for_xp(xp: int) -> tuple[int, int, int | None]:

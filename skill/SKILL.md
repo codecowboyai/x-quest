@@ -36,9 +36,10 @@ Each sync must produce normalized JSON matching `app/skill/schema/observation.sc
 
 ```sh
 /workspace/x-quest/.venv/bin/python -m engine.cli ingest /workspace/x-quest/output/observation.json --state /workspace/x-quest/game-state.json
-/workspace/x-quest/.venv/bin/python -m engine.cli ingest /workspace/x-quest/output/observation.json --state /workspace/x-quest/game-state.json --force
 /workspace/x-quest/.venv/bin/python -m engine.cli status --state /workspace/x-quest/game-state.json
 ```
+
+Use `--force` only if the player explicitly asks to reconcile posts that were deleted or removed; then counts may decrease, a warning is recorded, and prior XP/badges remain final.
 
 Use these exact commands for other actions:
 
@@ -59,7 +60,7 @@ Use these exact commands for other actions:
 /workspace/x-quest/.venv/bin/python -m engine.cli reset --state /workspace/x-quest/game-state.json --confirm
 ```
 
-The engine accepts normalized public observations; it does not fetch X data. The Bot must check the schema, sanitize public text, write the observation file, run `ingest`, and present the resulting CLI output. Use `--force` only when the player asks to reconcile deleted/removed posts; counts may decrease, but already-earned XP and badges remain final. After ingestion, render a fresh `page` document and pass its contents to the existing Grok Page update mechanism when available. The document has an injected JSON snapshot and `asOf` timestamp; it does not fetch a payload file. If any step is unavailable, do not award XP or claim verification.
+The engine accepts normalized public observations; it does not fetch X data. The Bot must check the schema, sanitize public text, write the observation file, run `ingest`, and present the resulting CLI output. After ingestion, render a fresh `page` document and pass its contents to the existing Grok Page update mechanism when available. The document has an injected JSON snapshot and `asOf` timestamp; it does not fetch a payload file. If any step is unavailable, do not award XP or claim verification.
 
 Explain the game in two short sentences, then ask these together. Optional fields may be skipped:
 

@@ -74,6 +74,7 @@ def test_empty_quest_lists_long_post_text_and_font_fallbacks(tmp_path):
     font = _font(30)
     assert _supported_text("你好世界", font) == "[text not shown]"
     assert _supported_text("مرحبا", font) == "[text not shown]"
+    assert _supported_text("hello 你好 世界 مرحبا", font) == "hello [text not shown]"
     assert _emoji_font(30) is _emoji_font(30)
     regular_mask = _font(30).getmask("X")
     bold_mask = _font(30, True).getmask("X")

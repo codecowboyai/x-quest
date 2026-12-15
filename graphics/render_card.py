@@ -82,7 +82,9 @@ def _supported_text(text: str, font) -> str:
     def flush_missing():
         nonlocal missing_run
         if missing_run:
-            result.append("[text not shown]")
+            previous = next((value for value in reversed(result) if value.strip()), None)
+            if previous != "[text not shown]":
+                result.append("[text not shown]")
             missing_run = False
     for char in text:
         if char.isspace():
@@ -107,7 +109,7 @@ def _supported_text(text: str, font) -> str:
         except (OSError, UnicodeError, ValueError):
             missing_run = True
     flush_missing()
-    return "".join(result).strip()
+    return " ".join("".join(result).split())
 
 
 def _draw_runs(draw, xy, text, font, fill):
