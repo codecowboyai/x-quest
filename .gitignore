@@ -1,0 +1,37 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets.json
+config.local.*
+settings.local.*
+
+# Private runtime game state and account data
+state/
+game-state/
+private-state/
+exports/
+*.export.json
+*.game-state.json
+
+# Logs and generated local artifacts
+logs/
+*.log
+dist/
+build/
+coverage/
+.cache/
+.DS_Store
+Thumbs.db
+
+# Editors and language caches
+.idea/
+.vscode/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
