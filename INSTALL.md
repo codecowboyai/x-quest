@@ -1,6 +1,6 @@
 # Installation and validation
 
-X Quest is an early-development project. The local engine now accepts schema-validated normalized observations through `ingest`. **Grok Bot installation is not yet verified:** no tagged source release has been published, and the Bot has not been tested with this skill end to end.
+X Quest is an early-development project. The local engine now accepts schema-validated normalized observations through `ingest`. The `v0.1.0` source tag is available; **Grok Bot installation and runtime handoff are not yet verified** with a clean Bot environment.
 
 ## Local synthetic demo
 
@@ -15,7 +15,7 @@ python -m engine.cli demo
 
 The demo initializes a synthetic player, processes multiple simulated days including a rate-limited day and retry, scores quests, unlocks achievements, emits a dashboard payload, and renders cards under `/workspace/x-quest/output/demo/`. It never accesses a real account.
 
-## Manual tagged-source installation (when v0.1.0 is published)
+## Manual tagged-source installation (v0.1.0)
 
 The skill file alone is only instructions; install the versioned engine and assets separately into persistent storage. In a Bot runtime that supports a shell and persistent `/workspace`, use:
 
@@ -35,7 +35,7 @@ At each supported sync, save the normalized observation JSON and run:
 /workspace/x-quest/.venv/bin/python -m engine.cli page --state /workspace/x-quest/game-state.json --out /workspace/x-quest/output/dashboard-page.html
 ```
 
-`ingest` checks `skill/schema/observation.schema.json`, sanitizes public text, finalizes elapsed local days, scores the observation, and commits state through the CLI. The Bot must pass the rendered Page document to its supported Page update mechanism. This runtime handoff still needs manual validation. Do not run these commands until the `v0.1.0` tag is published.
+`ingest` checks `skill/schema/observation.schema.json`, sanitizes public text, finalizes elapsed local days, scores the observation, and commits state through the CLI. The Bot must pass the rendered Page document to its supported Page update mechanism. This runtime handoff still needs manual validation.
 
 ## Grok Bot template
 
@@ -43,7 +43,7 @@ At each supported sync, save the normalized observation JSON and run:
 
 ## GitHub source
 
-This source repository includes `skill/` instructions, Python code, configuration, synthetic fixtures, and graphics support. A tagged source release is the intended manual distribution path, but no release exists yet. Do not assume arbitrary scripts or assets transfer through a Bot template.
+This source repository includes `skill/` instructions, Python code, configuration, synthetic fixtures, and graphics support. The `v0.1.0` tag is the intended manual distribution path. Do not assume arbitrary scripts or assets transfer through a Bot template.
 
 Asking a fresh test Bot to “Install X Quest from https://github.com/codecowboyai/x-quest” is **experimental**, not a supported install path. It is acceptable only for a controlled validation run. Confirm that the Bot downloads the intended version, registers the skill, can run the engine, and initializes its own separate state and Page before documenting it as supported. Do not use an unattended remote installer or claim direct GitHub import.
 

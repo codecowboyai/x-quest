@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from graphics.render_card import render_quest, render_report, render_share, _manifest
+from graphics.render_card import _emoji_font, _font, _manifest, _supported_text, render_post_alert, render_quest, render_report, render_share
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = json.loads((ROOT / "graphics/fixtures/sample.json").read_text())
@@ -60,3 +60,19 @@ def test_every_manifest_image_path_exists():
                 paths.extend(item for item in value.values() if isinstance(item, str))
     for relative in set(paths):
         assert (ROOT / "graphics" / relative).is_file(), relative
+
+
+def test_empty_quest_lists_long_post_text_and_font_fallbacks(tmp_path):
+    quest_path = render_quest({"quests": None, "player": {}}, tmp_path / "empty-quest.png")
+    report_path = render_report({"quests": None, "player": {}, "report": None}, tmp_path / "empty-report.png")
+    post = json.loads((ROOT / "fixtures/demo/post-alert.json").read_text())
+    post["alert"]["text"] = "Supercalifragilisticexpialidociouswithoutspaces " + "你好世界 " + "مرحبا"
+    post_path = render_post_alert(post, tmp_path / "post.png")
+    assert all(path.is_file() for path in (quest_path, report_path, post_path))
+
+    font = _font(30)
+    assert _supported_text("hello 你好 مرحبا", font) == "hello"
+    assert _emoji_font(30) is _emoji_font(30)
+    regular_mask = _font(30).getmask("X")
+    bold_mask = _font(30, True).getmask("X")
+    assert bytes(regular_mask) != bytes(bold_mask)

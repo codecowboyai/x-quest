@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import json
 from pathlib import Path
 import sys
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "graphics/assets/manifest.json"
 
 
+@lru_cache(maxsize=1)
 def _manifest() -> dict:
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
@@ -23,35 +25,75 @@ def _rgb(value: str) -> tuple[int, int, int]:
     return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
 
 
+@lru_cache(maxsize=64)
 def _font(size: int, bold: bool = False):
     manifest = _manifest()
     font_path = ROOT / "graphics" / manifest["fonts"]["body"]
     try:
         font = ImageFont.truetype(str(font_path), size=size)
         if bold:
-            try:
-                axes = font.get_variation_axes()
-                values = [axis["default"] for axis in axes]
-                for index, axis in enumerate(axes):
-                    if axis.get("name", "").casefold() == "weight":
-                        values[index] = min(axis["maximum"], max(axis["minimum"], 700))
-                font.set_variation_by_axes(values)
-            except (AttributeError, OSError, ValueError):
-                pass
+            _set_bold(font)
         font._xquest_bold = bold
         return font
     except OSError as exc:
         raise RuntimeError(f"Required bundled font is missing: {font_path}") from exc
 
 
+@lru_cache(maxsize=32)
 def _emoji_font(size: int):
     path = ROOT / "graphics" / _manifest()["fonts"]["emoji"]
     return ImageFont.truetype(str(path), size=size)
 
 
+def _set_bold(font) -> None:
+    try:
+        axes = font.get_variation_axes()
+        values = [axis["default"] for axis in axes]
+        for index, axis in enumerate(axes):
+            name = axis.get("name", "")
+            if isinstance(name, bytes):
+                name = name.decode("utf-8", errors="ignore")
+            if name.casefold() == "weight":
+                values[index] = min(axis["maximum"], max(axis["minimum"], 700))
+        font.set_variation_by_axes(values)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
 def _is_emoji(char: str) -> bool:
     point = ord(char)
-    return 0x1F000 <= point <= 0x1FAFF or 0x2600 <= point <= 0x27FF
+    return (0x1F000 <= point <= 0x1FAFF or 0x2600 <= point <= 0x27FF
+            or point in {0x200D, 0xFE0E, 0xFE0F})
+
+
+@lru_cache(maxsize=16)
+def _missing_glyph_mask(font_path: str, size: int, bold: bool = False) -> bytes:
+    font = ImageFont.truetype(font_path, size=size)
+    if bold:
+        _set_bold(font)
+    return bytes(font.getmask("\U0010FFFF"))
+
+
+def _supported_text(text: str, font) -> str:
+    """Drop code points absent from bundled fonts rather than drawing tofu boxes."""
+    result = []
+    primary_path = str(ROOT / "graphics" / _manifest()["fonts"]["body"])
+    for char in text:
+        if char.isspace() or ord(char) in {0x200D, 0xFE0E, 0xFE0F}:
+            result.append(char)
+            continue
+        try:
+            if _is_emoji(char):
+                emoji_font = _emoji_font(font.size)
+                emoji_path = str(ROOT / "graphics" / _manifest()["fonts"]["emoji"])
+                supported = bytes(emoji_font.getmask(char)) != _missing_glyph_mask(emoji_path, font.size)
+            else:
+                supported = bytes(font.getmask(char)) != _missing_glyph_mask(primary_path, font.size, getattr(font, "_xquest_bold", False))
+            if supported:
+                result.append(char)
+        except (OSError, UnicodeError, ValueError):
+            continue
+    return "".join(result).strip()
 
 
 def _draw_runs(draw, xy, text, font, fill):
@@ -62,14 +104,14 @@ def _draw_runs(draw, xy, text, font, fill):
         is_emoji = _is_emoji(char)
         if current_emoji is not None and is_emoji != current_emoji:
             selected = _emoji_font(font.size) if current_emoji else font
-            draw.text((x, y), run, font=selected, fill=fill)
+            draw.text((x, y), run, font=selected, fill=fill, stroke_width=1 if getattr(font, "_xquest_bold", False) else 0)
             x += draw.textbbox((0, 0), run, font=selected)[2]
             run = ""
         run += char
         current_emoji = is_emoji
     if run:
         selected = _emoji_font(font.size) if current_emoji else font
-        draw.text((x, y), run, font=selected, fill=fill)
+        draw.text((x, y), run, font=selected, fill=fill, stroke_width=1 if getattr(font, "_xquest_bold", False) else 0)
 
 
 def _measure(draw, text, font):
@@ -92,6 +134,7 @@ def _measure(draw, text, font):
 
 def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
     text = str(text) if text not in (None, "") else "—"
+    text = _supported_text(text, font).strip() or "—"
     if max_width is None:
         _draw_runs(draw, xy, text, font, fill)
         return
@@ -101,23 +144,17 @@ def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
         result, line = [], ""
         for original in words:
             pieces = [original]
-            while any(_measure(draw, piece, active_font) > max_width for piece in pieces):
-                word = pieces.pop(0)
-                if _measure(draw, word, active_font) <= max_width:
-                    pieces.insert(0, word)
-                    break
-                chunk, rest = "", ""
-                for char in word:
-                    if not chunk or _measure(draw, chunk + char, active_font) <= max_width:
-                        chunk += char
+            if _measure(draw, original, active_font) > max_width:
+                pieces = []
+                chunk = ""
+                for char in original:
+                    if chunk and _measure(draw, chunk + char, active_font) > max_width:
+                        pieces.append(chunk)
+                        chunk = char
                     else:
-                        rest += char
-                if not chunk:
-                    chunk, rest = word[0], word[1:]
-                pieces.insert(0, rest) if rest else None
-                pieces.insert(0, chunk)
-                if not rest:
-                    break
+                        chunk += char
+                if chunk:
+                    pieces.append(chunk)
             for word in pieces:
                 trial = f"{line} {word}".strip()
                 if _measure(draw, trial, active_font) <= max_width or not line:
@@ -190,13 +227,17 @@ def _finish(image: Image.Image, out: str | Path, target_size: tuple[int, int]) -
 
 
 def render_quest(data: dict, out: str | Path) -> Path:
-    image, draw, p, _, s, manifest = _canvas("quest", data.get("player", {}).get("theme", "knight"))
+    player = data.get("player") or {}
+    image, draw, p, _, s, manifest = _canvas("quest", player.get("theme", "knight"))
     width, height = manifest["cards"]["quest"]["size"]
-    quests = data.get("quests", [])
+    quests = data.get("quests") or []
+    if not isinstance(quests, list):
+        quests = []
+    quests = [row for row in quests if isinstance(row, dict)]
     quest = next((row for row in quests if row.get("status") != "verified"), quests[0] if quests else {})
     cleared = quest.get("status") == "verified"
     accent, success, text, muted = p["accent"], p["success"], p["text"], p["muted"]
-    gold = (255, 211, 120) if data.get("player", {}).get("theme") == "knight" else (255, 196, 112)
+    gold = (255, 211, 120) if player.get("theme") == "knight" else (255, 196, 112)
 
     # Rich atmospheric glow behind the conversation token.
     glow = Image.new("RGBA", image.size, (0,0,0,0))
@@ -291,15 +332,16 @@ def render_quest(data: dict, out: str | Path) -> Path:
 
 def render_post_alert(data: dict, out: str | Path) -> Path:
     """Render an opt-in, public-post opportunity card; it never sends a reply."""
-    image, draw, p, _, s, manifest = _canvas("post", data.get("player", {}).get("theme", "knight"))
-    alert = data.get("alert", data)
+    player = data.get("player") or {}
+    image, draw, p, _, s, manifest = _canvas("post", player.get("theme", "knight"))
+    alert = data.get("alert") or data
     accent, success, text, muted = p["accent"], p["success"], p["text"], p["muted"]
     date_text = str(alert.get("createdAt", data.get("date", "")))[:10]
     try:
         from datetime import date as _date, datetime as _datetime
         from zoneinfo import ZoneInfo
         stamp = _datetime.fromisoformat(str(alert["createdAt"]).replace("Z", "+00:00"))
-        zone_name = data.get("player", {}).get("timeZone", "UTC")
+        zone_name = player.get("timeZone", "UTC")
         stamp = stamp.astimezone(ZoneInfo(zone_name))
         date_text = f"{stamp.strftime('%b %d').replace(' 0', ' ')}  ·  {stamp.strftime('%I:%M %p').lstrip('0')} {stamp.tzname()}".upper()
     except (ValueError, TypeError, KeyError, OSError):
@@ -393,7 +435,8 @@ def render_share(data: dict, out: str | Path) -> Path:
 
 
 def render_report(data: dict, out: str | Path) -> Path:
-    image, draw, p, b, s, _ = _canvas("report", data.get("player", {}).get("theme", "knight"))
+    player = data.get("player") or {}
+    image, draw, p, b, s, _ = _canvas("report", player.get("theme", "knight"))
     _text(draw,(b["title"][0]*s,b["title"][1]*s),"EVENING REPORT",_font(42*s,True),p["text"])
     _text(draw,(b["date"][0]*s,b["date"][1]*s),data.get("date","—"),_font(18*s,True),p["muted"])
     _panel(draw,b["hero"],p,s);x,y,w,h=b["hero"]
@@ -418,7 +461,10 @@ def render_report(data: dict, out: str | Path) -> Path:
         _text(draw,((x+28)*s,(y+70)*s),badge.get("description","Verified milestone"),_font(16*s),p["text"],max_width=(w-55)*s,max_lines=3)
     _panel(draw,b["summary"],p,s);x,y,w,h=b["summary"]
     _text(draw,((x+28)*s,(y+25)*s),"TODAY’S NOTES",_font(15*s,True),p["accent"])
-    notes=[q.get("title","Quest") for q in data.get("quests",[])[:3] if q.get("status")=="verified"]
+    quests = data.get("quests") or []
+    if not isinstance(quests, list):
+        quests = []
+    notes=[q.get("title","Quest") for q in quests[:3] if isinstance(q, dict) and q.get("status")=="verified"]
     body="\n".join(f"• {q}" for q in notes) or "No quest verified today; pending or unavailable evidence remains open."
     _text(draw,((x+28)*s,(y+64)*s),body,_font(17*s),p["text"],max_width=(w-56)*s,max_lines=6,spacing=12)
     best=report.get("bestReply")

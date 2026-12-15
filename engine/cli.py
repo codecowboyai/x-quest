@@ -13,7 +13,7 @@ import sys
 from .budget import BudgetError, new_budget, plan_sync, record_attempt
 from .dashboard import build_payload, serialize_payload
 from .missions import generate_missions
-from .scoring import finalize_through, level_for_xp, score_observation
+from .scoring import ScoringError, finalize_through, level_for_xp, score_observation
 from .state import DEFAULT_STATE_PATH, load_state, migrate_file, new_state, save_state
 from .timeutil import utc_iso
 
@@ -84,7 +84,7 @@ def _merge_portable_state(current: dict, incoming: dict) -> dict:
     restored["player"] = {**current["player"], **incoming.get("player", {})}
     restored["player"]["id"] = current["player"].get("id", "")
     restored["player"]["handle"] = current["player"].get("handle", "")
-    restored["contacts"] = incoming.get("contacts", {})
+    restored["contacts"] = current.get("contacts", {})
     restored["dashboardPageId"] = current.get("dashboardPageId")
     restored["budget"] = current.get("budget", {})
     return restored
@@ -376,6 +376,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "import":
         incoming = _read_json(Path(args.source))
+        # Operational caches and cross-account contact IDs are intentionally not
+        # portable. Supply schema defaults before validation and keep local values.
+        incoming.setdefault("contacts", {})
+        incoming.setdefault("budget", {})
         incoming = _validate_state_schema(incoming)
         incoming = _merge_portable_state(load_state(path), incoming)
         save_state(incoming, path)
@@ -407,7 +411,10 @@ def main(argv: list[str] | None = None) -> int:
         if date.fromisoformat(observation["localDate"]) > local_today:
             raise SystemExit("Observation localDate cannot be after observedAt in the player's time zone.")
         finalize_through(state, (date.fromisoformat(observation["localDate"]) - timedelta(days=1)).isoformat())
-        score_observation(state, observation)
+        try:
+            score_observation(state, observation)
+        except ScoringError as exc:
+            raise SystemExit(str(exc)) from exc
         save_state(state, path)
         print(json.dumps({"localDate": observation["localDate"], "xp": state["xp"], "streak": state["streak"], "report": state["dailyRecords"][observation["localDate"]].get("report", "")}, indent=2))
         return 0
@@ -531,6 +538,7 @@ def main(argv: list[str] | None = None) -> int:
         portable = json.loads(json.dumps(state))
         portable["player"]["id"] = ""
         portable["player"]["handle"] = ""
+        portable.pop("contacts", None)
         portable["dashboardPageId"] = None
         portable.pop("budget", None)
         _write_json(Path(args.out), portable)

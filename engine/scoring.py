@@ -2,16 +2,73 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from functools import lru_cache
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .achievements import eligible_ids, unlock
 from .missions import generate_missions
 from .notifications import collect_notifications
+from .state import StateError, validate_state
 from .timeutil import local_day
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class ScoringError(ValueError):
+    """An observation is invalid or would roll back already verified activity."""
+
+
+@lru_cache(maxsize=1)
+def _observation_validator():
+    import jsonschema
+    schema = json.loads((ROOT / "skill/schema/observation.schema.json").read_text(encoding="utf-8"))
+    return jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+
+
+def _validate_observation(observation: dict) -> None:
+    if not isinstance(observation, dict):
+        raise ScoringError("Observation must be a JSON object.")
+    try:
+        _observation_validator().validate(observation)
+    except ImportError as exc:
+        raise ScoringError("Observation validation requires the jsonschema package.") from exc
+    except Exception as exc:
+        import jsonschema
+        if isinstance(exc, jsonschema.ValidationError):
+            location = ".".join(str(part) for part in exc.absolute_path) or "<root>"
+            raise ScoringError(f"Observation is invalid at {location}: {exc.message}") from exc
+        raise
+    timestamp_fields = [("observedAt", observation.get("observedAt"))]
+    profile = observation.get("profile", {})
+    if profile.get("observedAt"):
+        timestamp_fields.append(("profile.observedAt", profile["observedAt"]))
+    timestamp_fields.extend((f"activity.items[{index}].createdAt", item.get("createdAt")) for index, item in enumerate(observation.get("activity", {}).get("items", [])))
+    for signal_type in ("unansweredPublicReplies", "authorPosts"):
+        timestamp_fields.extend((f"publicSignals.{signal_type}[{index}].createdAt", item.get("createdAt")) for index, item in enumerate(observation.get("publicSignals", {}).get(signal_type, [])))
+    for field, value in timestamp_fields:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise ValueError("timezone offset is required")
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ScoringError(f"Observation has an invalid timestamp at {field}.") from exc
+
+
+def _safe_public_url(value: str | None) -> bool:
+    if not isinstance(value, str) or len(value) > 2048:
+        return False
+    try:
+        parts = urlsplit(value)
+        return (
+            parts.scheme == "https"
+            and parts.hostname in {"x.com", "www.x.com", "twitter.com", "www.twitter.com", "example.com", "www.example.com"}
+            and not parts.username and not parts.password
+        )
+    except ValueError:
+        return False
 
 
 def _catalog() -> dict:
@@ -149,13 +206,26 @@ def finalize_through(state: dict, last_closed_day: str) -> dict:
 
 def score_observation(state: dict, observation: dict) -> dict:
     """Apply one normalized observation idempotently and return the same state."""
-    if observation.get("schemaVersion") != 1:
-        raise ValueError("Unsupported observation schema.")
+    try:
+        validate_state(state)
+    except (StateError, TypeError, KeyError) as exc:
+        raise ScoringError(f"Game state is invalid: {exc}") from exc
+    _validate_observation(observation)
     day = observation.get("localDate")
-    date.fromisoformat(day)
     coverage = observation.get("coverage", "unavailable")
-    if coverage not in {"verified", "partial", "unavailable"}:
-        raise ValueError("coverage must be verified, partial, or unavailable")
+    zone = state.get("player", {}).get("timeZone", "UTC")
+    items = observation.get("activity", {}).get("items", [])
+    day_items = [item for item in items if _item_is_for_day(item, day, zone)]
+    incoming_ids = {str(item["id"]) for item in day_items}
+    existing_record = state.get("dailyRecords", {}).get(day, {})
+    previous_ids = set(existing_record.get("activityItemIds", []))
+    if coverage != "unavailable":
+        if previous_ids and not previous_ids.issubset(incoming_ids):
+            raise ScoringError("Observation omits previously recorded activity; refusing to reduce this day’s verified counts.")
+        previous_stats = existing_record.get("activityStats", {})
+        previous_count = sum(value for value in previous_stats.values() if isinstance(value, int) and value >= 0)
+        if not previous_ids and previous_count > len(incoming_ids):
+            raise ScoringError("Observation contains fewer activity items than the saved day; refusing to reduce its counts.")
     record = _ensure_day(state, day)
     record["capabilities"] = observation.get("capabilities", {})
     new_alerts = collect_notifications(state, observation)
@@ -165,15 +235,14 @@ def score_observation(state: dict, observation: dict) -> dict:
     pending.extend(row for row in new_alerts if row.get("id") not in pending_ids)
     automation["pendingAlerts"] = pending
     if coverage == "unavailable":
-        record["coverage"] = "unavailable"
-        record["status"] = "pending"
-        record["report"] = "Awaiting verification; no scores were changed."
+        if record.get("coverage") not in {"verified", "partial"}:
+            record["coverage"] = "unavailable"
+            record["status"] = "pending"
+            record["report"] = "Awaiting verification; no scores were changed."
         state["streak"] = _streak(state, day)
         return state
 
     record["coverage"] = coverage
-    zone = state["player"].get("timeZone", "UTC")
-    items = observation.get("activity", {}).get("items", [])
     observed_types = {"original": "originalPosts", "reply": "repliesSent", "reply_received": "repliesReceived", "repost": "reposts", "quote": "quotes"}
     observed_ids: dict[str, set[str]] = {key: set() for key in observed_types.values()}
     evidence_rows = []
@@ -182,13 +251,14 @@ def score_observation(state: dict, observation: dict) -> dict:
         kind = item.get("type")
         if item_id and kind in observed_types and _item_is_for_day(item, day, zone):
             observed_ids[observed_types[kind]].add(item_id)
-            if item.get("url"):
+            if _safe_public_url(item.get("url")):
                 evidence_rows.append({"label": {"original": "Original post", "reply": "Reply", "reply_received": "Reply received", "repost": "Repost", "quote": "Quote"}[kind], "url": item["url"]})
     for outcome in observation.get("conversationOutcomes", []):
-        if outcome.get("threadUrl"):
+        if _safe_public_url(outcome.get("threadUrl")):
             evidence_rows.append({"label": "Conversation thread", "url": outcome["threadUrl"]})
     record["activityStats"] = {key: len(ids) for key, ids in observed_ids.items()}
     record["activityStatsCoverage"] = coverage
+    record["activityItemIds"] = sorted(incoming_ids)
     record["evidence"] = evidence_rows[:50]
     used = set(record.setdefault("usedEvidenceIds", []))
     definitions = _catalog()

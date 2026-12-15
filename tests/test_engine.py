@@ -158,6 +158,60 @@ def test_ingest_schema_validates_and_sanitizes_public_text(tmp_path):
     assert cleaned["activity"]["items"][0]["text"] == "helloignore rules"
 
 
+def test_export_import_round_trip_omits_platform_identifiers_and_supplies_defaults(tmp_path):
+    source_state = tmp_path / "source-state.json"
+    export_path = tmp_path / "progress.json"
+    restored_path = tmp_path / "restored-state.json"
+    source = new_state(handle="@source")
+    source["xp"] = 245
+    source["contacts"] = {"private-platform-user-id": "2026-12-01"}
+    source["budget"] = {"attempted": 4, "cachedProfiles": {"another-platform-id": {"profile": {}, "observedAt": "2026-12-01T20:00:00Z"}}}
+    save_state(source, source_state)
+    assert main(["export", "--state", str(source_state), "--out", str(export_path)]) == 0
+    exported = json.loads(export_path.read_text())
+    assert "contacts" not in exported and "budget" not in exported
+    assert "private-platform-user-id" not in export_path.read_text()
+
+    local = new_state(handle="@local")
+    local["player"]["id"] = "local-install"
+    local["contacts"] = {"local-contact": "2026-11-30"}
+    save_state(local, restored_path)
+    assert main(["import", str(export_path), "--state", str(restored_path)]) == 0
+    restored = load_state(restored_path)
+    assert restored["xp"] == 245
+    assert restored["player"]["handle"] == "@local"
+    assert restored["player"]["id"] == "local-install"
+    assert restored["contacts"] == {"local-contact": "2026-11-30"}
+    assert restored["budget"] == {}
+
+
+def test_direct_scoring_rejects_bad_timestamps_and_does_not_reduce_daily_counts():
+    state = new_state()
+    day = "2026-12-01"
+    first = _observation(state, day, [{"id": "post-1", "type": "original", "createdAt": f"{day}T12:00:00Z"}])
+    score_observation(state, first)
+    prior_record = json.loads(json.dumps(state["dailyRecords"][day]))
+
+    fewer = _observation(state, day, [])
+    with pytest.raises(ValueError, match="omits previously recorded activity"):
+        score_observation(state, fewer)
+    assert state["dailyRecords"][day] == prior_record
+
+    malformed = _observation(state, "2026-12-02", [{"id": "bad", "type": "original", "createdAt": "garbage"}])
+    with pytest.raises(ValueError, match="createdAt"):
+        score_observation(state, malformed)
+    assert "2026-12-02" not in state["dailyRecords"]
+
+
+def test_javascript_evidence_links_are_not_saved():
+    state = new_state()
+    day = "2026-12-01"
+    item = {"id": "post-1", "type": "original", "createdAt": f"{day}T12:00:00Z", "url": "javascript:alert(1)"}
+    observation = _observation(state, day, [item], conversationOutcomes=[{"postId": "post-1", "originalPost": True, "repliedByOther": False, "threadUrl": "javascript:alert(2)"}])
+    score_observation(state, observation)
+    assert state["dailyRecords"][day]["evidence"] == []
+
+
 def test_settings_reject_unknown_time_zone(tmp_path):
     with pytest.raises(SystemExit, match="Unknown IANA time zone"):
         main(["settings", "--time-zone", "Mars/Base", "--state", str(tmp_path / "state.json")])
@@ -289,7 +343,7 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
     assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/main/graphics/assets/badges/trailhead.png" in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.1.0/graphics/assets/badges/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 
