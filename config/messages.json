@@ -1,0 +1,1133 @@
+{
+  "version": 1,
+  "events": [
+    "morning_missions",
+    "streak_at_risk",
+    "streak_broken",
+    "quiet_day",
+    "boss_appears",
+    "boss_half_hp",
+    "boss_lost",
+    "boss_won",
+    "level_up",
+    "reply_back_big",
+    "follower_milestone",
+    "goal_reached",
+    "streak_7"
+  ],
+  "lines": [
+    {
+      "id": "fl-01-fu-01",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The algorithm is stretching. {missions} quests are ready for {title}."
+    },
+    {
+      "id": "fl-01-fu-02",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Today's quest board brought snacks. Pick a mission and make one useful move."
+    },
+    {
+      "id": "fl-01-fu-03",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "fun",
+      "text": "One small move, zero dramatic soundtrack required."
+    },
+    {
+      "id": "fl-01-fu-04",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Your quest marker is lit. The human still gets to choose the route."
+    },
+    {
+      "id": "fl-01-mo-01",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your plan is ready: {missions} quests, starting with {title}."
+    },
+    {
+      "id": "fl-01-mo-02",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Choose one useful action and let verified progress speak."
+    },
+    {
+      "id": "fl-01-mo-03",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Small, repeatable actions make tomorrow easier to plan."
+    },
+    {
+      "id": "fl-01-mo-04",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Today's quest is a starting point. Take it at your chosen pace."
+    },
+    {
+      "id": "fl-01-knf",
+      "event": "morning_missions",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "Knight's note: {title} is the next clear move."
+    },
+    {
+      "id": "fl-01-knm",
+      "event": "morning_missions",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "The quest board has a clear route; steady action opens the next tile."
+    },
+    {
+      "id": "fl-01-pif",
+      "event": "morning_missions",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The captain's log says: one useful move, no sea shanty required."
+    },
+    {
+      "id": "fl-01-pim",
+      "event": "morning_missions",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "Captain's note: keep the quest small and the compass honest."
+    },
+    {
+      "id": "fl-02-fu-01",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Your {streak}-day streak is waiting by the quest board with a tiny flag."
+    },
+    {
+      "id": "fl-02-fu-02",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A {streak}-day streak is still in play; one verified quest keeps the story moving."
+    },
+    {
+      "id": "fl-02-fu-03",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The streak is on the bench, hydrated, and ready if you are."
+    },
+    {
+      "id": "fl-02-fu-04",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Your {streak}-day streak has left a friendly reminder, not a demand."
+    },
+    {
+      "id": "fl-02-mo-01",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "One verified core quest today can continue your {streak}-day streak."
+    },
+    {
+      "id": "fl-02-mo-02",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your {streak}-day progress is real. One useful action can extend it."
+    },
+    {
+      "id": "fl-02-mo-03",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "There is still time for a small, verified step in your {streak}-day streak."
+    },
+    {
+      "id": "fl-02-mo-04",
+      "event": "streak_at_risk",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A streak is a record, not a verdict. Choose one doable quest today."
+    },
+    {
+      "id": "fl-02-knf",
+      "event": "streak_at_risk",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "The knight's ledger favors steady, evidence-backed steps."
+    },
+    {
+      "id": "fl-02-knm",
+      "event": "streak_at_risk",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "Your streak is a record of choices, not a test of character."
+    },
+    {
+      "id": "fl-02-pif",
+      "event": "streak_at_risk",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The crew's streak is sipping tea between quests."
+    },
+    {
+      "id": "fl-02-pim",
+      "event": "streak_at_risk",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "The map says one useful move; the parrot agrees."
+    },
+    {
+      "id": "fl-03-fu-01",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The streak took a scenic detour. Your next chapter is still open."
+    },
+    {
+      "id": "fl-03-fu-02",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A streak paused; the quest board did not pack up and leave."
+    },
+    {
+      "id": "fl-03-fu-03",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The streak counter reset. The skill you built did not."
+    },
+    {
+      "id": "fl-03-fu-04",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Plot twist: the next quest is still available, with no recap quiz."
+    },
+    {
+      "id": "fl-03-mo-01",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A missed day does not erase earlier progress. Begin again when ready."
+    },
+    {
+      "id": "fl-03-mo-02",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your previous effort still counts as experience. Start the next chapter at your pace."
+    },
+    {
+      "id": "fl-03-mo-03",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The streak ended; your ability to make a useful move did not."
+    },
+    {
+      "id": "fl-03-mo-04",
+      "event": "streak_broken",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Progress is more than an uninterrupted counter. Choose a fresh next step."
+    },
+    {
+      "id": "fl-03-knf",
+      "event": "streak_broken",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "A calm plan is a knight's best equipment."
+    },
+    {
+      "id": "fl-03-knm",
+      "event": "streak_broken",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "A fresh chapter is available whenever you are ready."
+    },
+    {
+      "id": "fl-03-pif",
+      "event": "streak_broken",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The compass still points to the next chapter."
+    },
+    {
+      "id": "fl-03-pim",
+      "event": "streak_broken",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "No plank-walking for a missed quest. Try again at your pace."
+    },
+    {
+      "id": "fl-04-fu-01",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Quiet day logged. Even the quest board took a deep breath."
+    },
+    {
+      "id": "fl-04-fu-02",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "fun",
+      "text": "No verified quests today; the dashboard has politely lowered its voice."
+    },
+    {
+      "id": "fl-04-fu-03",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The activity graph is having a calm little afternoon."
+    },
+    {
+      "id": "fl-04-fu-04",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Quiet day. The game kept the lights on and skipped the confetti."
+    },
+    {
+      "id": "fl-04-mo-01",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Today was quiet. Your next useful action can start whenever you are ready."
+    },
+    {
+      "id": "fl-04-mo-02",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "No verified quest today; rest and real life have room in the plan."
+    },
+    {
+      "id": "fl-04-mo-03",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A quiet day is a data point, not a judgment. Resume at your own pace."
+    },
+    {
+      "id": "fl-04-mo-04",
+      "event": "quiet_day",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The record is clear about today, and tomorrow remains open."
+    },
+    {
+      "id": "fl-04-knf",
+      "event": "quiet_day",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "The map rewards a useful action, not a perfect speech."
+    },
+    {
+      "id": "fl-04-knm",
+      "event": "quiet_day",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "A quiet day belongs in an honest record."
+    },
+    {
+      "id": "fl-04-pif",
+      "event": "quiet_day",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "Even the parrot is enjoying the quiet deck."
+    },
+    {
+      "id": "fl-04-pim",
+      "event": "quiet_day",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "The crew is taking a quiet day; no alarm bells required."
+    },
+    {
+      "id": "fl-05-fu-01",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A boss entered the map. It appears to have read the quest rules."
+    },
+    {
+      "id": "fl-05-fu-02",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Boss encounter unlocked. Bring verified evidence, not dramatic speeches."
+    },
+    {
+      "id": "fl-05-fu-03",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A new boss is on the board. It has a health bar and no inbox access."
+    },
+    {
+      "id": "fl-05-fu-04",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The boss has arrived. Your quests remain the useful part of the plan."
+    },
+    {
+      "id": "fl-05-mo-01",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A new boss marks the next level gate. Progress comes from verified actions."
+    },
+    {
+      "id": "fl-05-mo-02",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The challenge is visible; take it one evidence-backed step at a time."
+    },
+    {
+      "id": "fl-05-mo-03",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A boss encounter begins today. Your chosen pace still applies."
+    },
+    {
+      "id": "fl-05-mo-04",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The next milestone is set. Focus on the action you can verify."
+    },
+    {
+      "id": "fl-05-knf",
+      "event": "boss_appears",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "Even the dragon respects a tidy plan."
+    },
+    {
+      "id": "fl-05-knm",
+      "event": "boss_appears",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "A new challenge is a chance to apply what you have learned."
+    },
+    {
+      "id": "fl-05-pif",
+      "event": "boss_appears",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The boss brought a health bar; the crew brought receipts."
+    },
+    {
+      "id": "fl-05-pim",
+      "event": "boss_appears",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "A boss is aboard. It has been asked to follow the rules."
+    },
+    {
+      "id": "fl-06-fu-01",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Boss HP is at {bossHpPct}%. The health bar has noticed your consistency."
+    },
+    {
+      "id": "fl-06-fu-02",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Halfway through the boss bar: the pixels are doing their best."
+    },
+    {
+      "id": "fl-06-fu-03",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The boss has less HP than it started with. Receipts remain undefeated."
+    },
+    {
+      "id": "fl-06-fu-04",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The encounter bar moved; no victory music has been claimed early."
+    },
+    {
+      "id": "fl-06-mo-01",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The boss is at {bossHpPct}% HP. Verified progress is moving the encounter."
+    },
+    {
+      "id": "fl-06-mo-02",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your evidence has reduced the boss's health. Keep the next step grounded."
+    },
+    {
+      "id": "fl-06-mo-03",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The boss bar shows real progress; completion still depends on its win condition."
+    },
+    {
+      "id": "fl-06-mo-04",
+      "event": "boss_half_hp",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "You have advanced the encounter. Stay with the verified actions that count."
+    },
+    {
+      "id": "fl-06-knf",
+      "event": "boss_half_hp",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "Keep the shield down; let the verified numbers speak."
+    },
+    {
+      "id": "fl-06-knm",
+      "event": "boss_half_hp",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "Verified actions move the encounter; continue with care."
+    },
+    {
+      "id": "fl-06-pif",
+      "event": "boss_half_hp",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The parrot checked the bar twice. It really did move."
+    },
+    {
+      "id": "fl-06-pim",
+      "event": "boss_half_hp",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "The health bar moved; the parrot has filed the evidence."
+    },
+    {
+      "id": "fl-07-fu-01",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The boss won this round. The retry rules have already packed a snack."
+    },
+    {
+      "id": "fl-07-fu-02",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Encounter ended in a loss; the map still has another route."
+    },
+    {
+      "id": "fl-07-fu-03",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The boss gets this round's trophy. Your XP stays right where it is."
+    },
+    {
+      "id": "fl-07-fu-04",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "fun",
+      "text": "That attempt is over. The next one has a smaller health bar after enough losses."
+    },
+    {
+      "id": "fl-07-mo-01",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "This attempt ended without a win. Your earned XP remains safe."
+    },
+    {
+      "id": "fl-07-mo-02",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A lost encounter does not remove progress. Review the evidence and try again when ready."
+    },
+    {
+      "id": "fl-07-mo-03",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The boss remains a challenge, not a measure of your worth."
+    },
+    {
+      "id": "fl-07-mo-04",
+      "event": "boss_lost",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The attempt is complete. The next run can use what you learned."
+    },
+    {
+      "id": "fl-07-knf",
+      "event": "boss_lost",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "The next level is earned one honest quest at a time."
+    },
+    {
+      "id": "fl-07-knm",
+      "event": "boss_lost",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "This attempt ended. You can take the next one at your pace."
+    },
+    {
+      "id": "fl-07-pif",
+      "event": "boss_lost",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The crew keeps its XP and plots a smarter route."
+    },
+    {
+      "id": "fl-07-pim",
+      "event": "boss_lost",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "This round goes to the boss; the crew keeps its XP."
+    },
+    {
+      "id": "fl-08-fu-01",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Boss defeated. The map would like a moment to update its tiny hat."
+    },
+    {
+      "id": "fl-08-fu-02",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Win verified: the boss has been asked to leave the level gate."
+    },
+    {
+      "id": "fl-08-fu-03",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "fun",
+      "text": "That boss is cleared. The health bar can enjoy early retirement."
+    },
+    {
+      "id": "fl-08-fu-04",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "fun",
+      "text": "You won the encounter with evidence, which is a very tidy plot twist."
+    },
+    {
+      "id": "fl-08-mo-01",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Boss defeated through verified progress. The next level is unlocked."
+    },
+    {
+      "id": "fl-08-mo-02",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "You completed the encounter's win condition. Take a moment to mark the milestone."
+    },
+    {
+      "id": "fl-08-mo-03",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your evidence met the boss goal and opened the next level."
+    },
+    {
+      "id": "fl-08-mo-04",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A meaningful milestone is verified. Carry the learning into the next quest."
+    },
+    {
+      "id": "fl-08-knf",
+      "event": "boss_won",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "A clear checkpoint makes a fine companion."
+    },
+    {
+      "id": "fl-08-knm",
+      "event": "boss_won",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "The verified win opens space for a new challenge."
+    },
+    {
+      "id": "fl-08-pif",
+      "event": "boss_won",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "Boss cleared. The parrot has requested a modest parade."
+    },
+    {
+      "id": "fl-08-pim",
+      "event": "boss_won",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "A verified win! The parrot will keep the speech brief."
+    },
+    {
+      "id": "fl-09-fu-01",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Level {level} unlocked. Your next level is {nextLevel}; no cape required."
+    },
+    {
+      "id": "fl-09-fu-02",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "fun",
+      "text": "New level, same human, slightly more decorated progress screen."
+    },
+    {
+      "id": "fl-09-fu-03",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Level up confirmed. The XP ledger has checked its arithmetic."
+    },
+    {
+      "id": "fl-09-fu-04",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The map opened a new tile. The algorithm did not get a promotion."
+    },
+    {
+      "id": "fl-09-mo-01",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Level {level} is unlocked. Keep building with the next clear step."
+    },
+    {
+      "id": "fl-09-mo-02",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your verified XP opened a new level. Let the next goal guide your pace."
+    },
+    {
+      "id": "fl-09-mo-03",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A new level reflects actions already completed. Choose what matters next."
+    },
+    {
+      "id": "fl-09-mo-04",
+      "event": "level_up",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Level gained through recorded progress. Continue with intention, not pressure."
+    },
+    {
+      "id": "fl-09-knf",
+      "event": "level_up",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "The scribe records what happened, not what the algorithm promised."
+    },
+    {
+      "id": "fl-09-knm",
+      "event": "level_up",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "A new level reflects completed effort, not a demand for more."
+    },
+    {
+      "id": "fl-09-pif",
+      "event": "level_up",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "A new level on the map; no extra chores aboard."
+    },
+    {
+      "id": "fl-09-pim",
+      "event": "level_up",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "New level on the chart. No extra chores were added."
+    },
+    {
+      "id": "fl-10-fu-01",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A large-account reply-back is verified. The thread has entered the chat (politely)."
+    },
+    {
+      "id": "fl-10-fu-02",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The conversation got a reply from a big account; no victory lap required."
+    },
+    {
+      "id": "fl-10-fu-03",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Verified reply-back from an account over the configured threshold. Neat thread."
+    },
+    {
+      "id": "fl-10-fu-04",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A real reply arrived. The notification goblin has no further demands."
+    },
+    {
+      "id": "fl-10-mo-01",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A reply-back from a large account is verified. Build on the conversation thoughtfully."
+    },
+    {
+      "id": "fl-10-mo-02",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your thread received a verified response from a large account."
+    },
+    {
+      "id": "fl-10-mo-03",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A conversation outcome is confirmed. Use it as context for the next useful question."
+    },
+    {
+      "id": "fl-10-mo-04",
+      "event": "reply_back_big",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The reply-back is real; its long-term impact remains uncertain."
+    },
+    {
+      "id": "fl-10-knf",
+      "event": "reply_back_big",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "A measured milestone beats a crystal-ball forecast."
+    },
+    {
+      "id": "fl-10-knm",
+      "event": "reply_back_big",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "A thoughtful follow-up can build on a real reply."
+    },
+    {
+      "id": "fl-10-pif",
+      "event": "reply_back_big",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "A reply-back is good cargo; no treasure guarantees attached."
+    },
+    {
+      "id": "fl-10-pim",
+      "event": "reply_back_big",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "A real reply is better cargo than a guaranteed-growth story."
+    },
+    {
+      "id": "fl-11-fu-01",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Follower milestone reached: {milestone}. The counter brought a tiny party hat."
+    },
+    {
+      "id": "fl-11-fu-02",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The public count crossed {milestone}. The number is a signal, not a prophecy."
+    },
+    {
+      "id": "fl-11-fu-03",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Milestone noted at {followers} followers. The graph may now stretch its legs."
+    },
+    {
+      "id": "fl-11-fu-04",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A follower milestone is recorded. No algorithm fortune-telling included."
+    },
+    {
+      "id": "fl-11-mo-01",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "You reached {milestone}. Treat the count as a long-term signal, not a promise."
+    },
+    {
+      "id": "fl-11-mo-02",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "The public follower snapshot reached {followers}. Keep focusing on useful conversations."
+    },
+    {
+      "id": "fl-11-mo-03",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A follower milestone is verified. It does not prove any single tactic caused it."
+    },
+    {
+      "id": "fl-11-mo-04",
+      "event": "follower_milestone",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your account reached a recorded milestone. Continue with the work that feels useful."
+    },
+    {
+      "id": "fl-11-knf",
+      "event": "follower_milestone",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "Your banner marks the goal; your choices write the route."
+    },
+    {
+      "id": "fl-11-knm",
+      "event": "follower_milestone",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "The snapshot records a milestone; the work remains yours to shape."
+    },
+    {
+      "id": "fl-11-pif",
+      "event": "follower_milestone",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "The follower counter is a compass, not a treasure prophecy."
+    },
+    {
+      "id": "fl-11-pim",
+      "event": "follower_milestone",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "The follower count is a compass reading, not a treasure map."
+    },
+    {
+      "id": "fl-12-fu-01",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Goal reached: {milestone}. The quest board is trying not to make a speech."
+    },
+    {
+      "id": "fl-12-fu-02",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A real goal is complete. The confetti budget has been approved."
+    },
+    {
+      "id": "fl-12-fu-03",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Milestone complete. The next chapter can be a new goal or a well-earned pause."
+    },
+    {
+      "id": "fl-12-fu-04",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The goal is marked reached. The dashboard would like one tasteful trumpet."
+    },
+    {
+      "id": "fl-12-mo-01",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "You reached {milestone}. Take a moment to recognize the work behind it."
+    },
+    {
+      "id": "fl-12-mo-02",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your goal is marked complete. Decide what would be meaningful next."
+    },
+    {
+      "id": "fl-12-mo-03",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A stated goal has been verified as reached. You can choose a new direction."
+    },
+    {
+      "id": "fl-12-mo-04",
+      "event": "goal_reached",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "This milestone reflects completed progress. There is no need to rush into another."
+    },
+    {
+      "id": "fl-12-knf",
+      "event": "goal_reached",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "Seven days of practice make a sturdy little legend."
+    },
+    {
+      "id": "fl-12-knm",
+      "event": "goal_reached",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "Choose the next goal that matters to you."
+    },
+    {
+      "id": "fl-12-pif",
+      "event": "goal_reached",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "Goal reached; the crew can celebrate or put its feet up."
+    },
+    {
+      "id": "fl-12-pim",
+      "event": "goal_reached",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "Goal reached. The crew may choose to celebrate or rest."
+    },
+    {
+      "id": "fl-13-fu-01",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Seven verified days: the streak has earned a small desk plant."
+    },
+    {
+      "id": "fl-13-fu-02",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "fun",
+      "text": "A 7-day streak is in the log. The calendar is quietly impressed."
+    },
+    {
+      "id": "fl-13-fu-03",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Seven days verified. Your streak earned a pixel trumpet and no new chores."
+    },
+    {
+      "id": "fl-13-fu-04",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "fun",
+      "text": "The streak reached seven days; a tiny pixel trumpet has sounded."
+    },
+    {
+      "id": "fl-13-mo-01",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Seven consecutive days are verified. Celebrate the routine you built."
+    },
+    {
+      "id": "fl-13-mo-02",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Your 7-day streak is recorded. Consistency can make useful work easier."
+    },
+    {
+      "id": "fl-13-mo-03",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "Seven verified days mark a real milestone. Keep choosing a sustainable pace."
+    },
+    {
+      "id": "fl-13-mo-04",
+      "event": "streak_7",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "A week of verified progress is complete. Notice what helped you return."
+    },
+    {
+      "id": "fl-13-knf",
+      "event": "streak_7",
+      "mode": "knight",
+      "tone": "fun",
+      "text": "Seven-day streak verified. Your next move is still yours to choose."
+    },
+    {
+      "id": "fl-13-knm",
+      "event": "streak_7",
+      "mode": "knight",
+      "tone": "motivational",
+      "text": "Seven consistent days reflect a routine you built."
+    },
+    {
+      "id": "fl-13-pif",
+      "event": "streak_7",
+      "mode": "pirate",
+      "tone": "fun",
+      "text": "Seven days logged. One bell ring, then back to sea breeze."
+    },
+    {
+      "id": "fl-13-pim",
+      "event": "streak_7",
+      "mode": "pirate",
+      "tone": "motivational",
+      "text": "Seven days logged; the ship's bell rings once, not all night."
+    },
+    {
+      "id": "fl-extra-handle",
+      "event": "morning_missions",
+      "mode": "*",
+      "tone": "fun",
+      "text": "{handle}, your quest board brought snacks. {missions} quests await."
+    },
+    {
+      "id": "fl-extra-boss-arrives",
+      "event": "boss_appears",
+      "mode": "*",
+      "tone": "fun",
+      "text": "Boss {bossName} arrived. The map has filed a polite objection."
+    },
+    {
+      "id": "fl-extra-boss-win",
+      "event": "boss_won",
+      "mode": "*",
+      "tone": "motivational",
+      "text": "You defeated {bossName} through verified progress. The next level is open."
+    }
+  ]
+}

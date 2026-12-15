@@ -7,6 +7,8 @@
     "schemaVersion",
     "gameVersion",
     "player",
+    "settings",
+    "flavor",
     "xp",
     "snapshots",
     "dailyRecords",
@@ -20,7 +22,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 3
+      "const": 4
     },
     "gameVersion": {
       "type": "string"
@@ -101,6 +103,31 @@
       "minimum": 0
     },
     "level": {"type": "integer", "minimum": 1},
+    "settings": {
+      "type": "object",
+      "required": ["flavor"],
+      "properties": {
+        "flavor": {
+          "type": "object",
+          "required": ["tone", "frequency", "events", "quietHours", "easterEggs"],
+          "properties": {
+            "tone": {"enum": ["fun", "motivational", "mixed", "off"]},
+            "frequency": {"enum": ["every_event", "daily", "milestones_only"]},
+            "events": {"type": "array", "uniqueItems": true, "items": {"enum": ["all", "morning_missions", "streak_at_risk", "streak_broken", "quiet_day", "boss_appears", "boss_half_hp", "boss_lost", "boss_won", "level_up", "reply_back_big", "follower_milestone", "goal_reached", "streak_7"]}},
+            "quietHours": {"type": ["string", "null"], "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$"},
+            "easterEggs": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "flavor": {
+      "type": "object",
+      "required": ["recent", "dailyCounts"],
+      "properties": {
+        "recent": {"type": "array", "maxItems": 50, "items": {"type": "object", "required": ["id", "event", "date"], "properties": {"id": {"type": "string"}, "event": {"type": "string"}, "date": {"type": "string", "format": "date"}}}},
+        "dailyCounts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+      }
+    },
     "feedback": {
       "type": "array",
       "maxItems": 500,

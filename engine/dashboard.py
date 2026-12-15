@@ -35,7 +35,7 @@ def _json_bytes(payload: dict) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DEFAULT_MAX_BYTES) -> dict:
+def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DEFAULT_MAX_BYTES, flavor: str | None = None) -> dict:
     if max_bytes < 1024:
         raise ValueError("max_bytes must leave room for current-day data")
     records = state.get("dailyRecords", {})
@@ -149,6 +149,7 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
         },
         "activityStats": {**{key: int(value) for key, value in record.get("activityStats", {}).items() if key in {"originalPosts", "repliesSent", "repliesReceived", "reposts", "quotes"}}, "coverage": record.get("activityStatsCoverage", record.get("coverage", "unavailable"))},
         "latestReport": str(record.get("report", ""))[:1200] or None,
+        "flavor": flavor,
         "sync": {
             "coverage": record.get("coverage", "unavailable"),
             "lastSuccessfulAt": budget.get("lastSuccessAt"),
@@ -186,7 +187,7 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     return data
 
 
-def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.3.0/graphics/assets/") -> str:
+def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.4.0/graphics/assets/") -> str:
     """Build a self-contained Page document with the current payload injected inline."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):

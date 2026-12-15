@@ -36,6 +36,10 @@ The quest map shows cleared, current, boss-active, and locked level nodes. Use `
 
 Players can prepare a bug report, feature request, idea, or art note with `python -m engine.cli feedback --type bug --text "Describe the issue"`. The CLI sanitizes the message, saves a local draft, and returns a copyable message and a prefilled GitHub issue link. A prefilled X DM link appears only after the maintainer adds a numeric recipient ID to `config/community.json`. X Quest never sends a DM or creates an issue; review the text and choose what to share. Optional diagnostics are allowlisted and redact local paths and personal or activity data.
 
+## Notifications & tone
+
+Choose flavor during `start` or later with `settings`: fun, motivational, mixed, or off; set how often a line may appear, which real events can carry one, optional quiet hours, and milestone easter eggs. The default is mixed tone, at most one line per day, all events enabled, no quiet hours, and easter eggs on. Flavor lines come from the validated `config/messages.json` pool, decorate existing quest or milestone output, and never create notifications or replace verified facts. Preview examples with `python -m engine.cli flavor --preview`.
+
 ## Product principles
 
 - Let players choose their strategy and pace; make changing pace safe.
@@ -57,7 +61,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Source tag: [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0) is current and supersedes [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
+Source tag: [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0) is current and supersedes [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 

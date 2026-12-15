@@ -16,6 +16,7 @@
     "audience": {"type": "object", "required": ["followers", "observedAt", "localDate", "coverage", "changeSincePrevious"]},
     "activityStats": {"type": "object", "required": ["coverage"], "properties": {"originalPosts": {"type": "integer", "minimum": 0}, "repliesSent": {"type": "integer", "minimum": 0}, "repliesReceived": {"type": "integer", "minimum": 0}, "reposts": {"type": "integer", "minimum": 0}, "quotes": {"type": "integer", "minimum": 0}, "coverage": {"enum": ["verified", "partial", "unavailable"]}}},
     "latestReport": {"type": ["string", "null"]},
+    "flavor": {"type": ["string", "null"], "maxLength": 180},
     "sync": {"type": "object", "required": ["coverage", "lastSuccessfulAt", "usedReads", "remainingReads", "deferred"]},
     "evidence": {"type": "array", "items": {"type": "object", "required": ["label", "url"]}}
   }

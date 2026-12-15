@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0 — 2026-12-15
+
+- Added validated fun, motivational, and mixed flavor-message preferences with deterministic event selection, quiet hours, daily limits, 14-day line rotation, and opt-in easter-egg milestones.
+- Added a 159-line mode-aware pool for all 13 supported events, onboarding and settings controls, local preview commands, and flavor decoration in existing CLI, dashboard, quest, report, and boss-card outputs.
+- Added game-state schema v4 with migration defaults and message-pool schema validation. Flavor lines decorate existing events only and never create notifications or replace verified data.
+
 ## v0.3.0 — 2026-12-15
 
 - Added local feedback drafts for bug reports, feature requests, ideas, and art notes, with validated categories, sanitized text, optional allowlisted diagnostics, URL-encoded DM/issue links, and no automatic sending or XP.

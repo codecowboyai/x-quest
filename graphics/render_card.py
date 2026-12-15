@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 import warnings
 
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageStat
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "graphics/assets/manifest.json"
@@ -219,6 +219,15 @@ def _canvas(card_type: str, theme_name: str):
     return background, draw, palette, manifest["cards"][card_type]["boxes"], scale, manifest
 
 
+def _subtitle_color(image: Image.Image, box: tuple[int, int, int, int], scale: int, palette: dict) -> tuple[int, int, int]:
+    """Choose readable subtitle ink from the actual art below its manifest slot."""
+    x, y, width, height = box
+    crop = image.convert("RGB").crop((x * scale, y * scale, (x + width) * scale, (y + height) * scale))
+    red, green, blue = ImageStat.Stat(crop).mean
+    luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return palette["bg"] if luminance > 145 else palette["text"]
+
+
 def _panel(draw, box, palette, scale, radius=22):
     x, y, w, h = box
     draw.rounded_rectangle((x*scale, y*scale, (x+w)*scale, (y+h)*scale), radius=radius*scale, fill=(*palette["panel"], 236), outline=(*palette["accent"], 65), width=2*scale)
@@ -339,6 +348,10 @@ def render_quest(data: dict, out: str | Path) -> Path:
     _text(draw,(704*s,982*s),"TIME BUDGET",_font(16*s,True),muted)
     _text(draw,(704*s,1022*s),f"{pace}",_font(40*s,True),text)
     _text(draw,(704*s,1074*s),"MINUTES  ·  YOUR PACE",_font(15*s,True),muted)
+    if data.get("flavor"):
+        flavor_box=manifest["cards"]["quest"]["boxes"]["flavor"]
+        fx,fy,fw,fh=flavor_box
+        _text(draw,(fx*s,fy*s),data["flavor"],_font(20*s,True),_subtitle_color(image,flavor_box,s,p),max_width=fw*s,max_lines=2,spacing=3*s)
     # Tiny playful sign-off, never louder than the mission itself.
     signoff="NICELY DONE. THE FEED CAN FEND FOR ITSELF." if cleared else "DO THE HUMAN THING. LET THE FEED COPE."
     _text(draw,(68*s,1244*s),signoff,_font(16*s,True),muted)
@@ -453,7 +466,7 @@ def render_share(data: dict, out: str | Path) -> Path:
 
 def render_report(data: dict, out: str | Path) -> Path:
     player = data.get("player") or {}
-    image, draw, p, b, s, _ = _canvas("report", player.get("theme", "knight"))
+    image, draw, p, b, s, manifest = _canvas("report", player.get("theme", "knight"))
     _text(draw,(b["title"][0]*s,b["title"][1]*s),"EVENING REPORT",_font(42*s,True),p["text"])
     _text(draw,(b["date"][0]*s,b["date"][1]*s),data.get("date","—"),_font(18*s,True),p["muted"])
     _panel(draw,b["hero"],p,s);x,y,w,h=b["hero"]
@@ -487,6 +500,10 @@ def render_report(data: dict, out: str | Path) -> Path:
     best=report.get("bestReply")
     if best:
         _text(draw,((x+28)*s,(y+170)*s),f"Evidence note: {best}",_font(14*s),p["muted"],max_width=(w-56)*s,max_lines=3)
+    if data.get("flavor"):
+        flavor_box=b["flavor"]
+        fx,fy,fw,fh=flavor_box
+        _text(draw,(fx*s,fy*s),data["flavor"],_font(20*s,True),_subtitle_color(image,flavor_box,s,p),max_width=fw*s,max_lines=2,spacing=3*s)
     _text(draw,(b["footer"][0]*s,b["footer"][1]*s),"X QUEST  ·  OPEN DASHBOARD",_font(15*s,True),p["muted"])
     return _finish(image,out,tuple(_manifest()["cards"]["report"]["size"]))
 
@@ -539,6 +556,8 @@ def _render_boss_card(data: dict, out: str | Path, *, progress: bool = False) ->
         put("log-heading","TODAY'S DAMAGE",16,p["accent"])
         logs=boss.get("todayDamage") if isinstance(boss.get("todayDamage"),list) else []
         put("log"," · ".join(str(row) for row in logs[:5]) if logs else "—",15,p["muted"],max_lines=2)
+    if data.get("flavor"):
+        put("flavor",data["flavor"],18,_subtitle_color(image,box("flavor"),s,p),max_lines=2)
     put("footer","X Quest · progress is based on verified evidence",14,p["muted"])
     return _finish(image,out,tuple(manifest["cards"][kind]["size"]))
 
@@ -569,6 +588,8 @@ def render_boss_victory(data: dict, out: str | Path) -> Path:
     put("handle",player.get("handle") or "—",20,p["muted"])
     put("date",boss.get("wonOn") or "—",20,p["muted"])
     put("days",f"{boss.get('daysTaken') if boss.get('daysTaken') is not None else '—'} days taken",20,p["muted"])
+    if data.get("flavor"):
+        put("flavor",data["flavor"],20,_subtitle_color(image,boxes["flavor"],s,p))
     put("footer","X Quest · open-source",16,p["muted"])
     return _finish(image,out,tuple(manifest["cards"]["boss-victory"]["size"]))
 

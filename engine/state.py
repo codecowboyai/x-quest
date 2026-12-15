@@ -14,8 +14,8 @@ import threading
 from typing import Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SCHEMA_VERSION = 3
-GAME_VERSION = "0.3.0"
+SCHEMA_VERSION = 4
+GAME_VERSION = "0.4.0"
 DEFAULT_STATE_PATH = Path("/workspace/x-quest/game-state.json")
 _thread_locks: dict[str, threading.RLock] = {}
 _thread_locks_guard = threading.Lock()
@@ -69,6 +69,8 @@ def new_state(
         "xp": 0,
         "level": 1,
         "boss": None,
+        "settings": {"flavor": {"tone": "mixed", "frequency": "daily", "events": ["all"], "quietHours": None, "easterEggs": True}},
+        "flavor": {"recent": [], "dailyCounts": {}},
         "feedback": [],
         "lastCliError": None,
         "snapshots": [],
@@ -110,6 +112,11 @@ def validate_state(state: dict) -> None:
     except jsonschema.ValidationError as exc:
         location = ".".join(str(part) for part in exc.absolute_path) or "<root>"
         raise StateError(f"State schema validation failed at {location}: {exc.message}") from exc
+    try:
+        from .flavor import validate_settings
+        validate_settings(state.get("settings", {}).get("flavor", {}))
+    except ValueError as exc:
+        raise StateError(str(exc)) from exc
     automation = state.get("automation", {})
     if not isinstance(automation, dict):
         raise StateError("automation must be an object.")
@@ -216,7 +223,7 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
     if version == target_version == SCHEMA_VERSION:
         validate_state(state)
         return deepcopy(state)
-    if version not in {0, 1, 2} or target_version != SCHEMA_VERSION:
+    if version not in {0, 1, 2, 3} or target_version != SCHEMA_VERSION:
         raise StateError(f"No safe migration from schema {version} to {target_version}.")
     migrated = new_state()
     migrated.update(state)
@@ -228,6 +235,9 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
             migrated[key] = deepcopy(value)
     migrated["schemaVersion"] = SCHEMA_VERSION
     migrated["gameVersion"] = GAME_VERSION
+    migrated["settings"] = {**defaults["settings"], **(state.get("settings") or {})}
+    migrated["settings"]["flavor"] = {**defaults["settings"]["flavor"], **((state.get("settings") or {}).get("flavor") or {})}
+    migrated["flavor"] = {**defaults["flavor"], **(state.get("flavor") or {})}
     if version in {0, 1}:
         from .scoring import level_for_xp
         migrated["level"] = level_for_xp(int(migrated.get("xp",0)))[0]

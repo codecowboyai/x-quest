@@ -130,7 +130,7 @@ function render(data) {
     creator: "Post the idea. You can resist checking it every 11 seconds.",
     builder: "Curiosity first. The pitch can stay in your pocket.",
   };
-  setText("run-quip", quips[strategy] || quips.rookie);
+  setText("run-quip", data.flavor || quips[strategy] || quips.rookie);
   if (active) {
     setText("quest-index", done ? "MISSION CLEARED" : "FIELD NOTE 01");
     setText(

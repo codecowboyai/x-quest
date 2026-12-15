@@ -14,7 +14,7 @@ from .budget import BudgetError, new_budget, plan_sync, record_attempt
 from .dashboard import build_payload, serialize_payload
 from .missions import generate_missions
 from .scoring import ScoringError, finalize_through, level_for_xp, score_observation
-from .state import DEFAULT_STATE_PATH, load_state, migrate_file, new_state, save_state
+from .state import DEFAULT_STATE_PATH, load_state, migrate_file, migrate_state, new_state, save_state
 from .timeutil import utc_iso
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,9 +185,11 @@ def run_demo(out_dir: str | Path) -> dict:
     if state["xp"] != xp_before_retry:
         raise RuntimeError("Idempotent retry changed XP.")
 
+    from .flavor import pick_line
+    demo_flavor = pick_line("morning_missions", state, last_day)
     state_path = out / "game-state.json"
     save_state(state, state_path)
-    payload = build_payload(state, last_day)
+    payload = build_payload(state, last_day, flavor=demo_flavor)
     payload_bytes = serialize_payload(payload)
     dashboard_out = out / "dashboard"
     dashboard_out.mkdir(exist_ok=True)
@@ -215,6 +217,7 @@ def run_demo(out_dir: str | Path) -> dict:
         thresholds=json.loads((ROOT/"config/levels.json").read_text(encoding="utf-8"))["thresholds"]
         next_level=thresholds[level] if level<len(thresholds) else thresholds[-1]+(level-len(thresholds)+1)*200
     sample["date"] = last_day
+    sample["flavor"] = demo_flavor
     sample["player"].update({"handle": state["player"]["handle"], "level": level, "theme": state["player"]["theme"], "goal": state["player"]["goal"], "followerTarget": state["player"].get("followerTarget")})
     sample["xp"].update({"current": state["xp"], "earnedToday": final_record["xpEarned"], "nextThreshold": next_level or state["xp"] + 200})
     sample["streak"]["current"] = state["streak"]["current"]
@@ -267,6 +270,108 @@ def _state_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--state", help=f"personal state path (default: {DEFAULT_STATE_PATH})")
 
 
+def _flavor_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--tone", choices=["fun", "motivational", "mixed", "off"])
+    parser.add_argument("--flavor-frequency", choices=["every_event", "daily", "milestones_only"])
+    parser.add_argument("--flavor-events", help="comma-separated event names or all")
+    parser.add_argument("--quiet-hours", help="quiet interval HH:MM-HH:MM in the player's time zone, or none")
+    parser.add_argument("--easter-eggs", choices=["on", "off"])
+
+
+def _configure_flavor(state: dict, args: argparse.Namespace, *, interactive: bool = False) -> tuple[dict, list[dict]]:
+    from .flavor import default_settings, preview_lines, validate_settings
+    current = {**default_settings(), **((state.get("settings") or {}).get("flavor") or {})}
+    raw_events = args.flavor_events
+    values = {
+        "tone": args.tone,
+        "frequency": args.flavor_frequency,
+        "events": (["all"] if raw_events.strip().lower() == "all" else [part.strip() for part in raw_events.split(",") if part.strip()]) if raw_events else None,
+        "quietHours": "__clear__" if args.quiet_hours and args.quiet_hours.strip().lower() == "none" else args.quiet_hours,
+        "easterEggs": {"on": True, "off": False}.get(args.easter_eggs),
+    }
+    if interactive:
+        def ask(label: str, default: str) -> str:
+            try:
+                answer = input(f"{label} [{default}]: ").strip()
+            except EOFError:
+                answer = ""
+            return answer or default
+        values["tone"] = ask("Flavor style: fun, motivational, mixed, or off", str(values["tone"] or current["tone"]))
+        values["frequency"] = ask("How often: every_event, daily, or milestones_only", str(values["frequency"] or current["frequency"]))
+        default_events = "all" if current["events"] == ["all"] else ",".join(current["events"])
+        event_text = ask("Which events: comma-separated names or all", str(raw_events or default_events))
+        values["events"] = ["all"] if event_text.lower() == "all" else [part.strip() for part in event_text.split(",") if part.strip()]
+        default_quiet = current["quietHours"] or "none"
+        quiet_text = ask("Quiet hours in your time zone (HH:MM-HH:MM) or none", str(args.quiet_hours or default_quiet))
+        values["quietHours"] = "__clear__" if quiet_text.lower() == "none" else quiet_text
+        egg_default = "on" if current["easterEggs"] else "off"
+        egg_text = ask("Easter-egg milestones: on or off", str(args.easter_eggs or egg_default))
+        values["easterEggs"] = {"on": True, "off": False}.get(egg_text.lower())
+    updated = {key: value if value is not None else current[key] for key, value in values.items()}
+    if updated["quietHours"] == "__clear__":
+        updated["quietHours"] = None
+    try:
+        updated = validate_settings(updated)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    state.setdefault("settings", {})["flavor"] = updated
+    zone = state.get("player", {}).get("timeZone", "UTC")
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo(zone)).date().isoformat()
+    return updated, preview_lines(state, today, limit=3)
+
+
+def _flavor_events_for_state(state: dict, day: str) -> list[str]:
+    record = (state.get("dailyRecords") or {}).get(day) or {}
+    ledger = state.get("awardLedger") or {}
+    boss = state.get("boss") or {}
+    events = []
+    if record.get("goalReached"):
+        events.append("goal_reached")
+    if (boss.get("status") == "won" and boss.get("wonOn") == day):
+        events.append("boss_won")
+    if boss.get("status") == "lost" and boss.get("lostOn") == day:
+        events.append("boss_lost")
+    if boss.get("startedOn") == day and boss.get("status") in {"active", "unavailable"}:
+        events.append("boss_appears")
+    if boss.get("status") == "active" and isinstance(boss.get("hp"), int) and isinstance(boss.get("maxHp"), int) and boss.get("maxHp", 0) > 0 and boss["hp"] * 2 <= boss["maxHp"] and any(row.get("localDate") == day for row in boss.get("damageLog", [])):
+        events.append("boss_half_hp")
+    if any(row.get("kind") == "boss-win" and row.get("localDay") == day for row in ledger.values()):
+        events.append("level_up")
+    if any(row.get("evidenceType") == "reply_back_10k" and row.get("localDate") == day for row in boss.get("damageLog", [])):
+        events.append("reply_back_big")
+    player = state.get("player", {})
+    target = player.get("followerTarget")
+    snapshots = [row for row in state.get("snapshots", []) if isinstance(row.get("followers"), int)]
+    current_snapshot = next((row for row in reversed(snapshots) if row.get("localDate") == day), None)
+    if isinstance(target, int) and current_snapshot and current_snapshot["followers"] >= target:
+        earlier = [row for row in snapshots if row.get("localDate", "") < day]
+        if not earlier or earlier[-1]["followers"] < target:
+            events.append("follower_milestone")
+    if (state.get("streak") or {}).get("current") == 7 and record.get("allCoreComplete"):
+        events.append("streak_7")
+    if record.get("status") == "missed" and (state.get("streak") or {}).get("status") == "broken":
+        events.append("streak_broken")
+    if record.get("coverage") == "verified" and not record.get("allCoreComplete"):
+        stats = record.get("activityStats", {})
+        if stats and not any(int(value or 0) for value in stats.values() if isinstance(value, (int, float))):
+            events.append("quiet_day")
+    recent = (state.get("flavor") or {}).get("recent", [])
+    used_today = {row.get("event") for row in recent if row.get("date") == day}
+    return [event for event in events if event not in used_today]
+
+
+def _flavor_line(state: dict, event: str | list[str] | None, day: str) -> str | None:
+    if not event:
+        return None
+    from .flavor import pick_line
+    for candidate in event if isinstance(event, list) else [event]:
+        line = pick_line(candidate, state, day)
+        if line:
+            return line
+    return None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="x-quest", description="Local X Quest engine and synthetic demo")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -275,6 +380,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("start", help="initialize or resume local state")
     _state_parser(p)
+    _flavor_arguments(p)
 
     p = sub.add_parser("ingest", help="validate and score one normalized observation JSON file")
     _state_parser(p)
@@ -283,6 +389,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
+
+    p = sub.add_parser("flavor", help="preview flavor lines for the selected style")
+    _state_parser(p)
+    p.add_argument("--preview", action="store_true", help="show up to three sample lines without changing state")
+    p.add_argument("--event", choices=["morning_missions", "streak_at_risk", "streak_broken", "quiet_day", "boss_appears", "boss_half_hp", "boss_lost", "boss_won", "level_up", "reply_back_big", "follower_milestone", "goal_reached", "streak_7"])
 
     p = sub.add_parser("feedback", help="create or list local feedback drafts; never sends them")
     _state_parser(p)
@@ -303,16 +414,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("missions", help="show quests for a date")
     _state_parser(p)
-    p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--date")
 
     p = sub.add_parser("report", help="show a saved report without remote reads")
     _state_parser(p)
-    p.add_argument("date", nargs="?", default=date.today().isoformat())
+    p.add_argument("date", nargs="?")
     p.add_argument("--refresh", action="store_true", help="request platform sync (not implemented by local engine)")
 
     p = sub.add_parser("page", help="render a self-contained dashboard Page document with an injected snapshot")
     _state_parser(p)
-    p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--date")
     p.add_argument("--out", default="/workspace/x-quest/output/dashboard-page.html")
 
     p = sub.add_parser("settings", help="show or change local preferences")
@@ -333,6 +444,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--notification-delivery", choices=["daytime_digest", "evening_digest"])
     p.add_argument("--notify-unanswered-public-replies", action=argparse.BooleanOptionalAction, default=None)
     p.add_argument("--notify-author-posts", action=argparse.BooleanOptionalAction, default=None)
+    _flavor_arguments(p)
 
     p = sub.add_parser("watchlist", help="show or edit the approved public author watchlist")
     _state_parser(p)
@@ -384,12 +496,16 @@ def _main(argv: list[str] | None = None) -> int:
         return 0
     path = _state_path(args)
     if args.command == "start":
+        is_new = not path.exists()
         state = load_state(path)
-        if not path.exists():
+        flavor_settings, preview = _configure_flavor(state, args, interactive=is_new and sys.stdin.isatty())
+        if is_new or any(getattr(args, name, None) is not None for name in ("tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")):
             save_state(state, path)
+        if is_new:
             print(f"Initialized local X Quest state: {path}")
         else:
             print(f"Resumed local X Quest state: {path}")
+        print(json.dumps({"flavor": flavor_settings, "preview": preview}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "update":
         print("Updates use a tagged source release. Back up state, validate/migrate before activation, and keep rollback data. No remote installer is run by this command.")
@@ -404,6 +520,7 @@ def _main(argv: list[str] | None = None) -> int:
         # portable. Supply schema defaults before validation and keep local values.
         incoming.setdefault("contacts", {})
         incoming.setdefault("budget", {})
+        incoming = migrate_state(incoming)
         incoming = _validate_state_schema(incoming)
         incoming = _merge_portable_state(load_state(path), incoming)
         save_state(incoming, path)
@@ -418,6 +535,17 @@ def _main(argv: list[str] | None = None) -> int:
         print(f"Removed local game state at {path}")
         return 0
     state = load_state(path)
+    if hasattr(args, "date") and args.date is None:
+        from zoneinfo import ZoneInfo
+        args.date = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
+    if args.command == "flavor":
+        from .flavor import preview_lines
+        if not args.preview:
+            raise SystemExit("Use `flavor --preview` to show sample lines.")
+        from zoneinfo import ZoneInfo
+        day = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
+        print(json.dumps({"flavor": state.get("settings", {}).get("flavor", {}), "preview": preview_lines(state, day, args.event, 3)}, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "feedback":
         if args.list:
             print(json.dumps(state.get("feedback", []), ensure_ascii=False, indent=2))
@@ -445,20 +573,31 @@ def _main(argv: list[str] | None = None) -> int:
         from .rendering import map_data_for_state
         from graphics.render_card import render_boss_encounter, render_boss_progress, render_boss_victory, render_map
         boss_data=boss_status(state)
-        today=date.today().isoformat()
+        from zoneinfo import ZoneInfo
+        today=datetime.now(ZoneInfo(state.get("player",{}).get("timeZone","UTC"))).date().isoformat()
         boss_data["todayDamage"]=[f"{row.get('evidenceType','evidence').replace('_',' ')} · −{row.get('damage',0)} HP" for row in boss_data.get("damageLog",[]) if row.get("localDate")==today][:5]
         payload={"player":state.get("player",{}),"boss":boss_data,"level":state.get("level",1),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,"followerGoal":state.get("player",{}).get("followerTarget"),"dayNumber":len(state.get("dailyRecords",{}))}
         renderer={"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"map":render_map}[args.type]
+        today = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
+        flavor_event = {"boss-encounter": "boss_appears", "boss-progress": "boss_half_hp", "boss-victory": "boss_won"}.get(args.type)
+        actual_events = _flavor_events_for_state(state, today)
+        flavor_text = _flavor_line(state, flavor_event, today) if flavor_event in actual_events else None
+        if flavor_text:
+            payload["flavor"] = flavor_text
+            save_state(state, path)
         if args.type == "map": payload.update(map_data_for_state(state))
         renderer(payload,args.out)
         print(f"Rendered {args.type}: {Path(args.out).resolve()}")
         return 0
     if args.command == "page":
         from .dashboard import render_page
-        payload = build_payload(state, args.date)
+        flavor_text = _flavor_line(state, _flavor_events_for_state(state, args.date), args.date)
+        payload = build_payload(state, args.date, flavor=flavor_text)
         destination = Path(args.out)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(render_page(payload), encoding="utf-8")
+        if flavor_text:
+            save_state(state, path)
         print(f"Rendered self-contained dashboard Page payload as of {payload['asOf']}: {destination}")
         return 0
     if args.command == "ingest":
@@ -474,12 +613,24 @@ def _main(argv: list[str] | None = None) -> int:
             score_observation(state, observation, force=args.force)
         except ScoringError as exc:
             raise SystemExit(str(exc)) from exc
+        flavor_text = _flavor_line(state, _flavor_events_for_state(state, observation["localDate"]), observation["observedAt"])
         save_state(state, path)
-        print(json.dumps({"localDate": observation["localDate"], "xp": state["xp"], "streak": state["streak"], "report": state["dailyRecords"][observation["localDate"]].get("report", "")}, indent=2))
+        print(json.dumps({"localDate": observation["localDate"], "xp": state["xp"], "streak": state["streak"], "report": state["dailyRecords"][observation["localDate"]].get("report", ""), "flavor": flavor_text}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "status":
         automation = state.get("automation", {})
         from .bosses import boss_status
+        zone = state.get("player", {}).get("timeZone", "UTC")
+        from zoneinfo import ZoneInfo
+        local_now = datetime.now(ZoneInfo(zone))
+        flavor_events = _flavor_events_for_state(state, local_now.date().isoformat())
+        if not flavor_events and state.get("streak", {}).get("current", 0) > 0 and local_now.hour >= 20:
+            day_record = state.get("dailyRecords", {}).get(local_now.date().isoformat(), {})
+            if not day_record.get("allCoreComplete"):
+                flavor_events = ["streak_at_risk"]
+        flavor_text = _flavor_line(state, flavor_events, local_now.isoformat())
+        if flavor_text:
+            save_state(state, path)
         print(json.dumps({
             "xp": state["xp"], "achievements": state["achievements"],
             "level": state.get("level", 1), "boss": boss_status(state),
@@ -489,6 +640,7 @@ def _main(argv: list[str] | None = None) -> int:
             "watchlistCount": len(automation.get("authorWatchlist", [])),
             "pendingAlertCount": len(automation.get("pendingAlerts", [])),
             "supportMessageShown": state["supportMessageShown"],
+            "flavor": flavor_text,
         }, indent=2))
     elif args.command == "missions":
         day = args.date
@@ -496,7 +648,10 @@ def _main(argv: list[str] | None = None) -> int:
         if record is None:
             player = state["player"]
             record = {"missions": generate_missions(player["strategy"], player["pace"], day, player_id=player["id"])}
-        print(json.dumps(record["missions"], indent=2))
+        flavor_text = _flavor_line(state, "morning_missions", args.date)
+        if flavor_text:
+            save_state(state, path)
+        print(json.dumps({"missions": record["missions"], "flavor": flavor_text}, ensure_ascii=False, indent=2))
     elif args.command == "report":
         if args.refresh:
             print("Remote sync is a Grok Bot adapter and is not available in this local CLI. No reads were made.")
@@ -510,7 +665,10 @@ def _main(argv: list[str] | None = None) -> int:
             map_card=Path("/workspace/x-quest/output")/f"map-{args.date}.png"
             render_map({"player":state.get("player",{}),"dayNumber":len(state.get("dailyRecords",{})),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,**map_data_for_state(state)},map_card)
             map_card=str(map_card)
-        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card},indent=2))
+        flavor_text = _flavor_line(state, _flavor_events_for_state(state, args.date), args.date)
+        if flavor_text:
+            save_state(state, path)
+        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"flavor":flavor_text},indent=2))
     elif args.command == "settings":
         player = state["player"]
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])
@@ -574,9 +732,13 @@ def _main(argv: list[str] | None = None) -> int:
             if value is not None:
                 notifications[key] = value
                 changed = True
+        flavor_touched = any(getattr(args, name, None) is not None for name in ("tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs"))
+        flavor_settings, flavor_preview = _configure_flavor(state, args)
+        if flavor_touched:
+            changed = True
         if changed:
             save_state(state, path)
-        print(json.dumps({"player": player, "automation": automation}, indent=2))
+        print(json.dumps({"player": player, "automation": automation, "settings": state.get("settings", {}), "flavorPreview": flavor_preview}, ensure_ascii=False, indent=2))
     elif args.command == "watchlist":
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])
         rows = automation.setdefault("authorWatchlist", [])
@@ -630,8 +792,18 @@ def _main(argv: list[str] | None = None) -> int:
             earned = next((b for b in state["achievements"] if b["id"] == args.badge), None)
             if earned:
                 fixture["badge"].update(earned)
+        flavor_text = None
+        if args.type in {"quest", "report"}:
+            from zoneinfo import ZoneInfo
+            today = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
+            event = "morning_missions" if args.type == "quest" else _flavor_events_for_state(state, today)
+            flavor_text = _flavor_line(state, event, today)
+            if flavor_text:
+                fixture["flavor"] = flavor_text
         renderer = {"quest": render_quest, "share": render_share, "report": render_report, "post": render_post_alert}[args.type]
         renderer(fixture, args.out)
+        if flavor_text:
+            save_state(state, path)
         print(f"Rendered {args.type} card: {Path(args.out).resolve()} (not posted)")
     return 0
 
