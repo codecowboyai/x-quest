@@ -491,6 +491,138 @@ def render_report(data: dict, out: str | Path) -> Path:
     return _finish(image,out,tuple(_manifest()["cards"]["report"]["size"]))
 
 
+def _boss_portrait(mode: str, boss_id: str, size: tuple[int, int]) -> Image.Image:
+    paths = _manifest()["assets"]["bosses"].get(mode, {})
+    path = ROOT / "graphics" / paths.get(boss_id, paths.get("default", ""))
+    if not path.is_file():
+        path = ROOT / "graphics" / paths.get("default", "")
+    try:
+        return Image.open(path).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+    except (OSError, ValueError):
+        return Image.new("RGBA", size, (0, 0, 0, 0))
+
+
+def _render_boss_card(data: dict, out: str | Path, *, progress: bool = False) -> Path:
+    player = data.get("player") if isinstance(data.get("player"), dict) else {}
+    boss = data.get("boss") if isinstance(data.get("boss"), dict) else {}
+    kind = "boss-progress" if progress else "boss-encounter"
+    image, draw, p, boxes, s, manifest = _canvas(kind, player.get("theme", "knight"))
+    box = lambda name: boxes[name]
+    def put(name, value, size=24, color=None, max_lines=1):
+        x,y,w,h=box(name); _text(draw,(x*s,y*s),value,_font(size*s),color or p["text"],w*s,max_lines=max_lines,spacing=4*s)
+    title = "BOSS PROGRESS" if progress else "BOSS ENCOUNTER"
+    put("header", title, 19, p["accent"])
+    boss_id = str(boss.get("id", "default"))
+    portrait_box=box("portrait")
+    portrait=_boss_portrait(player.get("theme","knight"),boss_id,(portrait_box[2]*s,portrait_box[3]*s))
+    image.paste(portrait,(portrait_box[0]*s,portrait_box[1]*s),portrait)
+    draw=ImageDraw.Draw(image,"RGBA")
+    name=boss.get("name") or "—"
+    put("name",name,38,p["text"])
+    put("level",f"LEVEL GATE {boss.get('levelGate') if boss.get('levelGate') is not None else '—'}",18,p["muted"])
+    hp=boss.get("hp"); maximum=boss.get("maxHp")
+    hp_text=f"HP  {hp if isinstance(hp,int) else '—'} / {maximum if isinstance(maximum,int) else '—'}"
+    put("hp-label",hp_text,20,p["text"])
+    bar=box("hp-bar"); x,y,w,h=[v*s for v in bar]
+    draw.rounded_rectangle((x,y,x+w,y+h),radius=h//2,fill=(*p["panel"],255))
+    if isinstance(hp,int) and isinstance(maximum,int) and maximum>0:
+        fill=max(0,min(w,int(w*hp/maximum)))
+        if fill: draw.rounded_rectangle((x,y,x+fill,y+h),radius=h//2,fill=(*p["accent"],255))
+    put("days",f"DAYS LEFT  {boss.get('daysLeft') if boss.get('daysLeft') is not None else '—'}",18,p["muted"])
+    put("attempt",f"ATTEMPT  {boss.get('attempts') if boss.get('attempts') is not None else '—'}",18,p["muted"])
+    put("damage-heading","HOW TO DEAL DAMAGE",19,p["accent"])
+    tips=boss.get("damageGuide") if isinstance(boss.get("damageGuide"),list) else []
+    for i in range(3):
+        key=f"damage-{i+1}"
+        if key in boxes: put(key,tips[i] if i<len(tips) else "—",18,p["text"] if i<len(tips) else p["muted"],max_lines=2)
+    if progress:
+        put("log-heading","TODAY'S DAMAGE",16,p["accent"])
+        logs=boss.get("todayDamage") if isinstance(boss.get("todayDamage"),list) else []
+        put("log"," · ".join(str(row) for row in logs[:5]) if logs else "—",15,p["muted"],max_lines=2)
+    put("footer","X Quest · progress is based on verified evidence",14,p["muted"])
+    return _finish(image,out,tuple(manifest["cards"][kind]["size"]))
+
+
+def render_boss_encounter(data: dict, out: str | Path) -> Path:
+    return _render_boss_card(data,out)
+
+
+def render_boss_progress(data: dict, out: str | Path) -> Path:
+    return _render_boss_card(data,out,progress=True)
+
+
+def render_boss_victory(data: dict, out: str | Path) -> Path:
+    player=data.get("player") if isinstance(data.get("player"),dict) else {}
+    boss=data.get("boss") if isinstance(data.get("boss"),dict) else {}
+    image,draw,p,boxes,s,manifest=_canvas("boss-victory",player.get("theme","knight"))
+    def put(name,value,size=25,color=None):
+        x,y,w,h=boxes[name]; _text(draw,(x*s,y*s),value,_font(size*s),color or p["text"],w*s,max_lines=2)
+    bx,by,bw,bh=boxes["badge"]
+    badge_path=ROOT/"graphics"/manifest["assets"]["badges"].get(f"boss-{boss.get('id','')}",manifest["assets"]["badges"]["default"])
+    try:
+        badge=Image.open(badge_path).convert("RGBA").resize((bw*s,bh*s),Image.Resampling.LANCZOS); image.paste(badge,(bx*s,by*s),badge)
+    except OSError: pass
+    draw=ImageDraw.Draw(image,"RGBA")
+    put("headline","BOSS DEFEATED",34,p["accent"])
+    put("name",boss.get("name") or "—",27)
+    put("level",f"Level {boss.get('levelUnlocked') if boss.get('levelUnlocked') is not None else '—'} unlocked",24,p["success"])
+    put("handle",player.get("handle") or "—",20,p["muted"])
+    put("date",boss.get("wonOn") or "—",20,p["muted"])
+    put("days",f"{boss.get('daysTaken') if boss.get('daysTaken') is not None else '—'} days taken",20,p["muted"])
+    put("footer","X Quest · open-source",16,p["muted"])
+    return _finish(image,out,tuple(manifest["cards"]["boss-victory"]["size"]))
+
+
+def render_map(data: dict, out: str | Path) -> Path:
+    player=data.get("player") if isinstance(data.get("player"),dict) else {}
+    mode=player.get("theme","knight")
+    image,draw,p,boxes,s,manifest=_canvas("map",mode)
+    cfg=manifest["map"]; nodes=cfg["nodes"]; points=cfg["path"]
+    level=int(data.get("level",1) or 1); boss=data.get("boss") if isinstance(data.get("boss"),dict) else {}
+    active=boss.get("status")=="active"; day=data.get("dayNumber")
+    def line(a,b,color,width):
+        draw.line((a[0]*s,a[1]*s,b[0]*s,b[1]*s),fill=color,width=width)
+    for i,(a,b) in enumerate(zip(points,points[1:]),start=2):
+        if i<=level: line(a,b,(*p["accent"],235),8*s)
+        else:
+            dx=b[0]-a[0]; dy=b[1]-a[1]; length=max(1,(dx*dx+dy*dy)**.5); steps=max(1,int(length/34))
+            for j in range(0,steps,2):
+                t0=j/steps; t1=min(1,(j+1)/steps)
+                line((a[0]+dx*t0,a[1]+dy*t0),(a[0]+dx*t1,a[1]+dy*t1),(*p["muted"],105),4*s)
+    for node in nodes:
+        nlevel=node["level"]; x,y=node["x"]*s,node["y"]*s
+        status="cleared" if nlevel<level else "current" if nlevel==level else "boss-active" if active and nlevel==level+1 else "locked"
+        radius=int(cfg.get("nodeRadius",43))*s
+        if status=="current":
+            draw.ellipse((x-radius*1.55,y-radius*1.55,x+radius*1.55,y+radius*1.55),outline=(*p["accent"],110),width=7*s)
+        fill=p["success"] if status=="cleared" else p["accent"] if status in {"current","boss-active"} else p["panel"]
+        draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=(*fill,240),outline=(*p["text"],210),width=3*s)
+        label="✓" if status=="cleared" else str(level) if status=="current" else "⚔" if status=="boss-active" else "🔒"
+        _draw_runs(draw,(x-12*s,y-22*s),label,_font(30*s),p["bg"])
+        _text(draw,(x-110*s,y+54*s),node["label"],_font(17*s),p["text"],220*s,max_lines=2,spacing=2*s)
+        if status=="boss-active" and isinstance(boss.get("hp"),int) and isinstance(boss.get("maxHp"),int) and boss.get("maxHp",0)>0:
+            w=94*s; h=8*s; yy=y+38*s
+            draw.rounded_rectangle((x-w/2,yy,x+w/2,yy+h),radius=h//2,fill=(*p["panel"],255))
+            fillw=int(w*boss["hp"]/boss["maxHp"])
+            if fillw: draw.rounded_rectangle((x-w/2,yy,x-w/2+fillw,yy+h),radius=h//2,fill=(*p["accent"],255))
+            mini=_boss_portrait(mode,str(boss.get("id","default")),(66*s,66*s))
+            image.paste(mini,(int(x+radius*.65),int(y-radius*1.65)),mini)
+        elif status=="cleared" and node.get("bossId"):
+            rel=manifest["assets"]["badges"].get(f"boss-{node['bossId']}")
+            if rel:
+                try:
+                    mini=Image.open(ROOT/"graphics"/rel).convert("RGBA").resize((32*s,32*s),Image.Resampling.LANCZOS)
+                    image.paste(mini,(int(x+radius*.60),int(y-radius*1.45)),mini)
+                except OSError: pass
+    hx,hy,hw,hh=boxes["header"]
+    _text(draw,(hx*s,hy*s),f"WORLD MAP · DAY {day if day is not None else '—'}",_font(25*s,True),p["accent"],hw*s,max_lines=1)
+    xp=data.get("xp"); followers=data.get("followers"); goal=data.get("followerGoal")
+    footer=f"XP {xp if isinstance(xp,int) else '—'}  ·  FOLLOWERS {followers if isinstance(followers,int) else '—'} to {goal if isinstance(goal,int) else '—'}"
+    fx,fy,fw,fh=boxes["footer"]
+    _text(draw,(fx*s,fy*s),footer,_font(19*s),p["muted"],fw*s,max_lines=1)
+    return _finish(image,out,tuple(manifest["cards"]["map"]["size"]))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser=argparse.ArgumentParser(description="Render a synthetic X Quest card")
     parser.add_argument("kind",choices=["quest","share","report","post"])

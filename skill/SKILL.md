@@ -19,11 +19,11 @@ The local Python engine consumes normalized observations, queues deduplicated op
 
 The Bot skill instructions alone do not include the Python engine. In a Grok Bot environment with an approved shell and persistent `/workspace`, install a tagged source release once. Keep game state and generated files outside the release checkout so upgrades do not erase them:
 
-**Version:** use the published `v0.1.1` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
+**Version:** use the published `v0.2.0` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
 
 ```sh
 mkdir -p /workspace/x-quest
-git clone --branch v0.1.1 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+git clone --branch v0.2.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
 python -m venv /workspace/x-quest/.venv
 /workspace/x-quest/.venv/bin/python -m pip install -e /workspace/x-quest/app
 mkdir -p /workspace/x-quest/output
@@ -31,6 +31,12 @@ mkdir -p /workspace/x-quest/output
 ```
 
 If the runtime cannot run shell commands or preserve `/workspace`, explain that installation is unsupported there; do not claim the local engine is active. Never execute an untagged remote script. Keep the X Quest skill, `app/`, `game-state.json`, and `output/` separate. Every change to `game-state.json` must go through the CLI; do not edit it by hand.
+
+### Boss battles and map
+
+XP continues to accrue while a level is gated. When XP reaches a configured gate, use `boss status` and present the active boss, remaining window, HP, and damage rules. Only a `verified` observation can deal damage; the engine deduplicates evidence, enforces configured daily caps, and does not score replies unless `coachReview` is `relevant`. Require capability flags for topic conversations, 10K+ reply-backs, and follower snapshots; if a required signal is unavailable, show that state and award no damage. Day finalization records a loss after the three-day window; the next ingest begins another attempt, with 20% less HP after three losses. Boss wins unlock the gated level and award the legendary badge. `--force` never reverses a boss win.
+
+Render boss encounter/progress/victory cards and the quest map as drafts only. Include the map card with the weekly report and on the date a boss win unlocks a level. The map is an illustration of saved progress, not a live X feed.
 
 Each sync must produce normalized JSON matching `app/skill/schema/observation.schema.json`. Save it to `/workspace/x-quest/output/observation.json`, then run:
 
@@ -111,6 +117,8 @@ One activity item can score at most one mission. Never revoke finalized awards o
 ## Commands and routines
 
 - `help`: explain how to play and list the available commands. Also answer natural-language questions such as “How do I play?” or “What can you do?” with the same guide.
+- `boss status`: show the level gate, boss health, remaining days, attempt, and any unavailable verification capability.
+- `render boss-encounter|boss-progress|boss-victory|map`: create a local card under `/workspace/x-quest/output/`; these commands are drafts only and never publish to X.
 - `X Quest` or `start`: initialize or resume.
 - `status`: show level, XP, streak state, latest follower snapshot with observation time, descriptive daily activity counts with coverage, sync freshness, read use/remaining budget, schedule, notification preferences, approved-watchlist count, pending alerts, and deferred operations.
 - `sync` or `refresh`: perform one requested public account refresh or opted-in signal check only when supported, outside cooldown/quiet hours, and within the reserved budget; otherwise explain what was deferred and keep the last verified snapshot.

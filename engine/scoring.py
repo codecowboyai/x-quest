@@ -186,6 +186,8 @@ def finalize_day(state: dict, day: str) -> dict:
     elif record.get("coverage") != "verified":
         record["status"] = "pending"
     state["streak"] = _streak(state, day)
+    from .bosses import finalize_boss_day
+    finalize_boss_day(state, day)
     return state
 
 
@@ -324,6 +326,8 @@ def score_observation(state: dict, observation: dict, *, force: bool = False) ->
         record["communitySupportMessage"] = community["supportAfterFirstVerifiedQuest"]
     record["report"] = _make_report(record, state)
     state["streak"] = _streak(state, day)
+    from .bosses import apply_boss_evidence
+    apply_boss_evidence(state, observation)
     return state
 
 

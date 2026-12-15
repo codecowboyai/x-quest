@@ -418,6 +418,17 @@ function render(data) {
     tile.append(art, rarity, name, desc);
     badges.append(tile);
   }
+  const mapData=data.map||{}, mapRoot=$("quest-map"), mapNodes=Array.isArray(mapData.nodes)?mapData.nodes:[];
+  $("map-progress").textContent=`Level ${data.progress?.level??1} · ${safeText(mapData.dayNumber??"—",12)} days mapped`;
+  $("map-caption").textContent=data.progress?.boss?.status==="active"?`${safeText(data.progress.boss.name,80)} · ${finite(data.progress.boss.hp)?fmt(data.progress.boss.hp):"—"} HP remaining`:data.progress?.boss?.status==="unavailable"?"Next boss awaits verified capability data.":"Clear the next gate to reveal more of the map.";
+  mapRoot.replaceChildren();
+  const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 1080 1350"); svg.setAttribute("role","img"); svg.setAttribute("aria-label","X Quest world map");
+  if(mapData.backgroundUrl){const bg=document.createElementNS(ns,"image");bg.setAttribute("href",safeText(mapData.backgroundUrl,300));bg.setAttribute("width","1080");bg.setAttribute("height","1350");bg.setAttribute("preserveAspectRatio","xMidYMid slice");svg.append(bg);}
+  const mapPoints=Array.isArray(mapData.path)?mapData.path:[];
+  for(let i=0;i<mapPoints.length-1;i++){const a=mapPoints[i],b=mapPoints[i+1],target=mapNodes[i+1],line=document.createElementNS(ns,"line");line.setAttribute("x1",a[0]);line.setAttribute("y1",a[1]);line.setAttribute("x2",b[0]);line.setAttribute("y2",b[1]);line.setAttribute("class",`map-path ${["cleared","current"].includes(target?.state)?"cleared":target?.state==="boss-active"?"active":"future"}`);svg.append(line);}
+  for(const node of mapNodes){const group=document.createElementNS(ns,"g"),circle=document.createElementNS(ns,"circle"),text=document.createElementNS(ns,"text");group.setAttribute("class",`map-node ${safeText(node.state,20)}`);circle.setAttribute("cx",node.x);circle.setAttribute("cy",node.y);circle.setAttribute("r","42");text.setAttribute("x",node.x);text.setAttribute("y",node.y+6);text.setAttribute("text-anchor","middle");text.textContent=node.state==="cleared"?"✓":node.state==="current"?"▲":node.state==="boss-active"?"⚔":"🔒";group.append(circle,text);const label=document.createElementNS(ns,"text");label.setAttribute("x",node.x);label.setAttribute("y",node.y+68);label.setAttribute("text-anchor","middle");label.setAttribute("class","map-label");label.textContent=`L${node.level} · ${safeText(node.label,70)}`;group.append(label);if(node.state==="boss-active"&&finite(mapData.bossHp)){const bar=document.createElementNS(ns,"rect");bar.setAttribute("x",node.x-50);bar.setAttribute("y",node.y+42);bar.setAttribute("width",Math.max(0,100*Number(mapData.bossHp)/(Number(data.progress?.boss?.maxHp)||1)));bar.setAttribute("height","8");bar.setAttribute("rx","4");bar.setAttribute("class","map-hp");group.append(bar);}svg.append(group);}
+  mapRoot.append(svg);
 }
 async function start() {
   try {

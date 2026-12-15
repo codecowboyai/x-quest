@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from copy import deepcopy
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -13,8 +14,8 @@ import threading
 from typing import Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SCHEMA_VERSION = 1
-GAME_VERSION = "0.1.1"
+SCHEMA_VERSION = 2
+GAME_VERSION = "0.2.0"
 DEFAULT_STATE_PATH = Path("/workspace/x-quest/game-state.json")
 _thread_locks: dict[str, threading.RLock] = {}
 _thread_locks_guard = threading.Lock()
@@ -66,6 +67,8 @@ def new_state(
             "largeAccountThreshold": 10000,
         },
         "xp": 0,
+        "level": 1,
+        "boss": None,
         "snapshots": [],
         "dailyRecords": {},
         "awardLedger": {},
@@ -81,7 +84,7 @@ def new_state(
 
 def validate_state(state: dict) -> None:
     required = {
-        "schemaVersion", "gameVersion", "player", "xp", "snapshots",
+        "schemaVersion", "gameVersion", "player", "xp", "level", "boss", "snapshots",
         "dailyRecords", "awardLedger", "achievements", "contacts", "budget",
         "streak", "dashboardPageId", "supportMessageShown",
     }
@@ -211,7 +214,7 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
     if version == target_version == SCHEMA_VERSION:
         validate_state(state)
         return deepcopy(state)
-    if version != 0 or target_version != SCHEMA_VERSION:
+    if version not in {0, 1} or target_version != SCHEMA_VERSION:
         raise StateError(f"No safe migration from schema {version} to {target_version}.")
     migrated = new_state()
     migrated.update(state)
@@ -223,6 +226,10 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
             migrated[key] = deepcopy(value)
     migrated["schemaVersion"] = SCHEMA_VERSION
     migrated["gameVersion"] = GAME_VERSION
+    if version in {0, 1}:
+        from .scoring import level_for_xp
+        migrated["level"] = level_for_xp(int(migrated.get("xp",0)))[0]
+        migrated["boss"] = None
     automation = migrated.setdefault("automation", deepcopy(defaults["automation"]))
     schedule = automation.setdefault("schedule", deepcopy(defaults["automation"]["schedule"]))
     if "automation" not in state or not schedule.get("timeZone"):
@@ -236,6 +243,10 @@ def migrate_file(path: str | Path, target_version: int = SCHEMA_VERSION) -> dict
     with _locked(path):
         if not path.exists():
             raise StateError("Cannot migrate a missing state file.")
+        if path.exists():
+            stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            timestamped=path.with_name(path.name+f".bak.{stamp}")
+            shutil.copy2(path,timestamped)
         _preserve_backup(path)
         try:
             old = json.loads(path.read_text(encoding="utf-8"))

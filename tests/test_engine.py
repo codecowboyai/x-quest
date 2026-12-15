@@ -251,6 +251,106 @@ def test_manual_install_docs_use_editable_source_install():
         assert "pip install /workspace/x-quest/app" not in contents
 
 
+def test_boss_gate_win_is_ledgered_and_force_cannot_revert():
+    state=new_state()
+    state["xp"]=80
+    day="2026-12-01"
+    observation=_observation(state,day,[{"id":f"boss-post-{i}","type":"original","createdAt":f"{day}T12:0{i}:00Z"} for i in range(3)],profile={})
+    score_observation(state,observation)
+    assert state["level"]==2
+    assert state["boss"]["status"]=="won"
+    assert state["boss"]["hp"]==0
+    assert any(row["id"]=="boss-silent-lurker" for row in state["achievements"])
+    before=len([key for key in state["awardLedger"] if key.startswith("boss-evidence:")])
+    score_observation(state,observation,force=True)
+    assert state["level"]==2
+    assert len([key for key in state["awardLedger"] if key.startswith("boss-evidence:")])==before
+
+
+def test_boss_loss_attempt_and_mercy_rule():
+    state=new_state(); state["xp"]=80
+    day="2026-12-01"
+    score_observation(state,_observation(state,day,[],profile={}))
+    assert state["boss"]["status"]=="active"
+    from engine.bosses import finalize_boss_day
+    finalize_boss_day(state,state["boss"]["endsOn"])
+    assert state["boss"]["status"]=="lost"
+    state["boss"]["attempts"]=3
+    next_day="2026-12-05"
+    score_observation(state,_observation(state,next_day,[],profile={}))
+    assert state["boss"]["attempts"]==4
+    assert state["boss"]["maxHp"]==60
+
+
+def test_boss_unverified_and_missing_capabilities_deal_no_damage():
+    state=new_state(); state["level"]=2; state["xp"]=180
+    day="2026-12-01"
+    rows=[{"id":"relevant-reply","type":"reply","coachReview":"relevant","createdAt":f"{day}T12:00:00Z"}]
+    score_observation(state,_observation(state,day,rows,profile={},coverage="partial"))
+    assert state["boss"] is None
+    score_observation(state,_observation(state,"2026-12-02",rows,profile={},coverage="verified"))
+    assert state["boss"]["status"]=="unavailable"
+    assert state["boss"]["damageLog"]==[]
+
+
+def test_unreviewed_reply_does_no_boss_damage():
+    state=new_state(); state["level"]=2; state["xp"]=180
+    day="2026-12-01"
+    observation=_observation(state,day,[{"id":"unreviewed","type":"reply","coachReview":"unknown","createdAt":f"{day}T12:00:00Z"}],profile={},capabilities={"topicConversationsAvailable":True})
+    score_observation(state,observation)
+    assert state["boss"]["status"]=="active"
+    assert state["boss"]["damageLog"]==[]
+
+
+def test_gatekeeper_requires_two_verified_10k_reply_backs():
+    state=new_state(); state["level"]=3; state["xp"]=320
+    day="2026-12-01"
+    items=[]; outcomes=[]
+    for i in range(2):
+        items.append({"id":f"builder-reply-{i}","type":"reply","coachReview":"relevant","replyRecipientFollowers":25000,"replyRecipientId":f"target-{i}","createdAt":f"{day}T12:0{i}:00Z"})
+        outcomes.append({"postId":f"thread-{i}","originalPost":True,"repliedByOther":True,"replyAuthorFollowers":25000,"replyAuthorId":f"account-{i}"})
+    observation=_observation(state,day,items,profile={},conversationOutcomes=outcomes,capabilities={"replyBack10kAvailable":True,"repliedByOthersAvailable":True})
+    score_observation(state,observation)
+    assert state["boss"]["status"]=="won"
+    author_keys={row.get("replyAuthorId") for row in state["boss"]["damageLog"] if row["evidenceType"]=="reply_back_10k"}
+    assert len(author_keys)==2
+    assert "account-0" not in json.dumps(state) and "account-1" not in json.dumps(state)
+
+
+def test_algorithm_dragon_uses_verified_daily_follower_snapshot_gain():
+    state=new_state(); state["level"]=4; state["xp"]=500
+    first=_observation(state,"2026-12-01",[],profile={"handle":"@demo_player","followers":100,"observedAt":"2026-12-01T19:00:00Z"},capabilities={"followerSnapshotsAvailable":True})
+    score_observation(state,first)
+    assert state["boss"]["hp"]==150
+    second=_observation(state,"2026-12-02",[],profile={"handle":"@demo_player","followers":103,"observedAt":"2026-12-02T19:00:00Z"},capabilities={"followerSnapshotsAvailable":True})
+    score_observation(state,second)
+    assert state["boss"]["hp"]==120
+    assert state["boss"]["damageLog"][-1]["damage"]==30
+
+
+def test_schema_v1_migrates_to_v2_with_boss_defaults(tmp_path):
+    path=tmp_path/"old-v1.json"
+    old=new_state(); old["schemaVersion"]=1; old["xp"]=217; old.pop("level"); old.pop("boss")
+    path.write_text(json.dumps(old))
+    migrated=migrate_file(path)
+    assert migrated["schemaVersion"]==2 and migrated["level"]==3 and migrated["boss"] is None
+    assert path.with_suffix(".json.bak").exists()
+    assert list(tmp_path.glob("old-v1.json.bak.????????T??????Z"))
+
+
+def test_map_node_states_and_dashboard_payload_limit():
+    from engine.rendering import map_data_for_state
+    for level,expected in ((1,["current","locked","locked","locked","locked"]),(3,["cleared","cleared","current","locked","locked"]),(5,["cleared","cleared","cleared","cleared","current"])):
+        state=new_state(); state["level"]=level
+        mapped=map_data_for_state(state)
+        assert [node["state"] for node in mapped["map"]["nodes"]]==expected
+        payload=build_payload(state,"2026-12-15")
+        import jsonschema
+        schema=json.loads((ROOT/"skill/schema/dashboard-payload.schema.json").read_text())
+        jsonschema.validate(payload,schema)
+        assert len(serialize_payload(payload,max_bytes=65536))<65536
+
+
 def test_partial_coverage_keeps_incomplete_quests_pending_and_awards_only_verified():
     state = new_state(strategy="connector", pace="standard")
     day = "2026-12-03"
@@ -333,7 +433,7 @@ def test_state_roundtrip_atomic_backup_and_concurrent_updates(tmp_path):
     state = load_state(path)
     assert state["xp"] == 32
     assert path.with_suffix(".json.bak").exists()
-    assert json.loads(path.read_text())["schemaVersion"] == 1
+    assert json.loads(path.read_text())["schemaVersion"] == 2
 
 
 def test_migration_preserves_progress_and_failed_migration_keeps_backup(tmp_path):
@@ -363,9 +463,9 @@ def test_dashboard_payload_trims_old_history_and_sanitizes_evidence():
         {"label": "bad", "url": "javascript:alert(1)"},
         {"label": "userinfo", "url": "https://user:pass@example.org/"},
     ]
-    payload = build_payload(state, "2026-12-01", max_bytes=2048)
-    raw = serialize_payload(payload, max_bytes=2048)
-    assert len(raw) <= 2048
+    payload = build_payload(state, "2026-12-01", max_bytes=4096)
+    raw = serialize_payload(payload, max_bytes=4096)
+    assert len(raw) <= 4096
     assert payload["historyTrimmed"] is True
     assert payload["latestReport"] == "current-day survives"
     assert [item["label"] for item in payload["evidence"]] == ["safe"]
@@ -377,7 +477,7 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
     assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.1.1/graphics/assets/badges/trailhead.png" in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.2.0/graphics/assets/badges/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 

@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 from .achievements import config as achievement_config
 from .scoring import level_for_xp
+from .rendering import map_data_for_state
+from .bosses import boss_status
 
 PAYLOAD_VERSION = 1
 DEFAULT_MAX_BYTES = 60_000
@@ -40,10 +42,20 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
     day = local_day or (max(records) if records else date.today().isoformat())
     record = records.get(day, {})
     player = state.get("player", {})
-    level, threshold, next_threshold = level_for_xp(int(state.get("xp", 0)))
+    derived_level, threshold, next_threshold = level_for_xp(int(state.get("xp", 0)))
+    level = int(state.get("level", derived_level))
+    if level < derived_level:
+        thresholds=json.loads((ROOT/"config/levels.json").read_text(encoding="utf-8"))["thresholds"]
+        threshold=thresholds[level-1] if level<=len(thresholds) else thresholds[-1]+(level-len(thresholds))*200
+        next_threshold=thresholds[level] if level<len(thresholds) else threshold+200
     earned_ids = {row.get("id") for row in state.get("achievements", [])}
     badges_cfg = achievement_config()["achievements"]
-    earned = [{**row, "art": f"../graphics/assets/{badges_cfg.get(row.get('id'), {}).get('art', 'badges/default.png')}"} for row in state.get("achievements", [])]
+    manifest=json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))
+    earned=[]
+    for row in state.get("achievements", []):
+        boss_art=manifest["assets"]["badges"].get(row.get("id"))
+        relative=boss_art.removeprefix("assets/") if boss_art else badges_cfg.get(row.get("id"), {}).get("art", "badges/default.png")
+        earned.append({**row,"art":f"../graphics/assets/{relative}"})
     capabilities = record.get("capabilities", {})
     locked = [
         {"id": badge_id, "name": cfg["name"], "rarity": cfg["rarity"],
@@ -52,6 +64,11 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
          "art": f"../graphics/assets/{cfg['art']}"}
         for badge_id, cfg in badges_cfg.items() if badge_id not in earned_ids
     ]
+    for boss_def in json.loads((ROOT/"config/bosses.json").read_text(encoding="utf-8"))["bosses"]:
+        badge_id=f"boss-{boss_def['id']}"
+        if badge_id not in earned_ids:
+            saved_boss=state.get("boss") or {}
+            locked.append({"id":badge_id,"name":f"{boss_def['name']} Vanquisher","rarity":"legendary","description":f"Defeat {boss_def['name']} to unlock level {boss_def['level']}.","availability":"unavailable" if saved_boss.get("id")==boss_def["id"] and saved_boss.get("status")=="unavailable" else "available","art":f"../graphics/assets/{manifest['assets']['badges'][badge_id].removeprefix('assets/')}"})
     budget = state.get("budget", {})
     hard_limit = int(budget.get("hardLimit", 12))
     used = int(budget.get("attempted", 0))
@@ -117,7 +134,9 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
             "nextThreshold": next_threshold,
             "streak": dict(state.get("streak", {"current": 0, "best": 0, "status": "open"})),
             "xpToday": int(record.get("xpEarned", 0)),
+            "boss": boss_status(state),
         },
+        "map": {**map_data_for_state(state)["map"], "backgroundUrl": "../graphics/assets/"+json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["maps"][player.get("theme","knight")].removeprefix("assets/"), "dayNumber": len(records), "xp": int(state.get("xp",0)), "followers": latest_followers, "followerGoal": player.get("followerTarget")},
         "quests": quests,
         "badges": {"earned": earned, "locked": locked},
         "followerTrend": trend,
@@ -167,7 +186,7 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     return data
 
 
-def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.1.1/graphics/assets/") -> str:
+def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.2.0/graphics/assets/") -> str:
     """Build a self-contained Page document with the current payload injected inline."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):
@@ -179,6 +198,8 @@ def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubuserc
                 badge["art"] = asset_base_url.rstrip("/") + "/" + filename
             else:
                 badge.pop("art", None)
+    if page_data.get("map", {}).get("backgroundUrl"):
+        page_data["map"]["backgroundUrl"] = asset_base_url.rstrip("/") + "/" + page_data["map"]["backgroundUrl"].removeprefix("../graphics/assets/")
     document = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     styles = (ROOT / "dashboard" / "styles.css").read_text(encoding="utf-8")
     script = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")

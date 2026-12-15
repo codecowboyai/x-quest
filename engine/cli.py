@@ -208,6 +208,10 @@ def run_demo(out_dir: str | Path) -> dict:
     post_sample = json.loads((ROOT / "fixtures/demo/post-alert.json").read_text(encoding="utf-8"))
     final_record = state["dailyRecords"][last_day]
     level, _, next_level = level_for_xp(state["xp"])
+    level=int(state.get("level",level))
+    if level < level_for_xp(state["xp"])[0]:
+        thresholds=json.loads((ROOT/"config/levels.json").read_text(encoding="utf-8"))["thresholds"]
+        next_level=thresholds[level] if level<len(thresholds) else thresholds[-1]+(level-len(thresholds)+1)*200
     sample["date"] = last_day
     sample["player"].update({"handle": state["player"]["handle"], "level": level, "theme": state["player"]["theme"], "goal": state["player"]["goal"], "followerTarget": state["player"].get("followerTarget")})
     sample["xp"].update({"current": state["xp"], "earnedToday": final_record["xpEarned"], "nextThreshold": next_level or state["xp"] + 200})
@@ -277,6 +281,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
+
+    p = sub.add_parser("boss", help="show the current level-gate boss")
+    boss_sub=p.add_subparsers(dest="boss_command", required=True)
+    boss_status_parser=boss_sub.add_parser("status", help="show boss health, attempts, and availability")
+    _state_parser(boss_status_parser)
+
+    p = sub.add_parser("render", help="render a local game card or map; never posts to X")
+    _state_parser(p)
+    p.add_argument("type", choices=["boss-encounter", "boss-progress", "boss-victory", "map"])
+    p.add_argument("--out", default="/workspace/x-quest/output/card.png")
 
     p = sub.add_parser("missions", help="show quests for a date")
     _state_parser(p)
@@ -395,6 +409,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Removed local game state at {path}")
         return 0
     state = load_state(path)
+    if args.command == "boss":
+        from .bosses import boss_status
+        print(json.dumps(boss_status(state), indent=2))
+        return 0
+    if args.command == "render":
+        from .bosses import boss_status
+        from .rendering import map_data_for_state
+        from graphics.render_card import render_boss_encounter, render_boss_progress, render_boss_victory, render_map
+        boss_data=boss_status(state)
+        today=date.today().isoformat()
+        boss_data["todayDamage"]=[f"{row.get('evidenceType','evidence').replace('_',' ')} · −{row.get('damage',0)} HP" for row in boss_data.get("damageLog",[]) if row.get("localDate")==today][:5]
+        payload={"player":state.get("player",{}),"boss":boss_data,"level":state.get("level",1),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,"followerGoal":state.get("player",{}).get("followerTarget"),"dayNumber":len(state.get("dailyRecords",{}))}
+        renderer={"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"map":render_map}[args.type]
+        if args.type == "map": payload.update(map_data_for_state(state))
+        renderer(payload,args.out)
+        print(f"Rendered {args.type}: {Path(args.out).resolve()}")
+        return 0
     if args.command == "page":
         from .dashboard import render_page
         payload = build_payload(state, args.date)
@@ -421,8 +452,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "status":
         automation = state.get("automation", {})
+        from .bosses import boss_status
         print(json.dumps({
             "xp": state["xp"], "achievements": state["achievements"],
+            "level": state.get("level", 1), "boss": boss_status(state),
             "streak": state["streak"], "budget": state["budget"],
             "schedule": automation.get("schedule", {}),
             "notifications": automation.get("notifications", {}),
@@ -440,7 +473,17 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "report":
         if args.refresh:
             print("Remote sync is a Grok Bot adapter and is not available in this local CLI. No reads were made.")
-        print(state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."))
+        from .bosses import boss_status
+        map_card=None
+        last_boss=state.get("boss") or {}
+        level_up_today=any(row.get("kind")=="boss-win" and row.get("localDay")==args.date for row in state.get("awardLedger",{}).values())
+        if date.fromisoformat(args.date).weekday()==0 or level_up_today or last_boss.get("status")=="won" and last_boss.get("wonOn")==args.date:
+            from .rendering import map_data_for_state
+            from graphics.render_card import render_map
+            map_card=Path("/workspace/x-quest/output")/f"map-{args.date}.png"
+            render_map({"player":state.get("player",{}),"dayNumber":len(state.get("dailyRecords",{})),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,**map_data_for_state(state)},map_card)
+            map_card=str(map_card)
+        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card},indent=2))
     elif args.command == "settings":
         player = state["player"]
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])

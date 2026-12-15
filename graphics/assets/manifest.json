@@ -43,13 +43,21 @@
         "quest": "assets/backgrounds/knight-quest.png",
         "share": "assets/backgrounds/knight-share.png",
         "report": "assets/backgrounds/knight-report.png",
-        "post": "assets/backgrounds/knight-quest.png"
+        "post": "assets/backgrounds/knight-quest.png",
+        "boss-encounter": "assets/backgrounds/knight-quest.png",
+        "boss-progress": "assets/backgrounds/knight-report.png",
+        "boss-victory": "assets/backgrounds/knight-share.png",
+        "map": "assets/maps/knight/map-bg.png"
       },
       "pirate": {
         "quest": "assets/backgrounds/pirate-quest.png",
         "share": "assets/backgrounds/pirate-share.png",
         "report": "assets/backgrounds/pirate-report.png",
-        "post": "assets/backgrounds/pirate-quest.png"
+        "post": "assets/backgrounds/pirate-quest.png",
+        "boss-encounter": "assets/backgrounds/pirate-quest.png",
+        "boss-progress": "assets/backgrounds/pirate-report.png",
+        "boss-victory": "assets/backgrounds/pirate-share.png",
+        "map": "assets/maps/pirate/map-bg.png"
       }
     },
     "badges": {
@@ -59,7 +67,11 @@
       "bridge-builder": "assets/badges/bridge-builder.png",
       "first-breakout": "assets/badges/first-breakout.png",
       "steady-hand": "assets/badges/steady-hand.png",
-      "default": "assets/badges/default.png"
+      "default": "assets/badges/default.png",
+      "boss-silent-lurker": "assets/badges/boss-silent-lurker.png",
+      "boss-echo-chamber-golem": "assets/badges/boss-echo-chamber-golem.png",
+      "boss-gatekeeper": "assets/badges/boss-gatekeeper.png",
+      "boss-algorithm-dragon": "assets/badges/boss-algorithm-dragon.png"
     },
     "levels": {
       "1": "assets/levels/level-1.png",
@@ -68,6 +80,26 @@
       "4": "assets/levels/level-4.png",
       "5": "assets/levels/level-5.png",
       "default": "assets/levels/default.png"
+    },
+    "maps": {
+      "knight": "assets/maps/knight/map-bg.png",
+      "pirate": "assets/maps/pirate/map-bg.png"
+    },
+    "bosses": {
+      "knight": {
+        "silent-lurker": "assets/bosses/knight/silent-lurker.png",
+        "echo-chamber-golem": "assets/bosses/knight/echo-chamber-golem.png",
+        "gatekeeper": "assets/bosses/knight/gatekeeper.png",
+        "algorithm-dragon": "assets/bosses/knight/algorithm-dragon.png",
+        "default": "assets/bosses/knight/_default.png"
+      },
+      "pirate": {
+        "silent-lurker": "assets/bosses/pirate/silent-lurker.png",
+        "echo-chamber-golem": "assets/bosses/pirate/echo-chamber-golem.png",
+        "gatekeeper": "assets/bosses/pirate/gatekeeper.png",
+        "algorithm-dragon": "assets/bosses/pirate/algorithm-dragon.png",
+        "default": "assets/bosses/pirate/_default.png"
+      }
     }
   },
   "cards": {
@@ -245,6 +277,272 @@
         1350
       ],
       "boxes": {}
+    },
+    "boss-encounter": {
+      "size": [
+        1080,
+        1350
+      ],
+      "boxes": {
+        "header": [
+          72,
+          62,
+          936,
+          54
+        ],
+        "portrait": [
+          365,
+          142,
+          350,
+          350
+        ],
+        "name": [
+          72,
+          496,
+          936,
+          70
+        ],
+        "level": [
+          72,
+          570,
+          936,
+          34
+        ],
+        "hp-label": [
+          72,
+          640,
+          936,
+          34
+        ],
+        "hp-bar": [
+          72,
+          684,
+          936,
+          26
+        ],
+        "days": [
+          72,
+          728,
+          450,
+          42
+        ],
+        "attempt": [
+          558,
+          728,
+          450,
+          42
+        ],
+        "damage-heading": [
+          72,
+          810,
+          936,
+          40
+        ],
+        "damage-1": [
+          72,
+          866,
+          936,
+          64
+        ],
+        "damage-2": [
+          72,
+          944,
+          936,
+          64
+        ],
+        "damage-3": [
+          72,
+          1022,
+          936,
+          64
+        ],
+        "footer": [
+          72,
+          1235,
+          936,
+          45
+        ]
+      }
+    },
+    "boss-progress": {
+      "size": [
+        1080,
+        1350
+      ],
+      "boxes": {
+        "header": [
+          72,
+          62,
+          936,
+          54
+        ],
+        "portrait": [
+          365,
+          142,
+          350,
+          350
+        ],
+        "name": [
+          72,
+          496,
+          936,
+          70
+        ],
+        "level": [
+          72,
+          570,
+          936,
+          34
+        ],
+        "hp-label": [
+          72,
+          640,
+          936,
+          34
+        ],
+        "hp-bar": [
+          72,
+          684,
+          936,
+          26
+        ],
+        "days": [
+          72,
+          728,
+          450,
+          42
+        ],
+        "attempt": [
+          558,
+          728,
+          450,
+          42
+        ],
+        "damage-heading": [
+          72,
+          810,
+          936,
+          40
+        ],
+        "damage-1": [
+          72,
+          866,
+          936,
+          64
+        ],
+        "damage-2": [
+          72,
+          944,
+          936,
+          64
+        ],
+        "damage-3": [
+          72,
+          1022,
+          936,
+          64
+        ],
+        "footer": [
+          72,
+          1235,
+          936,
+          45
+        ],
+        "log-heading": [
+          72,
+          1100,
+          936,
+          35
+        ],
+        "log": [
+          72,
+          1145,
+          936,
+          75
+        ]
+      }
+    },
+    "boss-victory": {
+      "size": [
+        1200,
+        675
+      ],
+      "boxes": {
+        "badge": [
+          72,
+          108,
+          350,
+          450
+        ],
+        "headline": [
+          460,
+          105,
+          660,
+          72
+        ],
+        "name": [
+          460,
+          200,
+          660,
+          54
+        ],
+        "level": [
+          460,
+          270,
+          660,
+          48
+        ],
+        "handle": [
+          460,
+          340,
+          660,
+          42
+        ],
+        "date": [
+          460,
+          395,
+          660,
+          40
+        ],
+        "days": [
+          460,
+          445,
+          660,
+          40
+        ],
+        "footer": [
+          72,
+          615,
+          1056,
+          32
+        ]
+      }
+    },
+    "map": {
+      "size": [
+        1080,
+        1350
+      ],
+      "boxes": {
+        "header": [
+          72,
+          52,
+          936,
+          70
+        ],
+        "progress": [
+          72,
+          120,
+          936,
+          44
+        ],
+        "footer": [
+          72,
+          1260,
+          936,
+          46
+        ]
+      }
     }
   },
   "badgeMappings": {
@@ -285,5 +583,68 @@
     }
   },
   "largeAccountThreshold": 10000,
-  "notes": "Quest share cards use a single privacy-preserving mission spotlight; no handle, follower count, or personal goal is included by default. All boxes use logical output pixels. Render at 2x and downsample with LANCZOS."
+  "notes": "Quest share cards use a single privacy-preserving mission spotlight; no handle, follower count, or personal goal is included by default. All boxes use logical output pixels. Render at 2x and downsample with LANCZOS. Boss and map art generated by make_placeholders.py are labeled replaceable placeholders.",
+  "map": {
+    "nodes": [
+      {
+        "level": 1,
+        "x": 540,
+        "y": 1100,
+        "label": "Trailhead",
+        "bossId": null
+      },
+      {
+        "level": 2,
+        "x": 820,
+        "y": 980,
+        "label": "Silent Lurker",
+        "bossId": "silent-lurker"
+      },
+      {
+        "level": 3,
+        "x": 740,
+        "y": 700,
+        "label": "Echo Chamber Golem",
+        "bossId": "echo-chamber-golem"
+      },
+      {
+        "level": 4,
+        "x": 350,
+        "y": 460,
+        "label": "Gatekeeper",
+        "bossId": "gatekeeper"
+      },
+      {
+        "level": 5,
+        "x": 540,
+        "y": 210,
+        "label": "Algorithm Dragon",
+        "bossId": "algorithm-dragon"
+      }
+    ],
+    "path": [
+      [
+        540,
+        1100
+      ],
+      [
+        820,
+        980
+      ],
+      [
+        740,
+        700
+      ],
+      [
+        350,
+        460
+      ],
+      [
+        540,
+        210
+      ]
+    ],
+    "nodeRadius": 43,
+    "currentGlowScale": 1.55
+  }
 }

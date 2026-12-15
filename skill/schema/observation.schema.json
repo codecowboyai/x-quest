@@ -35,7 +35,10 @@
       "description": "Explicit platform evidence availability flags. Unknown capabilities must remain false or omitted.",
       "properties": {
         "repliedByOthersAvailable": {"type": "boolean"},
-        "impressionsAvailable": {"type": "boolean"}
+        "impressionsAvailable": {"type": "boolean"},
+        "replyBack10kAvailable": {"type": "boolean"},
+        "topicConversationsAvailable": {"type": "boolean"},
+        "followerSnapshotsAvailable": {"type": "boolean"}
       }
     },
     "profile": {
@@ -96,6 +99,9 @@
           "repliedByOther": {
             "type": "boolean"
           },
+          "topic": {"type": ["string", "null"], "maxLength": 80},
+          "replyAuthorFollowers": {"type": ["integer", "null"], "minimum": 0},
+          "replyAuthorId": {"type": ["string", "null"]},
           "threadUrl": {
             "type": [
               "string",
@@ -276,6 +282,7 @@
             "null"
           ]
         },
+        "replyRecipientFollowers": {"type": ["integer", "null"], "minimum": 0},
         "url": {
           "type": [
             "string",
