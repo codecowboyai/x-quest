@@ -186,7 +186,7 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     return data
 
 
-def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.2.0/graphics/assets/") -> str:
+def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.3.0/graphics/assets/") -> str:
     """Build a self-contained Page document with the current payload injected inline."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):

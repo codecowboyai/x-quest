@@ -14,8 +14,8 @@ import threading
 from typing import Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SCHEMA_VERSION = 2
-GAME_VERSION = "0.2.0"
+SCHEMA_VERSION = 3
+GAME_VERSION = "0.3.0"
 DEFAULT_STATE_PATH = Path("/workspace/x-quest/game-state.json")
 _thread_locks: dict[str, threading.RLock] = {}
 _thread_locks_guard = threading.Lock()
@@ -69,6 +69,8 @@ def new_state(
         "xp": 0,
         "level": 1,
         "boss": None,
+        "feedback": [],
+        "lastCliError": None,
         "snapshots": [],
         "dailyRecords": {},
         "awardLedger": {},
@@ -214,7 +216,7 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
     if version == target_version == SCHEMA_VERSION:
         validate_state(state)
         return deepcopy(state)
-    if version not in {0, 1} or target_version != SCHEMA_VERSION:
+    if version not in {0, 1, 2} or target_version != SCHEMA_VERSION:
         raise StateError(f"No safe migration from schema {version} to {target_version}.")
     migrated = new_state()
     migrated.update(state)

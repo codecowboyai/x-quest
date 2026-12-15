@@ -333,9 +333,28 @@ def test_schema_v1_migrates_to_v2_with_boss_defaults(tmp_path):
     old=new_state(); old["schemaVersion"]=1; old["xp"]=217; old.pop("level"); old.pop("boss")
     path.write_text(json.dumps(old))
     migrated=migrate_file(path)
-    assert migrated["schemaVersion"]==2 and migrated["level"]==3 and migrated["boss"] is None
+    assert migrated["schemaVersion"]==3 and migrated["level"]==3 and migrated["boss"] is None
+    assert migrated["feedback"] == [] and migrated["lastCliError"] is None
     assert path.with_suffix(".json.bak").exists()
     assert list(tmp_path.glob("old-v1.json.bak.????????T??????Z"))
+
+
+def test_schema_v2_migrates_to_v3_preserving_progress_and_adding_feedback_defaults(tmp_path):
+    path = tmp_path / "old-v2.json"
+    old = new_state()
+    old["schemaVersion"] = 2
+    old["gameVersion"] = "0.2.0"
+    old["xp"] = 180
+    old["level"] = 3
+    old["boss"] = {"id": "saved-boss", "startedOn": "2026-12-12", "endsOn": "2026-12-14", "hp": 40, "maxHp": 120, "damageLog": [], "status": "active", "attempts": 1}
+    old.pop("feedback")
+    old.pop("lastCliError")
+    path.write_text(json.dumps(old))
+    migrated = migrate_file(path)
+    assert migrated["schemaVersion"] == 3 and migrated["gameVersion"] == "0.3.0"
+    assert migrated["xp"] == 180 and migrated["level"] == 3 and migrated["boss"]["id"] == "saved-boss"
+    assert migrated["feedback"] == [] and migrated["lastCliError"] is None
+    assert path.with_suffix(".json.bak").exists()
 
 
 def test_map_node_states_and_dashboard_payload_limit():
@@ -433,7 +452,7 @@ def test_state_roundtrip_atomic_backup_and_concurrent_updates(tmp_path):
     state = load_state(path)
     assert state["xp"] == 32
     assert path.with_suffix(".json.bak").exists()
-    assert json.loads(path.read_text())["schemaVersion"] == 2
+    assert json.loads(path.read_text())["schemaVersion"] == 3
 
 
 def test_migration_preserves_progress_and_failed_migration_keeps_backup(tmp_path):
@@ -477,8 +496,85 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
     assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.2.0/graphics/assets/badges/trailhead.png" in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.3.0/graphics/assets/badges/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
+
+
+def test_feedback_builds_all_types_with_encoded_links_and_no_recipient_when_unset(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    import engine.feedback as feedback
+    state = new_state()
+    text = "A useful idea\n🐂 https://example.com/path?q=one"
+    cfg = feedback.config()
+    monkeypatch.setattr(feedback, "config", lambda: {**cfg, "xUserId": ""})
+    for category in ("bug", "feature", "idea", "art", "other"):
+        result = feedback.build_feedback(state, category, text)
+        assert result["message"].startswith(f"[X Quest feedback] {category.upper()}\n{text}\n—\n")
+        assert result["message"].endswith("version: v0.3.0 · mode: knight · schema: v3")
+        assert result["chars"] == len(result["message"]) <= cfg["maxLength"]
+        assert "dmLink" not in result
+        issue = parse_qs(urlsplit(result["issueLink"]).query)
+        assert issue["title"] == [f"{category}: {text[:60]}"]
+        assert issue["body"] == [result["message"]]
+        assert issue["labels"] == [category]
+    monkeypatch.setattr(feedback, "config", lambda: {**cfg, "xUserId": "123456789"})
+    result = feedback.build_feedback(state, "bug", text)
+    dm = parse_qs(urlsplit(result["dmLink"]).query)
+    assert dm["recipient_id"] == ["123456789"]
+    assert dm["text"] == [result["message"]]
+    assert "%F0%9F%90%82" in result["dmLink"] and "%0A" in result["dmLink"]
+    assert "%F0%9F%90%82" in result["issueLink"] and "%0A" in result["issueLink"]
+
+
+def test_feedback_sanitizes_unsafe_urls_and_rejects_invalid_or_overlong_input():
+    from engine.feedback import build_feedback, sanitize_text
+    state = new_state()
+    cleaned = sanitize_text("Good https://example.com/ok and bad javascript:alert(1) ftp://bad.test www.bad.test bad.test")
+    assert "https://example.com/ok" in cleaned
+    assert "javascript:" not in cleaned and "ftp://" not in cleaned and "www.bad.test" not in cleaned and "bad.test" not in cleaned
+    assert "\u202e" not in sanitize_text("safe\u202eevil")
+    with pytest.raises(ValueError, match="type"):
+        build_feedback(state, "unknown", "not empty")
+    with pytest.raises(ValueError, match="required"):
+        build_feedback(state, "bug", " \u202e ")
+    with pytest.raises(ValueError, match="1000-character"):
+        build_feedback(state, "bug", "x" * 1000)
+
+
+def test_feedback_diagnostics_are_allowlisted_and_redact_private_state():
+    from engine.feedback import build_feedback
+    state = new_state(handle="@private_handle")
+    state["snapshots"] = [{"followers": 98765, "url": "https://private.example/thread", "text": "secret post text"}]
+    state["contacts"] = {"987654321": "@contact_person"}
+    state["dailyRecords"] = {"2026-12-15": {"evidenceUrl": "https://private.example/evidence", "text": "another secret post"}}
+    state["lastCliError"] = {"class": "ValueError", "message": "failed at /Users/alex/secret.py for @private_handle https://private.example/secret secret post text 987654321"}
+    result = build_feedback(state, "bug", "It failed", include_diagnostics=True)
+    assert "Diagnostics:" in result["message"]
+    for private in ("@private_handle", "98765", "987654321", "@contact_person", "https://private.example", "secret post", "another secret"):
+        assert private not in result["message"]
+    assert "~/…" in result["message"]
+    assert "OS:" in result["message"] and "Python version:" in result["message"] and "last CLI error class: ValueError" in result["message"]
+    from engine.feedback import redact_error_message
+    assert "My Private Folder" not in redact_error_message("failed /Users/alex/My Private Folder/state.json secret tail", state)
+
+
+def test_feedback_cli_saves_only_bounded_draft_and_awards_no_xp(tmp_path, capsys):
+    import json
+    path = tmp_path / "state.json"
+    state = new_state()
+    before_xp = state["xp"]
+    save_state(state, path)
+    text = "A" * 150
+    assert main(["feedback", "--type", "feature", "--text", text, "--state", str(path)]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    saved = load_state(path)
+    assert saved["xp"] == before_xp
+    assert len(saved["feedback"]) == 1
+    assert saved["feedback"][0]["preview"] == text[:80]
+    assert "message" not in saved["feedback"][0] and text not in json.dumps(saved["feedback"])
+    assert payload["message"].find(text) >= 0
+    assert main(["feedback", "--list", "--state", str(path)]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["type"] == "feature"
 
 
 def test_dashboard_exposes_timestamped_audience_counts_and_descriptive_activity_stats():

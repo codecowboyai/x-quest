@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.0 — 2026-12-15
+
+- Added local feedback drafts for bug reports, feature requests, ideas, and art notes, with validated categories, sanitized text, optional allowlisted diagnostics, URL-encoded DM/issue links, and no automatic sending or XP.
+- Added schema v3 and a migration from v2 with bounded feedback history and redacted last CLI error details.
+- Added player feedback commands and privacy guidance, plus maintainer triage instructions in `docs/feedback-triage.md`.
+
 ## v0.2.0 — 2026-12-15
 
 - Added level-gated, three-day boss battles with verified-evidence damage, idempotent ledger entries, capability gating, loss retries, and a mercy adjustment after three losses.

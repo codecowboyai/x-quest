@@ -87,6 +87,8 @@ def _merge_portable_state(current: dict, incoming: dict) -> dict:
     restored["contacts"] = current.get("contacts", {})
     restored["dashboardPageId"] = current.get("dashboardPageId")
     restored["budget"] = current.get("budget", {})
+    restored["feedback"] = current.get("feedback", [])
+    restored["lastCliError"] = current.get("lastCliError")
     return restored
 
 
@@ -282,6 +284,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
 
+    p = sub.add_parser("feedback", help="create or list local feedback drafts; never sends them")
+    _state_parser(p)
+    p.add_argument("--type", choices=["bug", "feature", "idea", "art", "other"])
+    p.add_argument("--text", help="plain-language feedback; it is only used to build a draft")
+    p.add_argument("--include-diagnostics", action="store_true", help="append the allowlisted local diagnostics")
+    p.add_argument("--list", action="store_true", help="list prior local drafts instead of creating one")
+
     p = sub.add_parser("boss", help="show the current level-gate boss")
     boss_sub=p.add_subparsers(dest="boss_command", required=True)
     boss_status_parser=boss_sub.add_parser("status", help="show boss health, attempts, and availability")
@@ -367,7 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "demo":
         state = run_demo(args.out)
@@ -409,6 +418,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Removed local game state at {path}")
         return 0
     state = load_state(path)
+    if args.command == "feedback":
+        if args.list:
+            print(json.dumps(state.get("feedback", []), ensure_ascii=False, indent=2))
+            return 0
+        if not args.type:
+            raise SystemExit("Choose --type bug|feature|idea|art|other, or use --list.")
+        if args.text is None:
+            raise SystemExit("Feedback --text is required.")
+        from .feedback import add_feedback_record, build_feedback, sanitize_text
+        try:
+            cleaned=sanitize_text(args.text)
+            result = build_feedback(state, args.type, cleaned, include_diagnostics=args.include_diagnostics)
+            add_feedback_record(state, args.type, cleaned, result["chars"])
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        save_state(state, path)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "boss":
         from .bosses import boss_status
         print(json.dumps(boss_status(state), indent=2))
@@ -585,6 +612,8 @@ def main(argv: list[str] | None = None) -> int:
         portable.pop("contacts", None)
         portable["dashboardPageId"] = None
         portable.pop("budget", None)
+        portable.pop("feedback", None)
+        portable.pop("lastCliError", None)
         _write_json(Path(args.out), portable)
         print(f"Exported portable state: {Path(args.out).resolve()}")
     elif args.command == "share":
@@ -605,6 +634,57 @@ def main(argv: list[str] | None = None) -> int:
         renderer(fixture, args.out)
         print(f"Rendered {args.type} card: {Path(args.out).resolve()} (not posted)")
     return 0
+
+
+def _record_cli_error(argv: list[str], exc: BaseException) -> None:
+    """Save a redacted last CLI error for opt-in feedback diagnostics only."""
+    state_path = DEFAULT_STATE_PATH
+    try:
+        index = argv.index("--state")
+        if index + 1 < len(argv):
+            state_path = Path(argv[index + 1])
+    except ValueError:
+        pass
+    if not state_path.is_file():
+        return
+    try:
+        state = load_state(state_path)
+        extra_secrets=[]
+        if "ingest" in argv:
+            index=argv.index("ingest")
+            if index+1<len(argv):
+                try:
+                    observation=_read_json(Path(argv[index+1]))
+                    def collect(node,key=""):
+                        if isinstance(node,dict):
+                            for k,v in node.items(): collect(v,str(k).casefold())
+                        elif isinstance(node,list):
+                            for v in node: collect(v,key)
+                        elif isinstance(node,str) and key in {"text","url","handle","authorname"}:
+                            extra_secrets.append(node)
+                    collect(observation)
+                except Exception:
+                    pass
+        from .feedback import redact_error_message
+        message = str(exc) if not isinstance(exc,SystemExit) else str(exc.code)
+        state["lastCliError"]={"class":type(exc).__name__,"message":redact_error_message(message,state,extra_secrets)}
+        save_state(state,state_path)
+    except Exception:
+        # Error reporting must never hide or replace the original CLI failure.
+        return
+
+
+def main(argv: list[str] | None = None) -> int:
+    arguments=list(argv) if argv is not None else sys.argv[1:]
+    try:
+        return _main(arguments)
+    except SystemExit as exc:
+        if isinstance(exc.code,str):
+            _record_cli_error(arguments,exc)
+        raise
+    except Exception as exc:
+        _record_cli_error(arguments,exc)
+        raise
 
 
 if __name__ == "__main__":

@@ -32,6 +32,10 @@ Verified XP unlocks a level gate and starts a three-day boss battle. Boss damage
 
 The quest map shows cleared, current, boss-active, and locked level nodes. Use `python -m engine.cli boss status` to inspect the gate or `python -m engine.cli render map --out /workspace/x-quest/output/quest-map.png` to create a local map card. Boss and map illustrations in this release are labeled placeholders. The engine makes no X API calls and never posts or schedules activity.
 
+## Feedback
+
+Players can prepare a bug report, feature request, idea, or art note with `python -m engine.cli feedback --type bug --text "Describe the issue"`. The CLI sanitizes the message, saves a local draft, and returns a copyable message and a prefilled GitHub issue link. A prefilled X DM link appears only after the maintainer adds a numeric recipient ID to `config/community.json`. X Quest never sends a DM or creates an issue; review the text and choose what to share. Optional diagnostics are allowlisted and redact local paths and personal or activity data.
+
 ## Product principles
 
 - Let players choose their strategy and pace; make changing pace safe.
@@ -53,7 +57,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Source tag: [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0) is current and supersedes [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1) and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
+Source tag: [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0) is current and supersedes [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 
