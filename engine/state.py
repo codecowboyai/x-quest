@@ -14,7 +14,7 @@ from typing import Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SCHEMA_VERSION = 1
-GAME_VERSION = "0.1.0"
+GAME_VERSION = "0.1.1"
 DEFAULT_STATE_PATH = Path("/workspace/x-quest/game-state.json")
 _thread_locks: dict[str, threading.RLock] = {}
 _thread_locks_guard = threading.Lock()

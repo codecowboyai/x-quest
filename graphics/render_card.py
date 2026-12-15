@@ -75,11 +75,21 @@ def _missing_glyph_mask(font_path: str, size: int, bold: bool = False) -> bytes:
 
 
 def _supported_text(text: str, font) -> str:
-    """Drop code points absent from bundled fonts rather than drawing tofu boxes."""
+    """Mark unsupported text runs instead of drawing tofu boxes or hiding content."""
     result = []
     primary_path = str(ROOT / "graphics" / _manifest()["fonts"]["body"])
+    missing_run = False
+    def flush_missing():
+        nonlocal missing_run
+        if missing_run:
+            result.append("[text not shown]")
+            missing_run = False
     for char in text:
-        if char.isspace() or ord(char) in {0x200D, 0xFE0E, 0xFE0F}:
+        if char.isspace():
+            flush_missing()
+            result.append(char)
+            continue
+        if ord(char) in {0x200D, 0xFE0E, 0xFE0F}:
             result.append(char)
             continue
         try:
@@ -90,9 +100,13 @@ def _supported_text(text: str, font) -> str:
             else:
                 supported = bytes(font.getmask(char)) != _missing_glyph_mask(primary_path, font.size, getattr(font, "_xquest_bold", False))
             if supported:
+                flush_missing()
                 result.append(char)
+            else:
+                missing_run = True
         except (OSError, UnicodeError, ValueError):
-            continue
+            missing_run = True
+    flush_missing()
     return "".join(result).strip()
 
 
@@ -402,8 +416,9 @@ def render_post_alert(data: dict, out: str | Path) -> Path:
 
 
 def render_share(data: dict, out: str | Path) -> Path:
-    image, draw, p, b, s, manifest = _canvas("share", data.get("player", {}).get("theme", "knight"))
-    badge=data.get("badge",{});badge_id=badge.get("id","default")
+    player=data.get("player") or {}
+    image, draw, p, b, s, manifest = _canvas("share", player.get("theme", "knight"))
+    badge=data.get("badge") or {};badge_id=badge.get("id","default")
     if badge_id not in manifest["badgeMappings"]:
         warnings.warn(f"Unknown badge {badge_id}; using the default mapping.",RuntimeWarning)
     mapping=manifest["badgeMappings"].get(badge_id,manifest["badgeMappings"]["default"])
@@ -423,7 +438,7 @@ def render_share(data: dict, out: str | Path) -> Path:
     color=p["rarity"].get(badge.get("rarity",mapping["rarity"]),p["accent"])
     _text(draw,(b["title"][0]*s,b["title"][1]*s),badge.get("name",mapping["title"]),_font(46*s,True),p["text"],max_width=b["title"][2]*s,max_lines=2)
     _text(draw,(b["description"][0]*s,b["description"][1]*s),badge.get("description","A verified milestone."),_font(23*s),p["muted"],max_width=b["description"][2]*s,max_lines=3)
-    settings=data.get("shareSettings",{});player=data.get("player",{})
+    settings=data.get("shareSettings") or {}
     if settings.get("includeHandle") and player.get("handle"):
         _text(draw,(b["handle"][0]*s,b["handle"][1]*s),player["handle"],_font(22*s,True),color,max_width=b["handle"][2]*s,max_lines=1)
     if settings.get("includeLevel"):

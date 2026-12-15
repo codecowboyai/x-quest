@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -203,6 +205,16 @@ def test_direct_scoring_rejects_bad_timestamps_and_does_not_reduce_daily_counts(
     assert "2026-12-02" not in state["dailyRecords"]
 
 
+def test_force_ingest_allows_activity_counts_to_decrease_after_deletion():
+    state = new_state()
+    day = "2026-12-01"
+    first = _observation(state, day, [{"id": "deleted-post", "type": "original", "createdAt": f"{day}T12:00:00Z"}])
+    score_observation(state, first)
+    assert state["dailyRecords"][day]["activityStats"]["originalPosts"] == 1
+    score_observation(state, _observation(state, day, []), force=True)
+    assert state["dailyRecords"][day]["activityStats"]["originalPosts"] == 0
+
+
 def test_javascript_evidence_links_are_not_saved():
     state = new_state()
     day = "2026-12-01"
@@ -215,6 +227,20 @@ def test_javascript_evidence_links_are_not_saved():
 def test_settings_reject_unknown_time_zone(tmp_path):
     with pytest.raises(SystemExit, match="Unknown IANA time zone"):
         main(["settings", "--time-zone", "Mars/Base", "--state", str(tmp_path / "state.json")])
+
+
+def test_installed_cli_works_outside_source_checkout(tmp_path):
+    state_path = tmp_path / "portable-cwd-state.json"
+    run = subprocess.run(
+        [sys.executable, "-m", "engine.cli", "start", "--state", str(state_path)],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert state_path.exists()
+    assert "Initialized local X Quest state" in run.stdout
 
 
 def test_partial_coverage_keeps_incomplete_quests_pending_and_awards_only_verified():
@@ -343,7 +369,7 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
     assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.1.0/graphics/assets/badges/trailhead.png" in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.1.1/graphics/assets/badges/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 

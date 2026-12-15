@@ -64,14 +64,16 @@ def test_every_manifest_image_path_exists():
 
 def test_empty_quest_lists_long_post_text_and_font_fallbacks(tmp_path):
     quest_path = render_quest({"quests": None, "player": {}}, tmp_path / "empty-quest.png")
+    share_path = render_share({"player": None, "badge": None, "shareSettings": None}, tmp_path / "empty-share.png")
     report_path = render_report({"quests": None, "player": {}, "report": None}, tmp_path / "empty-report.png")
     post = json.loads((ROOT / "fixtures/demo/post-alert.json").read_text())
     post["alert"]["text"] = "Supercalifragilisticexpialidociouswithoutspaces " + "你好世界 " + "مرحبا"
     post_path = render_post_alert(post, tmp_path / "post.png")
-    assert all(path.is_file() for path in (quest_path, report_path, post_path))
+    assert all(path.is_file() for path in (quest_path, share_path, report_path, post_path))
 
     font = _font(30)
-    assert _supported_text("hello 你好 مرحبا", font) == "hello"
+    assert _supported_text("你好世界", font) == "[text not shown]"
+    assert _supported_text("مرحبا", font) == "[text not shown]"
     assert _emoji_font(30) is _emoji_font(30)
     regular_mask = _font(30).getmask("X")
     bold_mask = _font(30, True).getmask("X")

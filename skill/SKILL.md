@@ -19,13 +19,13 @@ The local Python engine consumes normalized observations, queues deduplicated op
 
 The Bot skill instructions alone do not include the Python engine. In a Grok Bot environment with an approved shell and persistent `/workspace`, install a tagged source release once. Keep game state and generated files outside the release checkout so upgrades do not erase them:
 
-**Version:** use the published `v0.1.0` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
+**Version:** use the published `v0.1.1` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
 
 ```sh
 mkdir -p /workspace/x-quest
-git clone --branch v0.1.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+git clone --branch v0.1.1 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
 python -m venv /workspace/x-quest/.venv
-/workspace/x-quest/.venv/bin/python -m pip install /workspace/x-quest/app
+/workspace/x-quest/.venv/bin/python -m pip install -e /workspace/x-quest/app
 mkdir -p /workspace/x-quest/output
 /workspace/x-quest/.venv/bin/python -m engine.cli start --state /workspace/x-quest/game-state.json
 ```
@@ -36,6 +36,7 @@ Each sync must produce normalized JSON matching `app/skill/schema/observation.sc
 
 ```sh
 /workspace/x-quest/.venv/bin/python -m engine.cli ingest /workspace/x-quest/output/observation.json --state /workspace/x-quest/game-state.json
+/workspace/x-quest/.venv/bin/python -m engine.cli ingest /workspace/x-quest/output/observation.json --state /workspace/x-quest/game-state.json --force
 /workspace/x-quest/.venv/bin/python -m engine.cli status --state /workspace/x-quest/game-state.json
 ```
 
@@ -58,7 +59,7 @@ Use these exact commands for other actions:
 /workspace/x-quest/.venv/bin/python -m engine.cli reset --state /workspace/x-quest/game-state.json --confirm
 ```
 
-The engine accepts normalized public observations; it does not fetch X data. The Bot must check the schema, sanitize public text, write the observation file, run `ingest`, and present the resulting CLI output. After ingestion, render a fresh `page` document and pass its contents to the existing Grok Page update mechanism when available. The document has an injected JSON snapshot and `asOf` timestamp; it does not fetch a payload file. If any step is unavailable, do not award XP or claim verification.
+The engine accepts normalized public observations; it does not fetch X data. The Bot must check the schema, sanitize public text, write the observation file, run `ingest`, and present the resulting CLI output. Use `--force` only when the player asks to reconcile deleted/removed posts; counts may decrease, but already-earned XP and badges remain final. After ingestion, render a fresh `page` document and pass its contents to the existing Grok Page update mechanism when available. The document has an injected JSON snapshot and `asOf` timestamp; it does not fetch a payload file. If any step is unavailable, do not award XP or claim verification.
 
 Explain the game in two short sentences, then ask these together. Optional fields may be skipped:
 

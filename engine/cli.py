@@ -273,6 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("ingest", help="validate and score one normalized observation JSON file")
     _state_parser(p)
     p.add_argument("observation", help="path to observation JSON produced by the Grok Bot adapter")
+    p.add_argument("--force", action="store_true", help="allow daily activity counts to decrease (for deleted or removed posts)")
 
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
@@ -412,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("Observation localDate cannot be after observedAt in the player's time zone.")
         finalize_through(state, (date.fromisoformat(observation["localDate"]) - timedelta(days=1)).isoformat())
         try:
-            score_observation(state, observation)
+            score_observation(state, observation, force=args.force)
         except ScoringError as exc:
             raise SystemExit(str(exc)) from exc
         save_state(state, path)

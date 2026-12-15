@@ -204,7 +204,7 @@ def finalize_through(state: dict, last_closed_day: str) -> dict:
     return state
 
 
-def score_observation(state: dict, observation: dict) -> dict:
+def score_observation(state: dict, observation: dict, *, force: bool = False) -> dict:
     """Apply one normalized observation idempotently and return the same state."""
     try:
         validate_state(state)
@@ -219,7 +219,7 @@ def score_observation(state: dict, observation: dict) -> dict:
     incoming_ids = {str(item["id"]) for item in day_items}
     existing_record = state.get("dailyRecords", {}).get(day, {})
     previous_ids = set(existing_record.get("activityItemIds", []))
-    if coverage != "unavailable":
+    if coverage != "unavailable" and not force:
         if previous_ids and not previous_ids.issubset(incoming_ids):
             raise ScoringError("Observation omits previously recorded activity; refusing to reduce this day’s verified counts.")
         previous_stats = existing_record.get("activityStats", {})
