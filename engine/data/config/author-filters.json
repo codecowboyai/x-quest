@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "spamTerms": [
+    "follow for follow",
+    "f4f",
+    "airdrop",
+    "giveaway",
+    "dm me to earn",
+    "free crypto"
+  ],
+  "connectPhrases": {
+    "en": ["let's connect", "looking to connect", "introduce yourself", "who else is building", "connect with"],
+    "ru": ["давай коннект", "давайте знакомиться", "ищу единомышленников", "кто ещё делает"]
+  },
+  "connectSpamTerms": [
+    "follow for follow",
+    "f4f",
+    "airdrop",
+    "giveaway",
+    "dm me",
+    "send me a dm",
+    "follow everyone",
+    "free crypto",
+    "crypto giveaway",
+    "engagement bait",
+    "onlyfans",
+    "porn",
+    "nsfw",
+    "tag everyone",
+    "tag all your friends",
+    "go vote",
+    "culture war"
+  ]
+}

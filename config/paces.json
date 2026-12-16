@@ -1,5 +1,0 @@
-{
-  "casual": {"name": "Casual", "minutes": "5–10", "core": 1, "optional": 2},
-  "standard": {"name": "Standard", "minutes": "15–20", "core": 2, "optional": 1},
-  "sprint": {"name": "Sprint", "minutes": "25–35", "core": 3, "optional": 0}
-}

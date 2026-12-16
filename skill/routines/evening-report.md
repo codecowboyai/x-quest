@@ -1,3 +1,0 @@
-# Evening report routine
-
-At the player-approved local evening time, perform the second full public profile/activity sync within the reserved budget. Reconcile today’s activity and follower snapshot, apply awards idempotently, include enabled verified public-reply reminders, and render the report. Update the same Page when available; Page failure must not replay awards. Keep today provisional until the local date closes. Bundle level/badge celebrations and any remaining alert digest. On rate limit, preserve the last successful state, mark the day pending, and respect cooldown. Never read or imply access to private DMs; never reply, post, follow, like, repost, or DM.

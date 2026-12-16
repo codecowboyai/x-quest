@@ -1,0 +1,8 @@
+{
+  "denylist": [
+    "giveaway", "follow for follow", "follow-for-follow", "like and repost", "engagement bait",
+    "onlyfans", "porn", "nsfw", "kill yourself", "go vote", "election", "politics",
+    "political", "culture war", "democrat", "republican", "conservative", "liberal"
+  ],
+  "spamPatterns": ["free crypto", "dm me to invest", "airdrop now", "guaranteed returns"]
+}

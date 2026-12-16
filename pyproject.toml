@@ -4,20 +4,48 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-quest"
-version = "0.7.1"
-description = "A personal growth RPG engine and Grok Bot skill contract."
+version = "0.8.2"
+description = "X Quest is a 30-day public challenge companion for small X accounts."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "CodeCowboyAI" }]
 dependencies = ["Pillow>=10.0,<13", "jsonschema>=4.22,<5", "tzdata>=2024.1; platform_system == 'Windows'"]
 
+[project.scripts]
+x-quest = "engine.cli:main"
+
 [project.optional-dependencies]
-dev = ["pytest>=8.0,<9"]
+dev = ["pytest>=8.0,<9", "build>=1.2,<2"]
 
 [tool.setuptools]
-packages = ["engine", "graphics"]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["engine", "engine.data*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+engine = [
+  "data/config/*.json",
+  "data/schemas/*.json",
+  "data/dashboard/*.html",
+  "data/dashboard/*.css",
+  "data/dashboard/*.js",
+  "data/graphics/assets/inventory.json",
+  "data/graphics/assets/*.md",
+  "data/graphics/assets/backgrounds/*.png",
+  "data/graphics/assets/badges/*.png",
+  "data/graphics/assets/levels/knight/*.png",
+  "data/graphics/assets/backgrounds/*.webp",
+  "data/graphics/assets/badges/*.webp",
+  "data/graphics/assets/levels/knight/*.webp",
+  "data/graphics/fonts/*.ttf",
+  "data/graphics/fonts/*OFL.txt",
+  "data/graphics/*.webp",
+]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "graphics/tests"]
+testpaths = ["tests"]
 addopts = "-q"

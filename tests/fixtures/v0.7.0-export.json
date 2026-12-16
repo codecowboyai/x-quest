@@ -1,0 +1,119 @@
+{
+  "achievements": [],
+  "automation": {
+    "alertLedger": {},
+    "authorWatchlist": [],
+    "dailySync": {
+      "enabled": false,
+      "time": "09:00"
+    },
+    "notifications": {
+      "authorPostOpportunities": false,
+      "delivery": "evening_digest",
+      "quietHours": {
+        "end": "08:00",
+        "start": "22:00"
+      },
+      "unansweredPublicReplies": false
+    },
+    "pendingAlerts": [],
+    "schedule": {
+      "eveningSyncAt": "21:00",
+      "fastUpdateTimes": [],
+      "morningSyncAt": "09:00",
+      "timeZone": "UTC"
+    }
+  },
+  "awardLedger": {},
+  "boss": null,
+  "dailyRecords": {
+    "2026-12-16": {
+      "allCoreComplete": false,
+      "coverage": "unavailable",
+      "localDate": "2026-12-16",
+      "missions": [
+        {
+          "brief": "Find one question in your topics and answer with something you learned firsthand.",
+          "effort": "5 minutes",
+          "evidenceIds": [],
+          "family": "conversation",
+          "id": "q-2026-12-16-starter-dbafe8e760566bc8759a",
+          "kind": "core",
+          "minimum": 1,
+          "missionId": "answer-question",
+          "status": "awaiting",
+          "title": "Answer one real question",
+          "whyItFits": "A firsthand answer shows what you know without turning the moment into a pitch.",
+          "winCondition": "One relevant public reply appears in the next verified sync.",
+          "xpValue": 15
+        }
+      ],
+      "report": "",
+      "status": "open",
+      "usedEvidenceIds": [],
+      "xpEarned": 0
+    }
+  },
+  "dashboardPageId": null,
+  "flavor": {
+    "dailyCounts": {},
+    "recent": []
+  },
+  "gameVersion": "0.7.0",
+  "level": 1,
+  "levels": [],
+  "player": {
+    "baselineAt": "2026-12-16T05:29:56.125080Z",
+    "baselineFollowers": 76,
+    "baselineSource": "public",
+    "finalGoal": null,
+    "followerTarget": null,
+    "goal": "conversations",
+    "goalReachedAt": null,
+    "handle": "",
+    "id": "",
+    "largeAccountThreshold": 10000,
+    "pace": "casual",
+    "strategy": "rookie",
+    "targetDate": null,
+    "theme": "knight",
+    "timeZone": "UTC",
+    "topics": []
+  },
+  "schemaVersion": 6,
+  "settings": {
+    "flavor": {
+      "easterEggs": true,
+      "events": [
+        "all"
+      ],
+      "frequency": "daily",
+      "quietHours": null,
+      "tone": "mixed"
+    },
+    "share": {
+      "hashtags": [
+        "#BuildInPublic"
+      ]
+    }
+  },
+  "shareHistory": [],
+  "snapshots": [
+    {
+      "coverage": "verified",
+      "followers": 76,
+      "id": "baseline:2026-12-16T05:29:56.125080Z",
+      "localDate": "2026-12-16",
+      "observedAt": "2026-12-16T05:29:56.125080Z",
+      "source": "public"
+    }
+  ],
+  "streak": {
+    "best": 0,
+    "current": 0,
+    "status": "open"
+  },
+  "supportMessageShown": false,
+  "supportMessageShownAt": null,
+  "xp": 0
+}

@@ -1,0 +1,10 @@
+{
+  "types": {
+    "answer-question": {"title":"Answer a real question","fallback":"Find a question in your niche and write a useful reply from firsthand experience.","minutes":5,"target":true,"question":true},
+    "join-conversation": {"title":"Join a conversation","fallback":"Find an active conversation about {topic} and add one useful point.","minutes":5,"target":true},
+    "follow-up": {"title":"Follow up","fallback":"Revisit a conversation with someone who engaged before and ask one thoughtful follow-up.","minutes":15,"target":true},
+    "original-idea": {"title":"Share one idea","fallback":"Post one specific lesson or idea about {topic}.","minutes":30,"target":false},
+    "learn-from-problem": {"title":"Learn from a problem","fallback":"Find someone describing a problem around {topic} and offer one concrete tip.","minutes":15,"target":true}
+  },
+  "timeBudget": {"5":["answer-question","join-conversation"],"15":["answer-question","join-conversation","follow-up","learn-from-problem"],"30":["answer-question","join-conversation","follow-up","learn-from-problem","original-idea"]}
+}
