@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.1-lite"
+VERSION = "0.8.1"
 SCHEMA = 7
 LEGACY_STATE = Path("/workspace/x-quest/game-state.json")
 
@@ -23,9 +23,41 @@ def resolve_state_path(cwd=None, env=None):
     current = workspace / "x-quest" / "game-state.json"
     if current.exists():
         return current
-    if LEGACY_STATE.exists():
+    if legacy_state_usable(LEGACY_STATE):
         return LEGACY_STATE
     return current
+
+
+def legacy_state_usable(path=None):
+    """Whether a legacy workspace file is supported by this build."""
+    path = LEGACY_STATE if path is None else Path(path)
+    try:
+        value = json.loads(path.read_text(encoding="utf8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    version = value.get("schemaVersion") if isinstance(value, dict) else None
+    if version == SCHEMA:
+        return True
+    if version != 6 or not isinstance(value.get("player"), dict):
+        return False
+    player = value["player"]
+    baseline = player.get("baselineFollowers")
+    if not isinstance(baseline, int):
+        baseline = next(
+            (row.get("followers") for row in value.get("snapshots", [])
+             if isinstance(row, dict) and isinstance(row.get("followers"), int)),
+            None,
+        )
+    return isinstance(baseline, int) and 0 <= baseline < 10_000_000
+
+
+def ignored_legacy_state(cwd=None, env=None):
+    env = os.environ if env is None else env
+    if env.get("X_QUEST_STATE"):
+        return False
+    workspace = Path.cwd() if cwd is None else Path(cwd)
+    current = workspace / "x-quest" / "game-state.json"
+    return not current.exists() and LEGACY_STATE.exists() and not legacy_state_usable()
 
 
 DEFAULT_STATE = resolve_state_path()
@@ -86,13 +118,13 @@ def validate(state):
         schema = json.loads(read_text("schemas", "game-state.schema.json"))
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(state)
     except ImportError as exc:
-        raise StateError("Install jsonschema to validate Lite state.") from exc
+            raise StateError("Install jsonschema to validate X Quest state.") from exc
     except Exception as exc:
         if exc.__class__.__name__ == "ValidationError":
             raise StateError("State schema validation failed.") from exc
         if isinstance(exc, StateError):
             raise
-        raise StateError("The Lite state schema could not be loaded.") from exc
+        raise StateError("The X Quest state schema could not be loaded.") from exc
     date_values = [
         ("challenge.startedOn", state["challenge"].get("startedOn")),
         *((f"daily.{day}", day) for day in state["daily"]),
@@ -216,6 +248,18 @@ def new_state(
         "readLedger": [],
         "latestShare": None,
         "challengeCount": 1,
+        "welcomeShown": True,
+        "authors": [],
+        "authorCandidates": [],
+        "opportunityPool": [],
+        "seenOpportunityIds": [],
+        "authorSettings": {
+            "checks": 0,
+            "times": ["09:00", "13:00", "18:00"],
+            "quietHours": None,
+        },
+        "authorCheckDates": [],
+        "connectSearchDates": [],
     }
 
 
@@ -257,13 +301,36 @@ def load(path=None):
         state = json.loads(path.read_text(encoding="utf8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise StateError("State file is unreadable or malformed.") from exc
+    original = deepcopy(state)
     if state.get("schemaVersion") == 6:
         state = migrate_v6(state, path)
-        save(state, path)
     elif state.get("schemaVersion") == SCHEMA and state.get("gameVersion") != VERSION:
         state["gameVersion"] = VERSION
+    ensure_quest_fields(state)
+    if state != original:
         save(state, path)
     return validate(state)
+
+
+def ensure_quest_fields(state):
+    """Fill newer optional X Quest data with privacy-safe defaults."""
+    challenge = state.get("challenge") or {}
+    has_history = bool(state.get("daily") or state.get("challengeHistory"))
+    state.setdefault(
+        "welcomeShown",
+        challenge.get("day", 1) > 1 or has_history,
+    )
+    state.setdefault("authors", [])
+    state.setdefault("authorCandidates", [])
+    state.setdefault("opportunityPool", [])
+    state.setdefault("seenOpportunityIds", [])
+    state.setdefault(
+        "authorSettings",
+        {"checks": 0, "times": ["09:00", "13:00", "18:00"], "quietHours": None},
+    )
+    state.setdefault("authorCheckDates", [])
+    state.setdefault("connectSearchDates", [])
+    return state
 
 
 def migrate_v6(old, path):
@@ -294,7 +361,7 @@ def migrate_v6(old, path):
         goal = followers + 5
     goal = min(goal, 10_000_000)
     if goal <= followers:
-        raise StateError("The v6 follower baseline exceeds the Lite goal limit.")
+        raise StateError("The v6 follower baseline exceeds the X Quest goal limit.")
     source = p.get("baselineSource")
     source = source if source in {"manual", "public"} else "snapshot"
     handle = p.get("handle")
@@ -376,6 +443,6 @@ def migrate_v6(old, path):
         str(index) for index in range(min(4, len(reached)))
     ]
     state["migrationNote"] = (
-        "v6 data was reduced to Lite fields; full state is in game-state.legacy-v6.json"
+        "v6 state was migrated; the original is in game-state.legacy-v6.json"
     )
     return state

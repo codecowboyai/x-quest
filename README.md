@@ -1,6 +1,10 @@
-# X Quest Lite v0.8.1-lite
+# X Quest
 
-**X Quest Lite is a 30-day public challenge companion for small X accounts: one specific quest per day, honest verification, a streak, one follower goal, and shareable progress posts.**
+![X Quest 30-day challenge welcome title card](docs/images/welcome.webp)
+
+*Product title artwork; this is not a player result.*
+
+**X Quest is a 30-day public challenge companion for small X accounts: one specific quest per day, honest verification, a streak, one follower goal, and shareable progress posts.**
 
 In about 20 seconds: connect your public profile through Grok Bot, choose a realistic follower goal, then get one small action each day. You do the work on X; X Quest checks what it can verify and marks unknown data honestly.
 
@@ -13,7 +17,7 @@ python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
 x-quest help
 ```
 
-Install the X Quest Lite skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there. State defaults to `./x-quest/game-state.json`, or to `$X_QUEST_STATE` when set. An existing `/workspace/x-quest/game-state.json` is used as a compatibility fallback when the workspace-local file does not exist.
+Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there. State defaults to `./x-quest/game-state.json`, or to `$X_QUEST_STATE` when set. An existing `/workspace/x-quest/game-state.json` is used as a compatibility fallback when the workspace-local file does not exist.
 
 ## The daily loop
 
@@ -27,11 +31,15 @@ Follower goals are personal, capped at 10 million, and sized for a 30-day challe
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
 
+## Authors and opportunities
+
+X Quest can help build a private list of up to 15 relevant public authors. Search results are real public accounts supplied by the bot; approve, edit, mute, or skip them. Optional author checks are off by default and use one planned batched read per check. A once-daily connect search looks for fresh topical introductions. No author is followed, messaged, or replied to automatically.
+
 ## A few moments from the challenge
 
 ### Today's quest in chat
 
-![Knight-style X Quest Lite daily quest card](docs/images/quest-chat.png)
+![Knight-style X Quest daily quest card](docs/images/quest-chat.png)
 
 ### Weekly trophy recap
 
@@ -45,7 +53,7 @@ Follower goals are personal, capped at 10 million, and sized for a 30-day challe
 
 X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. Export redacts other people's handles, post text, platform IDs, and the read ledger. A share is a draft: the bot never posts without your explicit action.
 
-The read cap defaults to 12 tool calls a day, with four held for verification. Plans show which reads are needed before the bot uses them. The optional daily sync routine is off by default.
+The read cap defaults to 12 tool calls a day, with four held for verification. Plans show which reads are needed before the bot uses them. X Quest stores author-check settings and creates read plans only; enabling an external Grok Bot routine is a separate, unverified step.
 
 ## Feedback
 
@@ -55,4 +63,4 @@ Share drafts list exactly the hashtags included in their text. Facts identify ea
 
 ## Commands
 
-`x-quest help` lists the complete Lite command set. Setup and the exact Grok Bot flow are in [`skill/SKILL.md`](skill/SKILL.md). Migration and scope decisions are in [`docs/LITE-DECISIONS.md`](docs/LITE-DECISIONS.md).
+`x-quest help` lists the complete command set. Setup and the Grok Bot workflow are in [`skill/SKILL.md`](skill/SKILL.md). Product scope and migration notes are in [`docs/SCOPE.md`](docs/SCOPE.md).

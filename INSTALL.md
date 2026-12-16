@@ -1,13 +1,13 @@
-# Install X Quest Lite
+# Install X Quest
 
-Install X Quest Lite from the `lite` branch in the bot's workspace:
+Install X Quest from the `lite` branch in the bot's workspace:
 
 ```sh
 python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
 x-quest help
 ```
 
-Then install [`skill/SKILL.md`](skill/SKILL.md) in the Grok Bot skill library. State defaults to `./x-quest/game-state.json` relative to the bot's working directory. Set `X_QUEST_STATE` to use another file. If the workspace-local file is absent but `/workspace/x-quest/game-state.json` exists, X Quest uses that legacy file. Parent folders are created when state is saved.
+Then install [`skill/SKILL.md`](skill/SKILL.md) in the Grok Bot skill library. State defaults to `./x-quest/game-state.json` relative to the bot's working directory. Set `X_QUEST_STATE` to use another file. An existing `/workspace/x-quest/game-state.json` is used only when its schema is supported; unsupported legacy files are ignored with a one-line notice. Parent folders are created when state is saved.
 
 The bot must run the installed `x-quest` command from the same workspace each time so the local state persists. The engine has no X API client. The bot performs built-in public reads and passes only schema-valid observations to the engine.
 

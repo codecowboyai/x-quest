@@ -1,4 +1,4 @@
-"""Access bundled Lite data without relying on the checkout layout."""
+"""Access bundled X Quest data without relying on the checkout layout."""
 
 from importlib.resources import files
 

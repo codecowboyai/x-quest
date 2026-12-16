@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "X Quest Lite game state",
+  "title": "X Quest game state",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -24,7 +24,7 @@
       "const": 7
     },
     "gameVersion": {
-      "const": "0.8.1-lite"
+      "const": "0.8.1"
     },
     "player": {
       "type": "object",
@@ -356,11 +356,27 @@
                     "profile",
                     "posts",
                     "search",
-                    "conversation"
+                    "conversation",
+                    "connect-search",
+                    "author-search",
+                    "author-check"
                   ]
                 },
                 "purpose": {
                   "type": "string"
+                },
+                "handles": {
+                  "type": "array",
+                  "maxItems": 15,
+                  "items": {"type": "string", "pattern": "^@[A-Za-z0-9_]{1,15}$"}
+                },
+                "query": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "queryLimitChars": {
+                  "type": "integer",
+                  "const": 512
                 }
               },
               "additionalProperties": false
@@ -405,7 +421,10 @@
               "profile",
               "posts",
               "search",
-              "conversation"
+              "conversation",
+              "connect-search",
+              "author-search",
+              "author-check"
             ]
           },
           "purpose": {
@@ -437,6 +456,152 @@
           }
         },
         "additionalProperties": true
+      }
+    },
+    "welcomeShown": {
+      "type": "boolean"
+    },
+    "authors": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "required": [
+          "handle",
+          "authorId",
+          "followers",
+          "tier",
+          "topics",
+          "source",
+          "approvedAt",
+          "muted"
+        ],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "pattern": "^@[A-Za-z0-9_]{1,40}$"
+          },
+          "authorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "followers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "tier": {
+            "enum": [
+              "peer",
+              "rising",
+              "large",
+              "unknown"
+            ]
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "enum": [
+              "suggested",
+              "manual"
+            ]
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenPostId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "authorCandidates": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "opportunityPool": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "seenOpportunityIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "authorSettings": {
+      "type": "object",
+      "required": [
+        "checks",
+        "times",
+        "quietHours"
+      ],
+      "properties": {
+        "checks": {
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "times": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        },
+        "quietHours": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "authorCheckDates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "connectSearchDates": {
+      "type": "array",
+      "items": {
+        "type": "string"
       }
     }
   },

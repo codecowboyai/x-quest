@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import datetime, timezone
 
 AUTHOR = "@anozerov"
 TAG = "#XQuest"
@@ -23,8 +24,8 @@ def _clean(value: str, limit: int) -> str:
 
 
 def _avoid_reserved_tokens(value: str) -> str:
-    value = re.sub(re.escape(AUTHOR), "anozerov", value, flags=re.I)
-    return re.sub(re.escape(TAG), "XQuest", value, flags=re.I)
+    value = re.sub(r"(?<!\w)@?anozerov(?!\w)", " ", value, flags=re.I)
+    return re.sub(r"(?<!\w)#?xquest(?!\w)", " ", value, flags=re.I)
 
 
 def _safe_error(value: str) -> str:
@@ -60,24 +61,35 @@ def draft(
         raise ValueError("Feedback message cannot be empty.")
 
     details = []
+    facts = []
     if include_diagnostics:
+        observed = (
+            (state or {}).get("lastSync")
+            or ((state or {}).get("player") or {}).get("baselineAt")
+            or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        )
+
+        def add(name, value, source):
+            rendered = str(value)
+            details.append(rendered)
+            facts.append({
+                "name": name, "value": value, "source": source, "observedAt": observed,
+            })
+
         if state:
             challenge = state.get("challenge", {})
             quest = state.get("quest") or {}
-            details.extend(
-                [
-                    state.get("gameVersion", "unknown"),
-                    f"day {challenge.get('day', '?')}",
-                    f"streak {state.get('streak', {}).get('current', '?')}/{state.get('streak', {}).get('status', '?')}",
-                    f"quest {quest.get('type', '?')}/{quest.get('status', '?')}",
-                ]
-            )
+            add("version", state.get("gameVersion", "unknown"), "package")
+            add("day", f"day {challenge.get('day', '?')}", "challenge")
+            streak = state.get("streak", {})
+            add("streak", f"streak {streak.get('current', '?')}/{streak.get('status', '?')}", "streak")
+            add("quest", f"quest {quest.get('type', '?')}/{quest.get('status', '?')}", "quest")
         safe_command = re.sub(r"[^A-Za-z0-9_-]", "", str(command or ""))[:24]
         if safe_command:
-            details.append(f"cmd {safe_command}")
+            add("command", f"cmd {safe_command}", "cli")
         safe_error = _safe_error(error or "")
         if safe_error:
-            details.append(f"error {safe_error}")
+            add("error", f"error {safe_error}", "cli")
 
     prefix = f"{AUTHOR} {TAG} feedback ({kind}): "
     suffix = f" [{'; '.join(details)}]" if details else ""
@@ -93,7 +105,7 @@ def draft(
         "alt": f"Feedback draft ({kind}) for the X Quest author.",
         "imagePath": None,
         "hashtags": [TAG],
-        "facts": [],
+        "facts": facts,
         "author": AUTHOR,
         "issueUrl": "https://github.com/codecowboyai/x-quest/issues/new",
     }

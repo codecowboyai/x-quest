@@ -56,6 +56,12 @@ def reject_reason(state, row, kind, now=None):
         return "already-replied"
     if row["authorHandle"].lower() in {x.lower() for x in p.get("skipList", [])}:
         return "skipped-author"
+    if row["authorHandle"].lower() in {
+        author["handle"].lower()
+        for author in state.get("authors", [])
+        if author.get("muted")
+    }:
+        return "muted-author"
     today = date.fromisoformat(
         now.astimezone(__import__("zoneinfo").ZoneInfo(p["timezone"]))
         .date()
@@ -68,6 +74,12 @@ def reject_reason(state, row, kind, now=None):
             continue
         if used.get("postId") == row["postId"] and today - old <= timedelta(days=14):
             return "recent-target"
+        if (
+            row.get("authorHandle")
+            and (used.get("authorHandle") or "").lower() == row["authorHandle"].lower()
+            and today - old < timedelta(days=7)
+        ):
+            return "recent-author"
     cfg = json.loads(read_text("config", "candidate-filters.json"))
     text = row["excerpt"].casefold()
     if kind == "answer-question" and not row["isQuestion"]:
@@ -100,6 +112,9 @@ def rank_candidates(state, rows, kind, now=None):
             replies = (row.get("metrics") or {}).get("reply")
             survivors.append(
                 (
+                    {"connect": 0, "author": 1, "topic": 2}.get(
+                        row.get("source", "topic"), 2
+                    ),
                     not peer,
                     kind == "answer-question" and not row["isQuestion"],
                     replies if isinstance(replies, int) else 10**9,
@@ -108,7 +123,7 @@ def rank_candidates(state, rows, kind, now=None):
                     row,
                 )
             )
-    survivors.sort(key=lambda x: x[:5])
+    survivors.sort(key=lambda x: x[:6])
     return [x[-1] for x in survivors]
 
 
@@ -162,17 +177,25 @@ def assign(state, day, kind=None):
         if candidates:
             c = candidates[0]
             row["target"] = {
-                k: c[k] for k in ("postId", "conversationId", "authorHandle") if k in c
+                k: c[k]
+                for k in ("postId", "conversationId", "authorHandle", "source", "authorTier")
+                if k in c
             }
             row["reason"] = "previous conversation with someone who replied back"
             if c.get("postId"):
-                state["targetHistory"].append({"postId": c["postId"], "date": day})
+                state["targetHistory"].append(
+                    {"postId": c["postId"], "date": day, "authorHandle": c.get("authorHandle")}
+                )
     elif definition["target"]:
-        ranked = rank_candidates(state, state.get("candidatePool", []), kind)
+        from .opportunities import rank_opportunities
+
+        ranked = rank_opportunities(state, state.get("candidatePool", []), kind)
         if ranked:
             c = ranked[0]
             row["target"] = {
-                k: c[k] for k in ("postId", "conversationId", "authorHandle")
+                k: c[k]
+                for k in ("postId", "conversationId", "authorHandle", "source", "authorTier")
+                if k in c
             }
             age = max(
                 0,
@@ -185,14 +208,19 @@ def assign(state, day, kind=None):
                 ),
             )
             count = (c.get("metrics") or {}).get("reply")
+            source = c.get("source", "topic")
+            description = {
+                "connect": "connect post",
+                "author": "fresh post from approved author",
+            }.get(source, c.get("matchedTopic", "topic"))
             row["reason"] = (
-                f"{c['matchedTopic']}, {count if count is not None else 'unknown'} replies, {age}h old"
+                f"{description} about {c.get('matchedTopic', 'your topic')}, "
+                f"{count if count is not None else 'unknown'} replies, {age}h old"
             )
-            state["targetHistory"].append({"postId": c["postId"], "date": day})
-            row["brief"] = (
-                definition["title"]
-                + ": contribute one useful point to this conversation."
+            state["targetHistory"].append(
+                {"postId": c["postId"], "date": day, "authorHandle": c.get("authorHandle")}
             )
+            row["brief"] = "Contribute one useful point to this conversation."
     row["targetType"] = kind
     state["lastQuestType"] = kind
     return row

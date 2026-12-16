@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import shlex
 from datetime import date, datetime, timedelta, timezone
@@ -12,6 +13,9 @@ from engine.goals import LIMIT, milestones, suggestions
 from engine.share import draft, render_card
 from engine.state import load, new_state, save, local_day, resolve_state_path
 from engine.feedback import draft as feedback_draft
+from engine.authors import due_author_check, rank_candidates
+from engine.opportunities import connect_reason
+from engine.quests import assign
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -111,7 +115,8 @@ def test_handle_limit_and_timezone(tmp_path, capsys):
 
 @pytest.mark.parametrize(
     "baseline",
-    [0, 1, 5, 9, 10, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000, 9_999_999, 10_000_000],
+    [0, 1, 5, 9, 10, 11, 20, 50, 76, 80, 100, 999, 1_000, 5_000,
+     45_000, 1_000_000, 5_000_000, 9_000_000, 9_999_999, 10_000_000],
 )
 def test_every_suggestion_is_selectable_and_milestones_are_balanced(baseline):
     options = suggestions(baseline)
@@ -120,15 +125,23 @@ def test_every_suggestion_is_selectable_and_milestones_are_balanced(baseline):
         return
     assert len(options) == len(set(options))
     assert all(baseline < goal <= LIMIT for goal in options)
+    if baseline < 1_000_000:
+        assert all(goal <= max(baseline + 15, math.ceil(baseline * 2.6)) for goal in options)
+    if baseline >= 100:
+        for target, factor in zip(options, (1.25, 1.5, 2)):
+            assert factor * 0.85 <= target / baseline <= factor * 1.15
     for goal in options:
         ladder = milestones(baseline, goal)
+        assert len(ladder) == 4
+        assert len(set(ladder)) == 4
         assert ladder[-1] == goal
-        if goal - baseline < 10:
-            assert ladder == list(range(baseline + 1, goal + 1))
+        if baseline < 100 or goal - baseline <= max(20, baseline // 10):
+            steps = [b - a for a, b in zip([baseline, *ladder[:-1]], ladder)]
+            avg = sum(steps) / len(steps)
+            assert max(abs(step - avg) for step in steps) <= 1
             continue
-        scale_base = max(1, baseline)
-        ratios = [b / a for a, b in zip([scale_base, *ladder[:-1]], ladder)]
-        average = (goal / scale_base) ** (1 / len(ladder))
+        ratios = [b / a for a, b in zip([baseline, *ladder[:-1]], ladder)]
+        average = (goal / baseline) ** (1 / len(ladder))
         assert all(average * 0.65 - 1e-9 <= r <= average * 1.35 + 1e-9 for r in ratios)
 
 
@@ -140,7 +153,9 @@ def test_workspace_state_path_override_and_legacy_fallback(tmp_path, monkeypatch
     monkeypatch.setattr(state_module, "LEGACY_STATE", legacy)
     assert resolve_state_path(tmp_path / "workspace", {}) == current
     legacy.parent.mkdir()
-    legacy.write_text("{}")
+    legacy.write_text(json.dumps({"schemaVersion": 1}))
+    assert resolve_state_path(tmp_path / "workspace", {}) == current
+    legacy.write_text(json.dumps({"schemaVersion": 7}))
     assert resolve_state_path(tmp_path / "workspace", {}) == legacy
     current.parent.mkdir(parents=True)
     current.write_text("{}")
@@ -148,6 +163,318 @@ def test_workspace_state_path_override_and_legacy_fallback(tmp_path, monkeypatch
     assert resolve_state_path(
         tmp_path / "workspace", {"X_QUEST_STATE": "~/custom.json"}
     ) == Path("~/custom.json").expanduser()
+
+
+def test_cli_ignores_schema_one_legacy_file_and_notifies_in_fresh_workspace(tmp_path, monkeypatch, capsys):
+    import engine.state as state_module
+
+    monkeypatch.delenv("X_QUEST_STATE", raising=False)
+    workspace = tmp_path / "fresh"
+    workspace.mkdir()
+    legacy = tmp_path / "old" / "game-state.json"
+    legacy.parent.mkdir()
+    legacy.write_text(json.dumps({"schemaVersion": 1, "private": "untouched"}))
+    monkeypatch.setattr(state_module, "LEGACY_STATE", legacy)
+    monkeypatch.chdir(workspace)
+    args = [
+        "start", "--handle", "@sample", "--followers", "80",
+        "--baseline-source", "manual", "--timezone", "UTC", "--topics", "AI",
+        "--minutes", "15", "--goal", "suggested",
+    ]
+    assert cli.main(args) == 0
+    assert (workspace / "x-quest" / "game-state.json").exists()
+    assert json.loads(legacy.read_text())["private"] == "untouched"
+    assert "ignoring an unsupported legacy state" in capsys.readouterr().err
+
+
+def author_row(handle, followers=100, *, author_id=None, topic="AI", recent=None, excerpt="Building an AI tool"):
+    instant = recent or datetime.now(timezone.utc)
+    return {
+        "authorId": author_id,
+        "authorHandle": handle,
+        "authorFollowers": followers,
+        "lang": "en",
+        "matchedTopics": [topic],
+        "recentPostAt": instant.isoformat().replace("+00:00", "Z") if instant else None,
+        "recentPostId": f"post-{handle.strip('@')}",
+        "excerpt": excerpt,
+        "metrics": {"like": 4, "reply": 3, "repost": 1},
+    }
+
+
+def test_targeted_quest_brief_does_not_repeat_its_title():
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=120)
+    day = state["challenge"]["startedOn"]
+    state["candidatePool"] = [{
+        "postId": "post1", "conversationId": "thread1", "authorId": "other-id",
+        "authorHandle": "@builder", "authorFollowers": 500,
+        "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "lang": "en", "excerpt": "Looking for AI feedback", "metrics": None,
+        "matchedTopic": "AI", "isQuestion": False,
+    }]
+    quest = assign(state, day, "join-conversation")
+    assert quest["target"] is not None
+    assert quest["title"] not in quest["brief"]
+
+
+def test_author_suggestions_are_ranked_balanced_and_deduplicated():
+    state = new_state("@player", 100, "manual", timezone="UTC", topics=["AI"], goal=200)
+    state["player"]["skipList"] = ["@skipped"]
+    state["authors"] = [{"handle": "@muted", "authorId": None, "muted": True}]
+    now = datetime.now(timezone.utc)
+    candidates = [
+        *(author_row(f"@peer{i}", 100 + i, author_id=f"p{i}") for i in range(5)),
+        *(author_row(f"@rising{i}", 1000 + i, author_id=f"r{i}") for i in range(5)),
+        *(author_row(f"@large{i}", 10000 + i, author_id=f"l{i}") for i in range(3)),
+        author_row("@unknown", None, author_id="unknown"),
+        author_row("@player", 100, author_id="self"),
+        author_row("@skipped", 100, author_id="skip"),
+        author_row("@muted", 100, author_id="muted"),
+        author_row("@inactive", 100, author_id="inactive", recent=now - timedelta(days=15)),
+        author_row("@spam", 100, author_id="spam", excerpt="Follow for follow, building AI"),
+        author_row("@duplicate", 100, author_id="p0"),
+    ]
+    ranked = rank_candidates(state, candidates, now)
+    assert len(ranked) == 12
+    assert len({row.get("authorId") for row in ranked}) == 12
+    assert not {"@player", "@skipped", "@muted", "@inactive", "@spam", "@duplicate"} & {
+        row["handle"] for row in ranked
+    }
+    counts = {name: sum(row["tier"] == name for row in ranked) for name in ("peer", "rising", "large", "unknown")}
+    assert counts["peer"] >= 4 and counts["rising"] >= 4 and counts["large"] >= 2
+    assert ranked[-1]["handle"] != "@player"
+
+
+def test_author_connect_filters_and_check_window_settings():
+    state = new_state("@player", 100, "manual", timezone="America/Chicago", topics=["AI"], goal=200)
+    candidate = {
+        "postId": "connect1", "conversationId": "connect1", "authorId": "other",
+        "authorHandle": "@other", "authorFollowers": None,
+        "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "lang": "en", "excerpt": "Looking to connect with people building AI tools",
+        "metrics": None, "matchedTopic": "AI", "matchedTopics": ["AI"],
+        "isQuestion": False,
+    }
+    assert connect_reason(state, candidate) is None
+    spam = dict(candidate, excerpt="Looking to connect: follow for follow")
+    assert connect_reason(state, spam) == "spam"
+    irrelevant = dict(candidate, matchedTopics=["gardening"], matchedTopic="gardening")
+    assert connect_reason(state, irrelevant) == "topic-mismatch"
+    assert connect_reason(state, dict(candidate, lang="ru")) == "language-mismatch"
+    assert connect_reason(state, dict(candidate, authorHandle="@player")) == "own-account"
+    assert connect_reason(state, dict(candidate, excerpt="Looking to connect, DM me now")) == "spam"
+    already_replied = dict(candidate, conversationId="replied-thread")
+    state["repliedConversations"] = ["replied-thread"]
+    from engine.opportunities import screen_connect_candidates
+
+    accepted, rejected = screen_connect_candidates(state, [already_replied])
+    assert accepted == [] and rejected[0]["reason"] == "already-replied"
+
+    state["authorSettings"] = {
+        "checks": 3, "times": ["09:00", "13:00", "18:00"], "quietHours": "22:00-08:00"
+    }
+    morning = datetime(2026, 12, 16, 15, 0, tzinfo=timezone.utc)
+    assert due_author_check(state, morning) == "2026-12-16:1"
+    assert due_author_check(state, datetime(2026, 12, 17, 12, 30, tzinfo=timezone.utc)) is None
+    state["authorCheckDates"] = ["2026-12-16:1"]
+    assert due_author_check(state, datetime(2026, 12, 16, 20, 0, tzinfo=timezone.utc)) == "2026-12-16:2"
+
+
+def test_welcome_is_self_contained_deterministic_and_never_creates_state(tmp_path, capsys):
+    statefile = tmp_path / "missing.json"
+    output = tmp_path / "welcome.png"
+    assert invoke("share", "moment", "--event", "start", "--state", str(statefile)) == 1
+    assert "No X Quest profile" in capsys.readouterr().err
+    assert invoke("welcome", "--mark-shown", "--state", str(statefile)) == 0
+    assert json.loads(capsys.readouterr().out)["alreadyShown"] is False
+    assert not statefile.exists()
+    assert invoke("welcome", "--out", str(output), "--state", str(statefile)) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["type"] == "welcome" and first["alreadyShown"] is False
+    assert len(first["text"].splitlines()) == 3
+    assert len(first["buttons"]) == 3 and first["alt"]
+    assert not statefile.exists()
+    first_bytes = output.read_bytes()
+    assert invoke("welcome", "--out", str(output), "--state", str(statefile)) == 0
+    assert output.read_bytes() == first_bytes
+    capsys.readouterr()
+    from PIL import Image
+
+    with Image.open(output) as image:
+        assert image.size == (1200, 675)
+    assert invoke("help", "--state", str(statefile)) == 0
+    help_result = json.loads(capsys.readouterr().out)
+    assert help_result["welcome"]["type"] == "welcome"
+    assert not statefile.exists()
+
+
+def test_welcome_mark_shown_and_returning_help_do_not_repeat(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    state["welcomeShown"] = False
+    save(state, state_path(tmp_path))
+    output = tmp_path / "returning.png"
+    assert invoke(
+        "welcome", "--mark-shown", "--out", str(output), "--state", state_path(tmp_path)
+    ) == 0
+    assert json.loads(capsys.readouterr().out)["alreadyShown"] is True
+    assert load(state_path(tmp_path))["welcomeShown"] is True
+    assert invoke("help", "--state", state_path(tmp_path)) == 0
+    assert capsys.readouterr().out == cli.COMMANDS + "\n"
+
+
+def test_start_card_is_private_fact_complete_and_one_per_challenge(tmp_path, capsys):
+    state = start(tmp_path, followers=9_000_000, goal=10_000_000, handle="@" + "x" * 40)
+    capsys.readouterr()
+    state["player"]["playerId"] = "private-player-id"
+    state["quest"]["target"] = {
+        "postId": "private-post-id", "conversationId": "private-thread",
+        "authorHandle": "@private-target",
+    }
+    state["quest"]["angle"] = "Private suggested angle"
+    save(state, state_path(tmp_path))
+    card_path = tmp_path / "day-one.png"
+    assert invoke(
+        "share", "moment", "--event", "start", "--out", str(card_path),
+        "--state", state_path(tmp_path),
+    ) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["event"] == "start"
+    assert "Day 1/30" in result["text"] and "9,000,000" in result["text"]
+    assert result["text"].count("#XQuest") == 1 and result["text"].count("#BuildInPublic") == 1
+    assert len(result["hashtags"]) <= 2
+    assert result["text"].count("@anozerov") == 0
+    fact_values = {str(item["value"]) for item in result["facts"]}
+    assert {"X Quest", "PRESS START", "1", "30", "@" + "x" * 40, "9000000", "10000000"} <= fact_values
+    for private in ("private-player-id", "private-post-id", "private-thread", "@private-target", "Private suggested angle"):
+        assert private not in json.dumps(result)
+    from PIL import Image
+
+    with Image.open(card_path) as image:
+        assert image.size == (1200, 675)
+    assert invoke(
+        "share", "moment", "--event", "start", "--state", state_path(tmp_path)
+    ) == 1
+    assert "already offered" in capsys.readouterr().err
+    state = load(state_path(tmp_path))
+    state["challengeCount"] = 2
+    state["shareEvents"].append("challenge:1:start")
+    save(state, state_path(tmp_path))
+    assert invoke("share", "moment", "--event", "start", "--state", state_path(tmp_path)) == 0
+
+
+
+def test_author_cli_plan_approve_manage_and_export_privacy(tmp_path, capsys):
+    start(tmp_path)
+    capsys.readouterr()
+    assert invoke("sync", "--authors", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    author_read = next(row for row in plan["reads"] if row["kind"] == "author-search")
+    candidate_file = tmp_path / "author-candidates.json"
+    candidate_file.write_text(json.dumps([author_row("@builder", 1000, author_id="author-id")]))
+    assert invoke(
+        "authors", "candidates", "--plan-id", plan["planId"], "--used", author_read["readId"],
+        "--file", str(candidate_file), "--state", state_path(tmp_path),
+    ) == 0
+    assert json.loads(capsys.readouterr().out)["count"] == 1
+    assert invoke("authors", "approve", "--all", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("authors", "add", "manual_author", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("authors", "mute", "@builder", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert load(state_path(tmp_path))["authors"][0]["muted"] is True
+    assert invoke("authors", "unmute", "@builder", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke(
+        "profile", "set", "--author-checks", "3", "--author-check-times",
+        "09:00,13:00,18:00", "--quiet-hours", "22:00-08:00", "--state", state_path(tmp_path)
+    ) == 0
+    assert json.loads(capsys.readouterr().out)["authorSettings"]["checks"] == 3
+    exported = tmp_path / "authors-export.json"
+    assert invoke("export", "--out", str(exported), "--state", state_path(tmp_path)) == 0
+    public = json.loads(exported.read_text())
+    assert public["authors"] == [] and public["authorCandidates"] == []
+    assert "@builder" not in json.dumps(public) and "author-id" not in json.dumps(public)
+
+
+def test_author_check_uses_one_planned_batch_dedupes_and_respects_quest_state(tmp_path, capsys):
+    start(tmp_path)
+    capsys.readouterr()
+    state = load(state_path(tmp_path))
+    state["authors"] = [
+        {
+            "handle": f"@builder{i:02d}", "authorId": f"builder-id-{i}", "followers": 1000,
+            "tier": "rising", "topics": ["AI"], "source": "manual",
+            "approvedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "lastSeenPostId": None, "lastCheckedAt": None, "muted": False,
+        }
+        for i in range(15)
+    ]
+    state["authors"][0]["handle"] = "@builder"
+    state["authors"][0]["authorId"] = "builder-id"
+    state["authorSettings"] = {"checks": 0, "times": ["09:00", "13:00", "18:00"], "quietHours": None}
+    save(state, state_path(tmp_path))
+    assert invoke("sync", "--check-authors", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    author_reads = [row for row in plan["reads"] if row["kind"] == "author-check"]
+    assert len(author_reads) == 1
+    assert len(plan["reads"]) <= 8  # Four reads remain protected for verification.
+    read = author_reads[0]
+    assert len(read["handles"]) == 15
+    assert "from:builder" in read["query"]
+    assert len(read["query"]) <= read["queryLimitChars"]
+    post = author_row(
+        "@builder", 1000, author_id="builder-id",
+        excerpt="A new thought about AI product design",
+    )
+    post["recentPostId"] = "fresh-post-2"
+    post["conversationId"] = "fresh-post-2"
+    author_file = tmp_path / "author-posts.json"
+    author_file.write_text(json.dumps([post]))
+    assert invoke(
+        "authors", "check", "--plan-id", plan["planId"], "--used", read["readId"],
+        "--file", str(author_file), "--state", state_path(tmp_path),
+    ) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["opportunity"]["source"] == "author"
+    assert len(result["notifications"]) == 1
+
+    empty = tmp_path / "empty-candidates.json"
+    empty.write_text("[]")
+    connect_read = next((row for row in plan["reads"] if row["kind"] == "connect-search"), None)
+    if connect_read:
+        assert invoke(
+            "quest", "candidates", "--plan-id", plan["planId"], "--used", connect_read["readId"],
+            "--file", str(empty), "--state", state_path(tmp_path),
+        ) == 0
+        capsys.readouterr()
+        assert invoke("sync", "--state", state_path(tmp_path)) == 0
+        quest_plan = json.loads(capsys.readouterr().out)
+    else:
+        quest_plan = plan
+    topic_read = next(row for row in quest_plan["reads"] if row["kind"] == "search")
+    assert invoke(
+        "quest", "candidates", "--plan-id", quest_plan["planId"], "--used", topic_read["readId"],
+        "--file", str(empty), "--state", state_path(tmp_path),
+    ) == 0
+    selected_quest = json.loads(capsys.readouterr().out)["quest"]
+    assert selected_quest["target"]["source"] == "author"
+
+    assert invoke("sync", "--check-authors", "--state", state_path(tmp_path)) == 0
+    next_plan = json.loads(capsys.readouterr().out)
+    next_read = next(row for row in next_plan["reads"] if row["kind"] == "author-check")
+    assert invoke(
+        "authors", "check", "--plan-id", next_plan["planId"], "--used", next_read["readId"],
+        "--file", str(author_file), "--state", state_path(tmp_path),
+    ) == 0
+    assert json.loads(capsys.readouterr().out)["opportunity"] is None
+
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--check-authors", "--state", state_path(tmp_path)) in {0, 1}
+    final_plan = json.loads(capsys.readouterr().out)
+    assert not any(row["kind"] == "author-check" for row in final_plan["reads"])
 
 
 def test_live_lite_docs_have_no_removed_system_instructions():
@@ -182,7 +509,7 @@ def test_live_lite_docs_have_no_removed_system_instructions():
 
 @pytest.mark.parametrize(
     "baseline",
-    [0, 1, 5, 9, 10, 76, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000, 9_999_999],
+    [0, 1, 5, 9, 10, 76, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000],
 )
 def test_cli_can_set_every_suggested_goal(tmp_path, baseline):
     start(tmp_path, followers=baseline)
@@ -191,6 +518,16 @@ def test_cli_can_set_every_suggested_goal(tmp_path, baseline):
             cli.main(["goal", "set", str(target), "--state", state_path(tmp_path)]) == 0
         )
     assert load(state_path(tmp_path))["player"]["goal"] == suggestions(baseline)[-1]
+
+
+def test_goal_suggestions_refuse_baseline_without_four_milestone_headroom(tmp_path, capsys):
+    assert suggestions(9_999_999) == []
+    assert cli.main([
+        "start", "--handle", "@sample", "--followers", "9999999",
+        "--baseline-source", "manual", "--timezone", "UTC", "--topics", "AI",
+        "--minutes", "15", "--goal", "suggested", "--state", state_path(tmp_path),
+    ]) == 1
+    assert "No valid follower goal" in capsys.readouterr().err
 
 
 def test_start_at_goal_cap_refuses_without_internal_error(tmp_path, capsys):
@@ -886,9 +1223,47 @@ def test_weekly_respawn_requires_real_missed_days_or_follower_drop():
     assert draft(state, "weekly", start_day.isoformat())["respawn"]
 
 
+def test_swap_reject_clear_angle_and_unavailable_moment_is_clean(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    state["quest"]["target"] = {
+        "postId": "current", "conversationId": "thread", "authorHandle": "@other"
+    }
+    state["quest"]["angle"] = "Old angle"
+    save(state, state_path(tmp_path))
+    assert invoke("quest", "swap", "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["quest"]["angle"] is None
+    assert invoke("share", "moment", "--event", "milestone", "--state", state_path(tmp_path)) == 1
+    assert "No unshared milestone" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("hours, expected", [(47, "done-pending"), (48, "self-reported")])
+def test_self_report_window_boundary(hours, expected):
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    yesterday = (date.today() - timedelta(days=1)).isoformat()
+    state["challenge"]["startedOn"] = yesterday
+    state["challenge"]["day"] = 2
+    completed = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+    quest = {
+        "date": yesterday, "type": "join-conversation", "title": "Join a conversation",
+        "status": "done-pending", "brief": "Reply once.", "target": None,
+        "reason": None, "angle": None, "selectedAt": completed, "swapUsed": False,
+        "targetType": "join-conversation",
+    }
+    state["quest"] = quest
+    state["daily"][yesterday] = {
+        "date": yesterday, "status": "done-pending", "questType": "join-conversation",
+        "quest": quest, "completedAt": completed,
+    }
+    cli._ensure_today(state)
+    assert state["daily"][yesterday]["status"] == expected
+
+
 def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     state = start(tmp_path)
     state["player"]["playerId"] = "player-owned-id"
+    state["ownPostIds"] = ["player-post-1"]
+    state["originalPostIds"] = ["player-post-2"]
     state["contacts"] = [{"authorId": "other-id", "handle": "@other"}]
     state["player"]["skipList"] = ["@skipped"]
     state["targetHistory"] = [{"postId": "target-post-id", "date": cli._day(state)}]
@@ -898,6 +1273,9 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
         "authorHandle": "@other",
     }
     state["quest"]["angle"] = "Ask how they measured the result."
+    state["quest"]["questId"] = "quest-day-one"
+    state["quest"]["status"] = "verified"
+    state["quest"]["planIds"] = ["plan-1"]
     state["latestShare"] = {
         "type": "weekly",
         "text": "Week 1 #XQuest",
@@ -918,6 +1296,13 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
         }
     ]
     state["candidatePool"] = [{"excerpt": "private text"}]
+    state["authors"] = [{
+        "handle": "@private_author", "authorId": "other-author-id", "followers": 99,
+        "tier": "peer", "topics": ["AI"], "source": "suggested",
+        "approvedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "lastSeenPostId": "other-post-id", "lastCheckedAt": None, "muted": False,
+    }]
+    state["opportunityPool"] = [{"postId": "opportunity-post-id", "excerpt": "private opportunity"}]
     save(state, state_path(tmp_path))
     exported = tmp_path / "export.json"
     assert (
@@ -938,7 +1323,16 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     assert "player-owned-id" in serialized
     assert "readLedger" not in public and "readPlans" not in public
     assert public["targetHistory"] == []
+    assert public["welcomeShown"] is True
+    assert public["authors"] == [] and public["opportunityPool"] == []
     assert public["quest"]["angle"] == "Ask how they measured the result."
+    assert public["quest"]["questId"] == "quest-day-one"
+    assert public["quest"]["type"] == state["quest"]["type"]
+    assert public["quest"]["status"] == "verified"
+    assert public["quest"]["planIds"] == ["plan-1"]
+    assert public["quest"]["target"] == {"redacted": True}
+    assert public["ownPostIds"] == ["player-post-1"]
+    assert public["originalPostIds"] == ["player-post-2"]
     assert public["latestShare"]["imagePath"] == "weekly.png"
     target = tmp_path / "imported.json"
     assert invoke("import", "--file", str(exported), "--state", str(target)) == 0
@@ -949,6 +1343,48 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     assert restored["xp"] == 20 and restored["xpLog"] == state["xpLog"]
     assert restored["badges"] == ["first-quest"]
     assert restored["shareEvents"] == ["badge:first-quest"]
+    assert restored["welcomeShown"] is True and restored["authors"] == []
+    assert restored["quest"]["status"] == "verified"
+    assert restored["quest"]["type"] == state["quest"]["type"]
+    assert restored["quest"]["angle"] == state["quest"]["angle"]
+    assert restored["ownPostIds"] == ["player-post-1"]
+    for private in ("@private-author", "other-author-id", "other-post-id", "opportunity-post-id", "private opportunity"):
+        assert private not in serialized
+
+
+def test_daily_share_compares_only_with_an_earlier_local_day():
+    state = new_state("@sample", 82, "manual", goal=120)
+    today = state["challenge"]["startedOn"]
+    today_stamp = today + "T10:00:00Z"
+    state["snapshots"] = [{
+        "followers": 90, "observedAt": today_stamp, "source": "public", "localDate": today,
+    }]
+    same_day = draft(state, "daily", today)
+    assert "followers 90" in same_day["text"]
+    assert "followersChange" not in {fact["name"] for fact in same_day["facts"]}
+    assert "+8" not in same_day["text"]
+
+    yesterday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
+    state["snapshots"].insert(0, {
+        "followers": 82, "observedAt": yesterday + "T10:00:00Z", "source": "public", "localDate": yesterday,
+    })
+    since_yesterday = draft(state, "daily", today)
+    change = next(fact for fact in since_yesterday["facts"] if fact["name"] == "followersChange")
+    assert "since yesterday" in since_yesterday["text"]
+    assert change["value"] == 8 and change["source"] == "public"
+    assert change["observedAt"] == today_stamp and change["comparisonDate"] == _human_day_for_test(yesterday)
+
+    two_days_ago = (date.fromisoformat(today) - timedelta(days=2)).isoformat()
+    state["snapshots"][0]["localDate"] = two_days_ago
+    state["snapshots"][0]["observedAt"] = two_days_ago + "T10:00:00Z"
+    state["snapshots"][0]["followers"] = 80
+    since_earlier = draft(state, "daily", today)
+    assert "since " + date.fromisoformat(two_days_ago).strftime("%b") + " " + str(date.fromisoformat(two_days_ago).day) in since_earlier["text"]
+
+
+def _human_day_for_test(value):
+    parsed = date.fromisoformat(value)
+    return f"{parsed.strftime('%b')} {parsed.day}"
 
 
 @pytest.mark.parametrize("kind", ["bug", "idea", "praise", "question"])
@@ -984,6 +1420,8 @@ def test_feedback_draft_is_private_state_free_and_never_mutates(kind, tmp_path):
     ):
         assert private not in json.dumps(result)
     assert Path(state_path(tmp_path)).read_bytes() == before
+    assert result["facts"]
+    assert all({"name", "value", "source", "observedAt"} <= fact.keys() for fact in result["facts"])
 
 
 def test_feedback_works_without_state_and_diagnostics_are_opt_in():
@@ -992,6 +1430,13 @@ def test_feedback_works_without_state_and_diagnostics_are_opt_in():
         "@anozerov #XQuest feedback (idea): Add a clearer quest card"
     )
     assert result["facts"] == []
+    repeated = feedback_draft(
+        "idea", "I told @anozerov and anozerov about XQuest #XQuest."
+    )
+    assert repeated["text"].count("@anozerov") == 1
+    assert repeated["text"].count("#XQuest") == 1
+    assert "anozerov" not in repeated["text"].replace("@anozerov", "")
+    assert "XQuest" not in repeated["text"].replace("#XQuest", "")
     assert "day " not in feedback_draft("bug", "Sync failed")["text"]
     with pytest.raises(ValueError, match="cannot be empty"):
         feedback_draft("bug", " \n ")

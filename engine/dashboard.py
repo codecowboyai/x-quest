@@ -1,4 +1,4 @@
-"""Self-contained, request-free Lite dashboard."""
+"""Self-contained, request-free X Quest dashboard."""
 
 from __future__ import annotations
 
@@ -78,6 +78,25 @@ def render(state: dict) -> str:
         " · manual baseline" if latest and latest.get("source") == "manual" else ""
     )
     streak = state.get("streak") or {}
+    authors = state.get("authors") or []
+    author_settings = state.get("authorSettings") or {"checks": 0, "times": []}
+    local_now = datetime.now(ZoneInfo(player["timezone"]))
+    check_times = author_settings.get("times", [])[: author_settings.get("checks", 0)]
+    upcoming = [value for value in check_times if value > local_now.strftime("%H:%M")]
+    next_check = (upcoming or check_times[:1])
+    author_checks = "off" if not check_times else "next at " + (next_check[0] if next_check else "unscheduled")
+    completed_checks = [
+        row.get("usedAt")
+        for row in state.get("readLedger", [])
+        if row.get("kind") == "author-check" and row.get("usedAt")
+    ]
+    last_author_check = max(
+        completed_checks + [
+            row.get("lastCheckedAt") for row in authors if row.get("lastCheckedAt")
+        ],
+        default=None,
+    )
+    opportunity_source = html.escape(target.get("source") or "none")
     badges = state.get("badges") or []
     badge_html = (
         "".join(
@@ -126,7 +145,7 @@ def render(state: dict) -> str:
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="color-scheme" content="dark">
-          <title>X Quest Lite</title>
+          <title>X Quest</title>
           <style>{css}</style>
         </head>
         <body>
@@ -164,6 +183,12 @@ def render(state: dict) -> str:
               </article>
             </section>
             <section class="card"><h2>Badges</h2>{badge_html}</section>
+            <section class="card">
+              <h2>Authors & opportunities</h2>
+              <p>{len(authors)} approved authors · checks {html.escape(author_checks)}</p>
+              <p class="small muted">Last checked: {html.escape(last_author_check or 'never')}</p>
+              <p class="small muted">Today's quest source: {opportunity_source}</p>
+            </section>
             <section class="card">
               <h2>Share</h2>
               <p class="share">{share}</p>

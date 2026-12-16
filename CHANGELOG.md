@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.8.1-lite
+## v0.8.1
+
+- Added a local welcome title card and one-per-challenge Day 1 “Press Start” share card using the supplied X Quest artwork.
+- Added privacy-limited author discovery, approval and management, tier-aware suggestions, opt-in batched checks, and planned connect-intent search.
+- Added compact dashboard opportunity status and documented the welcome, author, and connect flows.
 
 - Added feedback drafts for bugs, ideas, praise, and questions. Drafts work before onboarding, can include only explicitly consented, allowlisted diagnostics, and never post automatically.
 - Added a natural-language routing map and short X Quest help menu to the skill, including read-only and confirmation rules.

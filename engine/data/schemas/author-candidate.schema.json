@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Public author candidate",
+  "type": "object",
+  "required": [
+    "authorHandle",
+    "authorFollowers",
+    "lang",
+    "matchedTopics",
+    "recentPostAt",
+    "recentPostId",
+    "excerpt",
+    "metrics"
+  ],
+  "properties": {
+    "authorId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "authorHandle": {
+      "type": "string",
+      "pattern": "^@?[A-Za-z0-9_]{1,40}$"
+    },
+    "authorFollowers": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "lang": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 20
+    },
+    "matchedTopics": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxItems": 3
+    },
+    "recentPostAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "recentPostId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "excerpt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 280
+    },
+    "metrics": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "like": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "reply": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "repost": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "conversationId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

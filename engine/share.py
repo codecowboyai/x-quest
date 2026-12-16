@@ -89,9 +89,18 @@ def draft(state, kind, day, event=None):
             for snapshot in state["snapshots"]
             if snapshot.get("source") in {"public", "snapshot", "manual"}
         ]
+        snaps.sort(key=lambda snapshot: (snapshot.get("localDate", ""), snapshot.get("observedAt", "")))
         now = snaps[-1] if snaps else None
-        prior = snaps[-2] if len(snaps) > 1 else None
-        if now and prior and now["followers"] != prior["followers"]:
+        prior = next(
+            (snapshot for snapshot in reversed(snaps[:-1])
+             if snapshot.get("localDate", "") < now.get("localDate", "")),
+            None,
+        ) if now else None
+        if now:
+            facts.append(
+                _fact("followers", now["followers"], now.get("source", "snapshots"), now.get("observedAt"))
+            )
+        if now and prior:
             delta = now["followers"] - prior["followers"]
             prev = date.fromisoformat(prior["localDate"])
             today = date.fromisoformat(now["localDate"])
@@ -100,36 +109,29 @@ def draft(state, kind, day, event=None):
                 if prev == today - timedelta(days=1)
                 else f"since {_human_day(prior['localDate'])}"
             )
-            parts.append(f"followers {now['followers']} ({delta:+d} {compare})")
+            change = f"{delta:+d}" if delta else "no change"
+            parts.append(f"followers {now['followers']} ({change} {compare})")
             facts.append(
                 {
-                    "name": "followers",
-                    "value": now["followers"],
-                    "change": delta,
-                    "comparisonDate": _human_day(prior["localDate"]),
+                    "name": "followersChange",
+                    "value": delta,
                     "source": now.get("source", "snapshots"),
-                    "observedAt": now["observedAt"],
+                    "observedAt": now.get("observedAt") or "unknown",
+                    "comparisonDate": _human_day(prior["localDate"]),
                 }
             )
         elif now:
-            facts.append(
-                _fact(
-                    "followers",
-                    now["followers"],
-                    now.get("source", "snapshots"),
-                    now["observedAt"],
-                )
-            )
+            parts.append(f"followers {now['followers']}")
         text = _fit(": ".join(parts), tags)
         allowed = (
-            (len(facts) > 0 and any(f.get("change") for f in facts))
+            any(f.get("name") == "followersChange" and f.get("value") for f in facts)
             or streak in {3, 7, 14, 21, 30}
             or any(earned == day for earned in state.get("badgeEarned", {}).values())
         )
         result = {
             "type": "daily",
             "text": text,
-            "alt": "X Quest Lite daily progress text.",
+            "alt": "X Quest daily progress text.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -201,7 +203,7 @@ def draft(state, kind, day, event=None):
             "type": "weekly",
             "week": week,
             "text": text,
-            "alt": "X Quest Lite weekly trophy card.",
+            "alt": "X Quest weekly trophy card.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -217,7 +219,52 @@ def draft(state, kind, day, event=None):
     if kind == "moment":
         observed = now_utc(state)
         current_snapshot = state["snapshots"][-1] if state.get("snapshots") else None
-        if event == "badge":
+        if event == "start":
+            challenge = state["challenge"]
+            quest = state.get("quest") or {}
+            key = f"challenge:{state.get('challengeCount', 1)}:start"
+            if challenge.get("day") != 1 or quest.get("status") != "assigned":
+                raise ValueError("The Day 1 start card is available after onboarding.")
+            if key in state["shareEvents"]:
+                raise ValueError("The Day 1 start card was already offered this challenge.")
+            handle = p["handle"]
+            baseline = p["followers"]
+            goal = p["goal"]
+            quest_title = quest.get("title") or quest.get("type") or "Today's quest"
+            quest_type = quest.get("type") or "unknown"
+            name = "Day 1 Press Start"
+            text = _fit(
+                f"Day 1/30 of #XQuest: starting at {baseline:,} followers, goal {goal:,}. One quest a day. Press start.",
+                tags,
+            )
+            facts = [
+                _fact("product", "X Quest", "package", observed),
+                _fact("cardTitle", "PRESS START", "rules", observed),
+                _fact("day", 1, "challenge", observed),
+                _fact("challengeDays", 30, "rules", observed),
+                _fact("handle", handle, "player", observed),
+                _fact("baselineFollowers", baseline, p.get("baselineSource", "player"), p.get("baselineAt") or observed),
+                _fact("followerGoal", goal, "player", observed),
+                _fact("questTitle", quest_title, "daily quest", quest.get("selectedAt") or observed),
+                _fact("questType", quest_type, "daily quest", quest.get("selectedAt") or observed),
+            ]
+            state["shareEvents"].append(key)
+            return {
+                "type": "moment",
+                "event": "start",
+                "name": name,
+                "handle": handle,
+                "baseline": baseline,
+                "goal": goal,
+                "questTitle": quest_title,
+                "questType": quest_type,
+                "text": text,
+                "alt": f"Day 1 X Quest start card for {handle}: starting at {baseline} followers, goal {goal}, quest {quest_title}.",
+                "imagePath": None,
+                "hashtags": tags,
+                "facts": facts,
+            }
+        elif event == "badge":
             pending = [
                 b for b in state["badges"] if f"badge:{b}" not in state["shareEvents"]
             ]
@@ -266,7 +313,7 @@ def draft(state, kind, day, event=None):
             "name": name,
             "rank": rank,
             "text": _fit(f"Achievement unlocked: {name}", tags),
-            "alt": f"X Quest Lite achievement: {name}.",
+            "alt": f"X Quest achievement: {name}.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -351,7 +398,7 @@ def render_card(data, out, kind):
     out.parent.mkdir(parents=True, exist_ok=True)
     image = Image.new("RGB", (1200, 675), (10, 14, 28))
     draw = ImageDraw.Draw(image)
-    quest_style = kind == "quest"
+    quest_style = kind in {"quest", "start"}
     panel = (18, 39, 56) if quest_style else (31, 24, 52)
     accent = (94, 228, 211) if quest_style else (255, 198, 87)
     draw.rounded_rectangle(
@@ -396,16 +443,20 @@ def render_card(data, out, kind):
             draw.line((x - 10, y, x + 10, y), fill=(255, 237, 184), width=5)
             draw.line((x, y - 10, x, y + 10), fill=(255, 237, 184), width=5)
     title = (
+        "PRESS START"
+        if kind == "start"
+        else (
         "TODAY'S QUEST"
         if kind == "quest"
         else (
             "RESPAWN"
             if data.get("respawn")
             else (
-                "ACHIEVEMENT UNLOCKED"
+                "ACHIEVEMENT"
                 if kind in {"moment", "finale"}
                 else f"WEEK {data.get('week',1)}/4"
             )
+        )
         )
     )
     title_font = _font("display", 74)
@@ -424,6 +475,33 @@ def render_card(data, out, kind):
             stroke_fill=accent,
         )
         y += 82
+    if kind == "start":
+        def fitted(text, width, size, family="regular"):
+            current = size
+            while current > 15:
+                font = _font(family, current)
+                if draw.textbbox((0, 0), text, font=font)[2] <= width:
+                    return font
+                current -= 2
+            return _font(family, 15)
+
+        draw.text((82, 265), "DAY 1 / 30", font=_font("display", 36), fill=(94, 228, 211))
+        handle = str(data.get("handle") or "@player")
+        draw.text((82, 320), handle, font=fitted(handle, 650, 36), fill=(255, 250, 239))
+        baseline = data.get("baseline")
+        goal = data.get("goal")
+        numbers = f"{baseline:,} → {goal:,} followers"
+        draw.text((82, 385), numbers, font=fitted(numbers, 680, 32), fill=(197, 222, 238))
+        draw.text((82, 456), "TODAY'S QUEST", font=_font("regular", 18), fill=(94, 228, 211))
+        quest_title = str(data.get("questTitle") or "Today's quest")
+        quest_lines = _wrap(draw, quest_title, _font("regular", 28), 700)
+        for line_index, line in enumerate(quest_lines[:2]):
+            draw.text((82, 488 + line_index * 37), line, font=_font("regular", 28), fill=(255, 250, 239))
+        draw.rounded_rectangle((75, 573, 420, 626), radius=20, fill=(22, 111, 140), outline=(94, 228, 211), width=3)
+        draw.text((111, 582), "ONE QUEST A DAY", font=_font("display", 27), fill=(255, 250, 239))
+        # Original flame marker; no third-party or platform artwork.
+        draw.polygon([(996, 508), (965, 565), (974, 601), (1004, 622), (1036, 601), (1041, 566), (1018, 578), (1025, 542)], fill=(255, 172, 70), outline=(255, 230, 170))
+        draw.polygon([(1005, 576), (989, 601), (1005, 611), (1020, 599)], fill=(255, 238, 195))
     if kind == "weekly":
         followers = data.get("followersStartEnd")
         follower_label = (
@@ -503,7 +581,7 @@ def render_card(data, out, kind):
             fill=(255, 198, 87),
         )
     else:
-        text = data.get("text", "")
+        text = data.get("name", "") if kind == "moment" else data.get("text", "")
         for line in _wrap(draw, text, body_font, 720)[:5]:
             draw.text((82, y + 30), line, font=body_font, fill=(224, 225, 239))
             y += 47
