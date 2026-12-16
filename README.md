@@ -112,7 +112,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Current source tag: [`v0.7.0`](https://github.com/codecowboyai/x-quest/tree/v0.7.0). No separate GitHub Release entry or verified Bot template is available yet.
+Current source tag: [`v0.7.1`](https://github.com/codecowboyai/x-quest/tree/v0.7.1). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.1 — 2026-12-15
+
+- Fixed selectable suggested goals across small and large baselines, including evenly spaced milestone ratios below ten followers.
+- Fixed daily share rendering without an explicit date; missing follower checks and missed quest days now use accurate neutral copy. Weekly share cards use badge display names, and daily cards retain the current level icon.
+- Preserved the authoritative streak count when scheduling a rest day and made refused CLI values exit with a clean one-line error.
+- Reduced rendered dashboard Page size by loading release-pinned CSS and JavaScript; added a full-file size regression check.
+- Matched earned Meme badge tile surfaces to the theme panel color.
+
 ## v0.7.0 — 2026-12-15
 
 - Added deterministic daily and weekly share-post drafts from verified facts, 280-character text fitting, 14-day wording rotation, custom hashtags, privacy-safe history, and mode-aware share cards. Drafts are never sent automatically.

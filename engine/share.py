@@ -137,6 +137,12 @@ def _week_data(state, start, end):
 
 
 def _choose_template(state, scope, period, mode, outcome, selection_day):
+    if outcome in {"unknown", "missed"}:
+        copy = {
+            "unknown": "Follower count wasn’t checked. Progress stays unmeasured today.",
+            "missed": "Today’s quest stayed open. Pick it up again when ready.",
+        }
+        return {"id": f"system-{mode}-{outcome}", "mode": mode, "outcome": outcome, "intro": copy[outcome]}
     config = _config()
     today=date.fromisoformat(selection_day)
     cutoff = today - timedelta(days=int(config["recentDays"]))
@@ -149,7 +155,7 @@ def _choose_template(state, scope, period, mode, outcome, selection_day):
     return candidates[index]
 
 
-def _summary(scope, facts, period=None, today=None):
+def _summary(scope, facts, period=None, today=None, *, omit_zero=False):
     by_name = {row["name"]: row["value"] for row in facts}
     chunks = []
     if scope == "daily":
@@ -163,8 +169,8 @@ def _summary(scope, facts, period=None, today=None):
             chunks.append(f"{followers:,} total")
         if "streak" in by_name: chunks.append(f"{by_name['streak']} day streak")
         if "level" in by_name: chunks.append(f"level {by_name['level']}")
-        if "missionsDone" in by_name: chunks.append(f"{by_name['missionsDone']} missions done")
-        if "xp" in by_name: chunks.append(f"{by_name['xp']} XP")
+        if "missionsDone" in by_name and (by_name["missionsDone"] or not omit_zero): chunks.append(f"{by_name['missionsDone']} missions done")
+        if "xp" in by_name and (by_name["xp"] or not omit_zero): chunks.append(f"{by_name['xp']} XP")
         if "milestone" in by_name: chunks.append(f"milestone: {by_name['milestone']}")
     else:
         start, end = by_name.get("followersStart"), by_name.get("followersEnd")
@@ -211,9 +217,10 @@ def build_share(state, scope="daily", *, day=None, week=None, image_path=None, h
         selected = date.fromisoformat(day) if day else today
         period, start, end = selected.isoformat(), selected, selected
         facts, current, previous, record, delta, milestones = _day_data(state, selected.isoformat())
-        outcome = "loss" if delta is not None and delta < 0 else "milestone" if milestones else "gain" if delta is not None and delta > 0 else "flat"
+        missed = record.get("status") == "missed"
+        outcome = "missed" if missed else "loss" if delta is not None and delta < 0 else "milestone" if milestones else "gain" if delta is not None and delta > 0 else "flat" if delta is not None else "unknown"
         chart = []
-        alt = f"X Quest daily progress card for {selected.isoformat()}. " + (_summary("daily", facts, period, today.isoformat()) or "No verified numbers available yet.")
+        alt = f"X Quest daily progress card for {selected.isoformat()}. " + (_summary("daily", facts, period, today.isoformat(), omit_zero=missed) or "No verified numbers available yet.")
         day_number = len([d for d in state.get("dailyRecords", {}) if d <= period]) or None
     else:
         if week:
@@ -225,8 +232,14 @@ def build_share(state, scope="daily", *, day=None, week=None, image_path=None, h
         end = start + timedelta(days=6)
         period = start.isoformat()
         facts, chart, best, milestones = _week_data(state, start, end)
+        from .achievements import config as achievements_config
+        achievement_names = {key: value["name"] for key, value in achievements_config()["achievements"].items()}
+        named_badges = [achievement_names.get(key, key) for key in next((row["value"] for row in facts if row["name"] == "badges"), [])]
+        for fact in facts:
+            if fact["name"] == "badges":
+                fact["value"] = named_badges
         delta_row = next((row["value"] for row in facts if row["name"] == "followerChange"), None)
-        outcome = "loss" if delta_row is not None and delta_row < 0 else "milestone" if milestones else "gain" if delta_row is not None and delta_row > 0 else "flat"
+        outcome = "loss" if delta_row is not None and delta_row < 0 else "milestone" if milestones else "gain" if delta_row is not None and delta_row > 0 else "flat" if delta_row is not None else "unknown"
         alt = f"X Quest weekly progress card for {start.isoformat()} through {end.isoformat()}. " + (_summary("weekly", facts, period) or "No verified weekly numbers available yet.")
         day_number = len([d for d in state.get("dailyRecords", {}) if d <= end.isoformat()]) or None
     player = state.get("player", {})
@@ -234,7 +247,7 @@ def build_share(state, scope="daily", *, day=None, week=None, image_path=None, h
     selection_day=today.isoformat()
     template = _choose_template(state, scope, period, mode, outcome, selection_day)
     tags = _hashtags(state, hashtags)
-    text = _fit_text(template["intro"], _summary(scope, facts, period, today.isoformat()), tags)
+    text = _fit_text(template["intro"], _summary(scope, facts, period, today.isoformat(), omit_zero=scope == "daily" and missed), tags)
     image_path = str(Path(image_path or Path("/workspace/x-quest/output") / f"share-{scope}-{period}.png"))
     payload = {"scope": scope, "period": period, "createdOn": selection_day, "start": start.isoformat(), "end": end.isoformat(), "mode": mode, "outcome": outcome, "isToday": scope == "daily" and period == today.isoformat(), "text": text, "alt": alt[:1000], "imagePath": image_path, "hashtags": tags, "facts": facts, "templateId": template["id"], "player": {"handle": player.get("handle", ""), "theme": mode, "level": state.get("level", 1)}, "dayNumber": day_number, "snapshots": chart if scope == "weekly" else _snapshots(state, start=start-timedelta(days=1), end=end)}
     if scope == "daily":
@@ -244,10 +257,10 @@ def build_share(state, scope="daily", *, day=None, week=None, image_path=None, h
         payload["streak"] = (state.get("streak") or {}).get("current")
         payload["missionsDone"] = next((row["value"] for row in facts if row["name"] == "missionsDone"), None)
         payload["xp"] = next((row["value"] for row in facts if row["name"] == "xp"), None)
-        payload["levelIcon"] = state.get("level", 1) if selected.isoformat()==today.isoformat() else None
+        payload["levelIcon"] = state.get("level", 1)
     else:
         payload["bestDay"] = next((row["value"] for row in facts if row["name"] == "bestDay"), None)
-        payload["badges"] = next((row["value"] for row in facts if row["name"] == "badges"), [])
+        payload["badges"] = named_badges
         payload["followersStart"] = next((row["value"] for row in facts if row["name"] == "followersStart"), None)
         payload["followersEnd"] = next((row["value"] for row in facts if row["name"] == "followersEnd"), None)
         payload["streak"] = next((row["value"] for row in facts if row["name"] == "streak"), None)

@@ -330,7 +330,7 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
 
 
 def render_page(payload: dict, *, asset_base_url: str = ASSET_BASE_URL) -> str:
-    """Build a self-contained Page document with the current payload injected inline."""
+    """Build a compact Page document with data inline and release-pinned assets."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):
         for badge in group:
@@ -347,11 +347,10 @@ def render_page(payload: dict, *, asset_base_url: str = ASSET_BASE_URL) -> str:
         if not page_data["map"]["backgroundUrl"].startswith(asset_base_url.rstrip("/") + "/"):
             page_data["map"]["backgroundUrl"] = asset_base_url.rstrip("/") + "/" + page_data["map"]["backgroundUrl"].removeprefix("../graphics/assets/")
     document = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-    styles = (ROOT / "dashboard" / "styles.css").read_text(encoding="utf-8")
-    script = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")
-    document = document.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{styles}\n</style>")
+    dashboard_base = f"https://raw.githubusercontent.com/codecowboyai/x-quest/v{GAME_VERSION}/dashboard/"
+    document = document.replace('<link rel="stylesheet" href="styles.css">', f'<link rel="stylesheet" href="{dashboard_base}styles.css">')
     data_script = "<script>window.X_QUEST_DATA=" + json.dumps(page_data, ensure_ascii=False).replace("</", "<\\/") + ";</script>"
-    document = document.replace('<script src="app.js" defer></script>', data_script + f"<script>\n{script}\n</script>")
+    document = document.replace('<script src="app.js" defer></script>', data_script + f'<script src="{dashboard_base}app.js" defer></script>')
     return document
 
 

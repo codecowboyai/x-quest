@@ -35,3 +35,5 @@ body[data-theme="meme"] .rarity-rare{color:#1854a6}body[data-theme="meme"] .rari
 @media(max-width:560px){.player-chip{gap:6px;flex-wrap:wrap;justify-content:flex-end}.freshness{flex-basis:100%;text-align:right;font-size:9px}}
 
 .share-tools{margin:12px 0;padding:18px}.share-tools[hidden]{display:none}.share-tools #share-text{white-space:pre-wrap;line-height:1.6;color:var(--panel-copy)}.share-tools img{display:block;max-width:min(100%,520px);border-radius:14px;margin:12px 0}.share-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.share-actions button,.share-actions a{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:var(--surface-2);color:var(--ink);font:inherit;text-decoration:none;cursor:pointer}.share-actions a[hidden]{display:none}
+
+body[data-theme="meme"] .badge-tile.earned{background:var(--panel-bg)}

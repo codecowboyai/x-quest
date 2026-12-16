@@ -75,7 +75,11 @@ def milestones(baseline, target, count=None):
     n = int(count or cfg["levelCount"])
     baseline = int(baseline)
     target = int(target)
-    scale_base = max(10, baseline)
+    # Use the actual positive baseline for every ratio; only a zero baseline
+    # needs a positive mathematical seed while keeping the real first threshold.
+    scale_base = max(1, baseline)
+    # Milestones must strictly exceed a zero baseline, but ratio checks for
+    # positive baselines always use the player's actual starting count.
     if count is None and not 3 <= n <= 10:
         raise ValueError("Configured levelCount must be between 3 and 10.")
     if n < 1 or n > 10 or target <= baseline:
@@ -98,11 +102,15 @@ def milestones(baseline, target, count=None):
         # Leave a feasible geometric ratio for each remaining interval.
         min_value = max(min_value, math.ceil(target / (upper_ratio**(remaining_after + 1)) - 1e-9))
         max_value = min(max_value, math.floor(target / (lower_ratio**(remaining_after + 1)) + 1e-9))
-        eligible = [value for value in candidates if min_value <= value <= max_value]
-        if not eligible:
-            # An exact integer milestone is preferable to an uneven progression
-            # when no conventional nice value satisfies the ratio constraint.
-            eligible = list(range(min_value, max_value + 1)) if max_value - min_value <= 20 else []
+        eligible = {value for value in candidates if min_value <= value <= max_value}
+        ideal = scale_base * avg_ratio ** (index + 1)
+        center = int(round(ideal))
+        eligible.update(value for value in (min_value, max_value, center-2, center-1, center, center+1, center+2) if min_value <= value <= max_value)
+        if max_value - min_value <= 512:
+            # Small integer windows may have no conventional nice values, yet
+            # still admit a balanced integer ladder.
+            eligible.update(range(min_value, max_value + 1))
+        eligible = sorted(eligible)
         best = None
         for value in eligible:
             suffix = solve(index + 1, value)

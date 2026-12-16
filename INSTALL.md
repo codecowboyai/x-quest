@@ -1,6 +1,6 @@
 # Installation and validation
 
-X Quest is an early-development project. The local engine accepts schema-validated normalized observations through `ingest`, and includes deterministic boss battles, a quest map, local feedback drafts, and configurable flavor messages, three visual modes, and additional milestone cards. The `v0.7.0` source tag is available; **Grok Bot installation and runtime handoff are not yet verified** with a clean Bot environment.
+X Quest is an early-development project. The local engine accepts schema-validated normalized observations through `ingest`, and includes deterministic boss battles, a quest map, local feedback drafts, and configurable flavor messages, three visual modes, and additional milestone cards. The `v0.7.1` source tag is available; **Grok Bot installation and runtime handoff are not yet verified** with a clean Bot environment.
 
 ## Local synthetic demo
 
@@ -15,13 +15,13 @@ python -m engine.cli demo
 
 The demo initializes a synthetic player, processes multiple simulated days including a rate-limited day and retry, scores quests, unlocks achievements, emits a dashboard payload, and renders cards under `/workspace/x-quest/output/demo/`. It never accesses a real account.
 
-## Bot runtime installation (v0.7.0)
+## Bot runtime installation (v0.7.1)
 
 When the player says “start X Quest,” the Bot should install the tagged source itself into persistent storage. The player should not need to run shell commands. If the Bot runtime supports a shell and persistent `/workspace`, run:
 
 ```sh
 mkdir -p /workspace/x-quest
-git clone --branch v0.7.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+git clone --branch v0.7.1 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
 python -m venv /workspace/x-quest/.venv
 /workspace/x-quest/.venv/bin/python -m pip install -e /workspace/x-quest/app
 mkdir -p /workspace/x-quest/output
@@ -43,7 +43,7 @@ At each supported sync, save the normalized observation JSON and run:
 
 ## GitHub source
 
-This source repository includes `skill/` instructions, Python code, configuration, synthetic fixtures, and graphics support. The `v0.7.0` tag is the pinned distribution source. Do not assume arbitrary scripts or assets transfer through a Bot template.
+This source repository includes `skill/` instructions, Python code, configuration, synthetic fixtures, and graphics support. The `v0.7.1` tag is the pinned distribution source. Do not assume arbitrary scripts or assets transfer through a Bot template.
 
 The intended startup path has the Bot run the pinned clone and install commands above on its own computer, when shell access and persistent `/workspace` are available. This is not a one-click GitHub template import; the complete Grok Bot handoff still needs a clean runtime validation. Never run untagged remote code or claim installation succeeded unless the runtime confirms it.
 

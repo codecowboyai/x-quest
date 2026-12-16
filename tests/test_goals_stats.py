@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from engine.dashboard import _stats, build_payload, serialize_payload
+from engine.dashboard import _stats, build_payload, render_page, serialize_payload
 from engine.goals import milestones, suggestions, recalibration, estimate_range
 from engine.state import load_state, new_state, save_state
 from engine.cli import main
@@ -77,6 +77,10 @@ def test_payload_under_65536_bytes_for_90_days_and_export_excludes_usage(tmp_pat
     state["usageLog"]=[{"timestamp":"2026-03-31T10:00:00Z","endpoint":"read","itemsReturned":1,"readsLeftToday":8,"readsLeftMinute":50,"rateLimited":False}]
     payload=build_payload(state,(start+timedelta(days=89)).isoformat())
     assert len(serialize_payload(payload))<=65536
+    page_path=tmp_path/"dashboard.html"
+    page_path.write_text(render_page(payload),encoding="utf-8")
+    assert page_path.stat().st_size<=65536
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.7.1/dashboard/app.js" in page_path.read_text()
     assert len(payload["stats"]["activity"]["heatmap"])<=90
     save_state(state,tmp_path/"state.json")
     out=tmp_path/"export.json"
@@ -86,6 +90,7 @@ def test_payload_under_65536_bytes_for_90_days_and_export_excludes_usage(tmp_pat
 
 
 def test_dashboard_gallery_covers_modes_empty_full_and_two_viewports(tmp_path):
+    from pathlib import Path
     from engine.dashboard import render_dashboard_gallery
     page=render_dashboard_gallery(tmp_path/"dashboard-gallery.html").read_text()
     assert page.count("<iframe ")==12
@@ -93,7 +98,8 @@ def test_dashboard_gallery_covers_modes_empty_full_and_two_viewports(tmp_path):
         assert mode in page
     assert "Mobile" in page and "Desktop" in page
     assert "Full data" in page and "Empty data" in page
-    assert "@media(max-width:700px)" in page
+    assert "dashboard/styles.css" in page
+    assert "@media(max-width:700px)" in (Path(__file__).parents[1]/"dashboard/styles.css").read_text()
 
 
 def test_dashboard_payload_schema_includes_stats_and_usage():
@@ -142,14 +148,25 @@ def test_goal_set_rejects_long_estimate_until_explicit_confirmation(tmp_path):
         main(["goal","set","5000","--state",str(path)])
 
 
-@pytest.mark.parametrize("baseline,target",[(5,100),(80,1000),(1200,12000),(45000,450000)])
+@pytest.mark.parametrize("baseline,target",[(1,30),(5,30),(5,100),(5,500),(80,1000),(1200,12000),(45000,450000)])
 def test_personal_milestones_keep_each_step_within_35_percent_of_average(baseline,target):
     values=milestones(baseline,target,5)
-    scale_base=max(10,baseline)
+    scale_base=max(1,baseline)
     average=(target/scale_base)**(1/5)
     ratios=[values[0]/scale_base]+[right/left for left,right in zip(values,values[1:])]
     assert values[-1]==target and all(a<b for a,b in zip([baseline,*values[:-1]],values))
     assert all(average*.65-1e-9 <= ratio <= average*1.35+1e-9 for ratio in ratios)
+
+
+def test_every_suggested_goal_can_be_set(tmp_path,capsys):
+    for baseline in (1,5,9,10,76,80,999,5000,45000,1_000_000):
+        for suggestion in suggestions(baseline):
+            path=tmp_path/f"goal-{baseline}-{suggestion['target']}.json"
+            state=new_state(); state["player"].update({"baselineFollowers":baseline,"followerTarget":baseline+1,"finalGoal":baseline+1})
+            save_state(state,path)
+            assert main(["goal","set",str(suggestion["target"]),"--accept-long-goal","--state",str(path)])==0
+            assert load_state(path)["player"]["followerTarget"]==suggestion["target"]
+            capsys.readouterr()
 
 
 def test_goal_estimates_are_tiered_ranges_and_normal_80_to_1000_is_not_strong():
@@ -210,6 +227,7 @@ def test_dashboard_theme_css_contrast_and_earned_badge_color():
     css=(Path(__file__).parents[1]/"dashboard/styles.css").read_text()
     assert ".badge-tile.earned,.badge-tile.earned .badge-art{opacity:1;filter:none}" in css
     assert ".badge-tile.locked .badge-art" in css
+    assert 'body[data-theme="meme"] .badge-tile.earned{background:var(--panel-bg)}' in css
 
 
 def test_render_gallery_uses_demo_state_if_state_is_missing(tmp_path,capsys):
@@ -226,7 +244,7 @@ def test_release_docs_only_link_current_tag():
     for name in ("README.md","INSTALL.md","skill/SKILL.md"):
         text=(root/name).read_text()
         refs=re.findall(r"(?:tree|releases/tag|--branch)\s*[=]?\s*[`(]?v\d+\.\d+\.\d+",text)
-        assert all("v0.7.0" in ref for ref in refs), (name,refs)
+        assert all("v0.7.1" in ref for ref in refs), (name,refs)
         assert "v0.5.1" not in text
 
 
@@ -276,6 +294,42 @@ def test_share_omits_missing_values_and_skips_record_without_xp(tmp_path):
     assert state["xp"]==0
 
 
+def test_daily_share_without_date_renders_and_missing_followers_are_not_flat(tmp_path,capsys):
+    path=tmp_path/"state.json"; state=new_state(theme="knight"); save_state(state,path)
+    image=tmp_path/"today.png"
+    assert main(["share","daily","--state",str(path),"--out",str(image)])==0
+    result=json.loads(capsys.readouterr().out)
+    assert "wasn’t checked" in result["text"]
+    assert image.is_file()
+
+
+def test_missed_day_share_uses_neutral_copy_and_omits_zero_counts():
+    from engine.share import build_share
+    state=new_state(); state["dailyRecords"]["2026-12-15"]={"status":"missed","coverage":"unavailable","missions":[]}
+    draft=build_share(state,"daily",day="2026-12-15")
+    assert draft["outcome"]=="missed"
+    assert "stayed open" in draft["text"]
+    assert "0 missions" not in draft["text"] and "0 XP" not in draft["text"]
+
+
+def test_daily_share_keeps_level_icon_in_payload_even_for_selected_day():
+    from engine.share import build_share
+    state=_share_state(); draft=build_share(state,"daily",day="2026-12-15")
+    assert draft["levelIcon"]==2
+
+
+def test_weekly_share_badges_use_display_names():
+    from engine.share import build_share
+    state=_share_state("pirate",3)
+    start=date(2026,12,14); end=start+timedelta(days=6)
+    state["snapshots"][0]["localDate"]=start.isoformat(); state["snapshots"][0]["observedAt"]=start.isoformat()+"T12:00:00Z"
+    state["snapshots"][1]["localDate"]=end.isoformat(); state["snapshots"][1]["observedAt"]=end.isoformat()+"T12:00:00Z"
+    state["achievements"]=[{"id":"trailhead","earnedAt":end.isoformat()}]
+    state["dailyRecords"][end.isoformat()]={"coverage":"verified","xpEarned":1,"lastObservedAt":end.isoformat()+"T12:00:00Z"}
+    draft=build_share(state,"weekly",week="2026-W51")
+    assert draft["badges"]==["Trailhead"]
+
+
 def test_weekly_share_uses_verified_facts_and_no_repeat_templates():
     from engine.share import build_share,_config,x_character_count
     state=_share_state("pirate",3)
@@ -303,6 +357,20 @@ def test_share_cli_drafts_images_and_skip(tmp_path,capsys):
     assert main(["share","weekly","--state",str(path),"--week","2026-W51","--skip"])==0
     skipped=json.loads(capsys.readouterr().out)
     assert skipped["status"]=="not shared" and skipped["text"] is None
+
+
+def test_refused_share_command_exits_one_with_one_line_error(tmp_path):
+    import subprocess,sys
+    path=tmp_path/"state.json"; save_state(_share_state(),path)
+    commands=(
+        ["share","daily","--state",str(path),"--hashtags","#one","--hashtags","#two","--hashtags","#three"],
+        ["goal","set","80","--state",str(path)],
+    )
+    for command in commands:
+        result=subprocess.run([sys.executable,"-m","engine.cli",*command],capture_output=True,text=True)
+        assert result.returncode==1
+        assert "Traceback" not in result.stderr
+        assert len(result.stderr.strip().splitlines())==1
 
 
 @pytest.mark.parametrize("mode",["knight","pirate","meme"])

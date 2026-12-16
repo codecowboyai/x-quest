@@ -351,7 +351,7 @@ def test_schema_v3_migrates_to_v4_preserving_progress_and_adding_flavor_defaults
     old.pop("lastCliError")
     path.write_text(json.dumps(old))
     migrated = migrate_file(path)
-    assert migrated["schemaVersion"] == 6 and migrated["gameVersion"] == "0.7.0"
+    assert migrated["schemaVersion"] == 6 and migrated["gameVersion"] == "0.7.1"
     assert migrated["xp"] == 180 and migrated["level"] == 3 and migrated["boss"]["id"] == "saved-boss"
     assert migrated["feedback"] == [] and migrated["lastCliError"] is None
     assert migrated["settings"]["flavor"]["tone"] == "mixed" and migrated["flavor"]["recent"] == []
@@ -496,8 +496,9 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     page = render_page(payload)
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
-    assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.7.0/graphics/assets/badges/knight/trailhead.png" in page
+    assert "<style>" not in page and '<script src="https://raw.githubusercontent.com/codecowboyai/x-quest/v0.7.1/dashboard/app.js" defer></script>' in page
+    assert '<link rel="stylesheet" href="https://raw.githubusercontent.com/codecowboyai/x-quest/v0.7.1/dashboard/styles.css">' in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.7.1/graphics/assets/badges/knight/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 
@@ -511,7 +512,7 @@ def test_feedback_builds_all_types_with_encoded_links_and_no_recipient_when_unse
     for category in ("bug", "feature", "idea", "art", "other"):
         result = feedback.build_feedback(state, category, text)
         assert result["message"].startswith(f"[X Quest feedback] {category.upper()}\n{text}\n—\n")
-        assert result["message"].endswith("version: v0.7.0 · mode: knight · schema: v6")
+        assert result["message"].endswith("version: v0.7.1 · mode: knight · schema: v6")
         assert result["chars"] == len(result["message"]) <= cfg["maxLength"]
         assert "dmLink" not in result
         issue = parse_qs(urlsplit(result["issueLink"]).query)
@@ -655,6 +656,17 @@ def test_rest_day_cli_keeps_streak_and_refuses_second_rest_within_seven_days(tmp
     assert restored["xp"]==state["xp"] and restored["dailyRecords"][today.isoformat()]["restDay"] is True
     with pytest.raises(SystemExit,match="Rest days are limited"):
         main(["rest-day","--state",str(state_path),"--date",(today+timedelta(days=2)).isoformat()])
+
+
+def test_rest_day_preserves_authoritative_streak_count(tmp_path,capsys):
+    today=datetime.now(timezone.utc).date(); state=_seed_streak_state("knight",today)
+    state["streak"]={"current":5,"best":7,"status":"verified"}
+    state_path=tmp_path/"stored-streak.json"; save_state(state,state_path)
+    assert main(["rest-day","--state",str(state_path)])==0
+    result=json.loads(capsys.readouterr().out)
+    saved=load_state(state_path)
+    assert result["streak"]["current"]==saved["streak"]["current"]==5
+    assert result["streak"]["best"]==saved["streak"]["best"]==7
 
 
 @pytest.mark.parametrize("theme,expected",[("meme",True),("knight",False),("pirate",False)])

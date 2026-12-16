@@ -614,8 +614,12 @@ def _main(argv: list[str] | None = None) -> int:
             raise SystemExit("A verified activity day cannot be changed to a rest day.")
         records[key]={"localDate":key,"status":"rest","coverage":"planned","restDay":True,"allCoreComplete":False,"xpEarned":0,"missions":[],"usedEvidenceIds":[],"report":"Planned rest day. No XP was awarded."}
         if planned == today:
-            from .scoring import _streak
-            state["streak"]=_streak(state,key)
+            # Planned rest days preserve the stored streak; recomputing from
+            # partial local records can undercount earlier verified days.
+            if not isinstance(state.setdefault("streak", {}).get("current"), int) or state["streak"].get("current", 0) <= 0:
+                from .scoring import _streak
+                state["streak"] = _streak(state, key)
+            state["streak"].update({"status": "rested"})
             if state["player"].get("theme")=="meme" and state["streak"].get("current",0)>0:
                 unlock(state,"touched-grass",key)
         save_state(state,path)
@@ -1138,6 +1142,8 @@ def main(argv: list[str] | None = None) -> int:
         raise
     except Exception as exc:
         _record_cli_error(arguments,exc)
+        if isinstance(exc, ValueError):
+            raise SystemExit(str(exc)) from None
         raise
 
 

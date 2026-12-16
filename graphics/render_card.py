@@ -558,7 +558,7 @@ def _render_progress_share(data: dict, out: str | Path, weekly: bool) -> Path:
         _text(draw, (74*scale, 67*scale), "DAILY PROGRESS", _font(20*scale, True, mode), accent)
         _text(draw, (74*scale, 119*scale), _compact_number(follower), _font(78*scale, True, mode), text, max_width=610*scale, max_lines=1)
         _text(draw, (78*scale, 275*scale), "FOLLOWERS", _font(17*scale, True, mode), muted)
-        delta_label = (f"{delta:+,} today" if data.get("isToday") is True else f"{delta:+,} since {data.get('changeSince')}" if isinstance(delta, int) and data.get("changeSince") else f"{delta:+,} in period" if isinstance(delta, int) else "change —")
+        delta_label = (f"{delta:+,} today" if isinstance(delta, int) and data.get("isToday") is True else f"{delta:+,} since {data.get('changeSince')}" if isinstance(delta, int) and data.get("changeSince") else f"{delta:+,} in period" if isinstance(delta, int) else "followers not checked")
         _text(draw, (78*scale, 329*scale), delta_label, _font(30*scale, True, mode), accent, max_width=600*scale, max_lines=1)
         _draw_share_flame(draw,78,388,scale)
         _text(draw, (114*scale, 397*scale), f"{data.get('streak') if isinstance(data.get('streak'),int) else '—'} day streak", _font(23*scale, True, mode), text)
