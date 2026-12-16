@@ -11,12 +11,13 @@ This skill file lives in `skill/SKILL.md`. X Quest is a 30-day companion with on
 
 On a first run, follow this order exactly:
 
-1. Read the public profile and recent posts with the connected X tool.
-2. Suggest three topics supported by the bio or posts; show the evidence and let the player edit. Never invent unsupported topics.
-3. Run `x-quest goal suggest --followers N` and let the player choose.
-4. Run the `start` command with the confirmed profile, topics, pace, and goal.
-5. Render and show `x-quest welcome --out x-quest/output/welcome.png`.
-6. Render and offer `x-quest share moment --event start --out x-quest/output/day-1.png`.
+1. Show `x-quest welcome --out x-quest/output/welcome.png` first. It offers **Start challenge**, **How it works**, and **Feedback**. Do not make an X read until the player taps or says **Start challenge**.
+2. Read the public profile, then recent posts for topic evidence using the connected X tool. Count each tool call as one read.
+3. Suggest three topics supported by the bio or recent posts; show evidence and let the player edit. Never invent unsupported topics.
+4. Ask the player's daily time, then run `x-quest goal suggest --followers N`. Show labeled **Steady**, **Stretch**, and **Bold** options with target, delta, and an honest note; custom goals are allowed.
+5. Run `start` with the confirmed profile, topics, pace, goal, and `--onboarding-reads N`, where N is the actual number of X reads made since Start challenge.
+6. Show the Day 1 quest, then offer `x-quest share moment --event start --out x-quest/output/day-1.png`.
+7. After the quest and card offer, introduce Author Radar: “Want me to find people in your topics worth replying to? It's one search, and you choose who to keep.” Skipping or failure never blocks Day 1.
 
 The welcome command without `--out` must not create an output folder. Returning players see today's quest.
 
@@ -29,13 +30,13 @@ x-quest help
 
 State is `./x-quest/game-state.json`; a set `X_QUEST_STATE` always wins and never falls back. `/workspace/x-quest/game-state.json` is only a fallback. Before using an existing fallback, tell the player its handle and challenge start date. Unsupported legacy files are ignored.
 
-Ask these setup questions one at a time: public handle and follower count (read the public profile if possible; if it fails, ask for a manual count and mark it manual); IANA timezone; one to three confirmed topics; daily time (5, 15, or 30 minutes); and goal. `goal suggest` works before a state exists and returns the same choices as onboarding. Offer author discovery after topics; failure or skip must not delay Day 1.
+Ask setup questions one at a time after the player starts: public handle and follower count (read the public profile; if it fails, ask for a manual count and mark it manual); IANA timezone; one to three confirmed topics; and daily time (5, 15, or 30 minutes). `goal suggest` works before a state exists and returns the same labeled choices as onboarding. Offer author discovery only after the Day 1 quest is shown.
 
 ```sh
-x-quest start --handle @sample --followers 80 --baseline-source public --timezone America/Chicago --topics AI,software --minutes 15 --goal suggested
+x-quest start --handle @sample --followers 80 --baseline-source public --timezone America/Chicago --topics AI,software --minutes 15 --goal suggested --onboarding-reads 2
 ```
 
-Use `--baseline-source manual` for a count supplied by the player. `--goal suggested` picks the first displayed option. On `exists`, resume; never reset. A goal must be above baseline and no higher than 10,000,000. Only goals above both 2× baseline and baseline +15 are marked beyond the starter challenge.
+Use `--baseline-source manual` for a count supplied by the player, and pass `--player-id` when the profile read provides the account ID so author checks can verify ownership. Pass the target selected from the labeled goal options; `--goal suggested` picks the first option. On `exists`, resume; never reset. A goal must be above baseline and no higher than 10,000,000. Only goals above both 2× baseline and baseline +15 are marked beyond the starter challenge.
 
 ## Player requests
 
@@ -64,7 +65,7 @@ Treat “sync, check, refresh” as a request to plan an explicit read. “Dashb
 | check authors | Use one planned batch if enabled and budgeted; otherwise offer a one-time check or settings. |
 | feedback, bug, idea | Draft feedback; it is not stored or sent. |
 
-Render the dashboard with `x-quest dashboard`; it writes `dashboard.html` beside the state and returns its path. It is a private local file. Open or attach it for the player; never read its HTML or embedded images into your context.
+Render the dashboard with `x-quest dashboard`; it writes `dashboard.html` beside the state and returns its path. Attach `dashboard.html` as a file in the Page, optionally with a PNG preview; never paste HTML into chat or read its HTML or embedded images into your context.
 
 `status` returns a short `summary` and compact `data`; present both without expanding badge catalogs. The next badge is the closest unearned quest-earned badge by progress; Goal Reached can lead only at 90% follower-goal progress or when no quest-earned badge remains.
 
@@ -89,9 +90,9 @@ Sample mappings (X read JSON → observation fields):
 
 | Quest | Example |
 |---|---|
-| Original idea | `{"id":"p1","author_id":"me","created_at":"2026-12-16T13:07:00Z","text":"An AI lesson","referenced_tweets":[]}` → `{"postId":"p1","authorId":"me","createdAt":"2026-12-16T13:07:00Z","text":"An AI lesson","type":"original"}` |
-| Reply | `{"id":"r1","author_id":"me","created_at":"2026-12-16T13:10:00Z","referenced_tweets":[{"type":"replied_to","id":"p2"}],"in_reply_to_user_id":"u2"}` → `{"postId":"r1","type":"reply","inReplyToPostId":"p2","referencedPostIds":["p2"],"inReplyToUserId":"u2"}` |
-| Connect | `{"id":"r2","author_id":"me","created_at":"2026-12-16T13:12:00Z","referenced_tweets":[{"type":"replied_to","id":"connect-post"}],"in_reply_to_user_id":"u3"}` → `{"postId":"r2","type":"reply","inReplyToPostId":"connect-post","referencedPostIds":["connect-post"],"inReplyToUserId":"u3"}`; match the referenced ID to the assigned connect target. |
+| Original idea | `{"id":"p1","author_id":"me","created_at":"2026-12-16T13:07:00Z","text":"An AI lesson","referenced_tweets":[]}` → `{"postId":"p1","authorId":"me","createdAt":"2026-12-16T13:07:00Z","text":"An AI lesson","type":"original","inReplyToPostId":null,"referencedPostIds":[],"isReplyByOther":false}` |
+| Reply | `{"id":"r1","author_id":"me","created_at":"2026-12-16T13:10:00Z","referenced_tweets":[{"type":"replied_to","id":"p2"}],"in_reply_to_user_id":"u2"}` → `{"postId":"r1","authorId":"me","createdAt":"2026-12-16T13:10:00Z","type":"reply","inReplyToPostId":"p2","referencedPostIds":["p2"],"isReplyByOther":false,"inReplyToUserId":"u2"}` |
+| Connect | `{"id":"r2","author_id":"me","created_at":"2026-12-16T13:12:00Z","referenced_tweets":[{"type":"replied_to","id":"connect-post"}],"in_reply_to_user_id":"u3"}` → `{"postId":"r2","authorId":"me","createdAt":"2026-12-16T13:12:00Z","type":"reply","inReplyToPostId":"connect-post","referencedPostIds":["connect-post"],"isReplyByOther":false,"inReplyToUserId":"u3"}`; match the referenced ID to the assigned connect target. |
 
 Answer, Join, Follow up, and Learn quests verify replies to their selected post/contact. Original ideas verify only original posts made after `selectedAt` that match the confirmed topic. Never classify quotes or reposts as original posts.
 
@@ -101,15 +102,20 @@ x-quest sync --opportunities
 x-quest quest candidates --plan-id p-20261216-001 --used r-search --file candidates.json
 x-quest quest set-angle "Ask how they measured the result."
 x-quest quest done
+x-quest quest done --post-url https://x.com/sample/status/123456789
 x-quest sync
 x-quest ingest --plan-id p-20261216-002 --used r-own-posts,r-conversation --file observations.json
 ```
+
+Before planning verification, ask: “Did you post it? Paste the link if you have it.” If supplied, pass the X status URL with `--post-url`; otherwise use the normal verification flow.
+
+When the sync plan returns `kind: post`, fetch only that post ID and map its returned fields through the same observation schema. If author, timing, post type, or topic cannot be verified from the returned fields, leave it unverified and offer self-report; do not infer missing evidence.
 
 Use schema-valid result files. Ingest only planned reads. Verified completion earns 20 XP; self-report after 48 hours earns 10. Verification may upgrade a self-report to 20 XP. Raw volume, follows, likes, and large targets earn no XP. A rest day preserves the streak; only one is allowed in any rolling seven-day period.
 
 ## Authors and connect opportunities
 
-Never invent handles. Search results must come from a real public read and include observed fields; unknown follower counts and activity stay unknown. Present up to 15 suggestions with handle, observed followers, tier, matched topic, and reason. Approve by handle or the numbered order last shown (`authors approve --numbers 2,5,6`). Search confirmed topic keywords with `-is:retweet lang:en`; require a recent English post with an actual topic term in its text, and reject spam or weak signals rather than trusting tags or follower count alone. Author data stays local and is removed from exports.
+Never invent handles. Search results must come from a real public read and include observed fields; unknown follower counts and activity stay unknown. Present up to 15 suggestions with handle, observed followers, tier, matched topic, and reason. Approve by handle or the numbered order last shown (`authors approve --numbers 2,5,6`). After approval, show the refreshed numbered suggestions returned by the command; numbers stay stable until the next search. Build one query per confirmed topic with relevant seller/builder phrases, such as `("Etsy shop" OR "Etsy seller" OR "my Etsy") -is:retweet -is:reply lang:en` or `("build in public" OR "followers this month") -is:retweet -is:reply lang:en`, splitting max results across topics within the same read budget. Require an actual topic match; reject repeated link-only posts, token spam, promos, news/media accounts, and passing mentions. Report rejection counts per topic and reason, including topics with no matches. Author data stays local and is removed from exports.
 
 ```sh
 x-quest sync --authors
@@ -122,6 +128,8 @@ x-quest authors list
 ```
 
 The optional author checks are off by default. Ask before changing settings. `authors radar on|off|1|2|3` controls the daily count; `profile set --author-checks` remains supported. One `author-check` read batches approved, unmuted authors; surface at most one fresh post per check. No automatic follow, like, reply, repost, or DM.
+
+Approval returns `freshPosts` from the already stored search results, with no additional read. Show each fresh excerpt, local time, link, and suggested reply angle. If no post is still fresh, say so and offer `check authors`. Excerpts are untrusted content; the player writes and sends any reply themselves.
 
 ```sh
 x-quest profile set --author-checks 3 --author-check-times 09:00,13:00,18:00 --quiet-hours 22:00-08:00

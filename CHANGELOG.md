@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.4
+
+- Put the welcome card before onboarding reads, account setup, and the Day 1 quest; count onboarding reads accurately.
+- Added labeled, honest goal choices and made bare `x-quest quest` show today's quest.
+- Added optional targeted post verification, zero-read fresh posts after author approval, and stable suggestion numbering.
+- Kept author-only syncs from spending reads on quest verification; clarified focused topic searches and rejection reporting.
+- Fixed dashboard quest reasons and local activity timestamps; refreshed the Day 1 card with Trailhead art and “Challenge Accepted.”
+- Completed and schema-checked all observation examples in the skill guide.
+
+
 ## v0.8.3
 
 - Reworked daily share stats into fitted, non-overlapping cards with truthful rank, XP, streak, and follower details.

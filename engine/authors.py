@@ -229,6 +229,9 @@ def rank_candidates(state, rows, now=None):
             "source": "suggested",
             "recentPostAt": row.get("recentPostAt"),
             "lastSeenPostId": row.get("recentPostId"),
+            "recentPostId": row.get("recentPostId"),
+            "excerpt": row.get("excerpt"),
+            "matchedTopics": row.get("matchedTopics", []),
             "reason": f"Matches {', '.join(row['matchedTopics'])}"
             + ("; active in the last 14 days" if recent else "; activity unknown"),
             "_score": (

@@ -253,14 +253,14 @@ def draft(state, kind, day, event=None):
             goal = p["goal"]
             quest_title = quest.get("title") or quest.get("type") or "Today's quest"
             quest_type = quest.get("type") or "unknown"
-            name = "Day 1 Press Start"
+            name = "Challenge Accepted"
             text = _fit(
-                f"Day 1/30 of #XQuest: starting at {baseline:,} followers, goal {goal:,}. One quest a day. Press start.",
+                f"Day 1/30 of #XQuest for {handle}: {baseline:,} to {goal:,} followers. {quest_title}. One quest a day.",
                 tags,
             )
             facts = [
                 _fact("product", "X Quest", "package", observed),
-                _fact("cardTitle", "PRESS START", "rules", observed),
+                _fact("cardTitle", "CHALLENGE ACCEPTED", "rules", observed),
                 _fact("day", 1, "challenge", observed),
                 _fact("challengeDays", 30, "rules", observed),
                 _fact("handle", handle, "player", observed),
@@ -282,7 +282,7 @@ def draft(state, kind, day, event=None):
                 "questType": quest_type,
                 "level": state.get("level", 1),
                 "text": text,
-                "alt": f"X Quest PRESS START, Day 1/30 for {handle}, Level {state.get('level', 1)}: baseline {baseline} followers, goal {goal}, quest {quest_title}, one quest a day.",
+                "alt": f"X Quest Challenge Accepted, Day 1/30 for {handle}, Level {state.get('level', 1)}: baseline {baseline} followers, goal {goal}, quest {quest_title}, one quest a day.",
                 "imagePath": None,
                 "hashtags": tags,
                 "facts": facts,
@@ -530,7 +530,11 @@ def render_card(data, out, kind):
         (28, 28, 1172, 647), radius=38,
         fill=None if badge_event else panel, outline=accent, width=5
     )
-    if quest_style:
+    if is_start:
+        art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "badges", "trailhead.png"))).convert("RGBA")
+        art = _hero_art(art)
+        image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
+    elif quest_style:
         level = max(1, min(5, int(data.get("level", 1) or 1)))
         art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
         art = _hero_art(art)
@@ -551,7 +555,7 @@ def render_card(data, out, kind):
         art = _hero_art(art)
         image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     title = (
-        "PRESS START"
+        "CHALLENGE ACCEPTED"
         if is_start
         else (
         "TODAY'S QUEST"

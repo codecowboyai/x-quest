@@ -24,7 +24,7 @@
       "const": 7
     },
     "gameVersion": {
-      "const": "0.8.3"
+      "const": "0.8.4"
     },
     "player": {
       "type": "object",
@@ -367,6 +367,7 @@
                 "kind": {
                   "enum": [
                     "profile",
+                    "post",
                     "posts",
                     "search",
                     "conversation",
@@ -393,7 +394,8 @@
                 "queryLimitChars": {
                   "type": "integer",
                   "const": 512
-                }
+                },
+                "postId": {"type": "string"}
               },
               "additionalProperties": false
             }
@@ -435,6 +437,7 @@
           "kind": {
             "enum": [
               "profile",
+              "post",
               "posts",
               "search",
               "conversation",
@@ -639,6 +642,7 @@
               "propertyNames": {
                 "enum": [
                   "profile",
+                  "post",
                   "posts",
                   "search",
                   "conversation",
@@ -661,6 +665,7 @@
               "propertyNames": {
                 "enum": [
                   "profile",
+                  "post",
                   "posts",
                   "search",
                   "conversation",

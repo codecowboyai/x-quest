@@ -27,6 +27,7 @@ def parser():
     s.add_argument("--player-id")
     s.add_argument("--lang", default="en")
     s.add_argument("--read-cap", type=int, default=12)
+    s.add_argument("--onboarding-reads", type=int, default=1, help="number of X reads already made during onboarding")
     s.add_argument("--state")
     profile = subs.add_parser("profile").add_subparsers(dest="action", required=True)
     profile.add_parser("show")
@@ -42,7 +43,9 @@ def parser():
     q.add_argument("--author-checks", choices=["off", "1", "2", "3"])
     q.add_argument("--author-check-times")
     q.add_argument("--quiet-hours")
-    quest = subs.add_parser("quest").add_subparsers(dest="action", required=True)
+    quest_parser = subs.add_parser("quest")
+    quest_parser.add_argument("--state")
+    quest = quest_parser.add_subparsers(dest="action")
     quest.add_parser("today")
     c = quest.add_parser("candidates")
     c.add_argument("--plan-id", required=True)
@@ -57,6 +60,7 @@ def parser():
     )
     d = quest.add_parser("done")
     d.add_argument("--self-reported", action="store_true")
+    d.add_argument("--post-url", help="URL of the post to verify, if available")
     quest.add_parser("undo")
     ing = subs.add_parser("ingest")
     ing.add_argument("--plan-id", required=True)
@@ -172,4 +176,5 @@ def parser():
         reset,
     ):
         sub.add_argument("--state")
+    quest_parser.set_defaults(action="today")
     return p

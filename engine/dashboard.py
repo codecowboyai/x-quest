@@ -125,7 +125,7 @@ def _payload(state: dict) -> dict:
     if status == "assigned" and quest.get("type") != "original-idea" and mission_types.get(quest.get("type"), {}).get("target") and not target:
         quest["status"] = "target-needed"
     source = str(target.get("source") or "").lower()
-    quest["whyItFits"] = {
+    quest["whyItFits"] = quest.get("reason") or {
         "connect": "A fresh connect post gives you a relevant opening for a real conversation.",
         "author": "This post is from an author you approved for your radar.",
         "follow-up": "A previous conversation has a natural next question.",
@@ -173,6 +173,7 @@ def _payload(state: dict) -> dict:
     return {
         "schemaVersion": 1,
         "asOf": datetime.now().astimezone().isoformat(),
+        "timezone": player.get("timezone", "UTC"),
         "localDate": today,
         "player": {"handle": player.get("handle") or "Player", "theme": "knight"},
         "progress": {"level": level, "levelTitle": title(level), "xp": xp, "xpToday": xp_today, "currentThreshold": current_threshold, "nextThreshold": next_threshold, "streak": {"current": current_streak.get("current", 0), "best": current_streak.get("best", 0), "status": current_streak.get("status", "open")}, "levelIconUrl": _data_uri(_asset_files().get(f"levels/knight/level-{min(level,5)}.webp"))},

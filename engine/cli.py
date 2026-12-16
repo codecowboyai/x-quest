@@ -59,6 +59,15 @@ def _purge_expired(state):
         if len(fresh) != len(state["opportunityPool"]):
             state["opportunityPool"] = fresh
             changed = True
+    zone = ZoneInfo(state["player"]["timezone"])
+    for candidate in state.get("authorCandidates", []):
+        try:
+            observed = datetime.fromisoformat((candidate.get("recentPostAt") or "").replace("Z", "+00:00"))
+            fresh_day = observed.astimezone(zone).date().isoformat()
+        except (AttributeError, ValueError, TypeError):
+            fresh_day = None
+        if fresh_day != today and candidate.pop("excerpt", None) is not None:
+            changed = True
     before = len(state["readLedger"])
     state["readLedger"] = [
         row
@@ -79,6 +88,13 @@ def _clean_topics(value):
     if any(len(x) > 60 for x in rows):
         raise ValueError("Each topic must be 60 characters or fewer.")
     return rows
+
+
+def _goal_options(baseline):
+    labels = ("Steady", "Stretch", "Bold")
+    notes = ("A smaller first milestone.", "A balanced challenge.", "A bigger challenge; pace varies.")
+    return [{"label": labels[i], "target": target, "delta": target - baseline, "note": notes[i]}
+            for i, target in enumerate(suggestions(baseline))]
 
 
 def _day_index(state, day=None):
@@ -332,7 +348,9 @@ def run(a):
     if a.command == "goal" and a.action == "suggest":
         if not 0 <= a.followers < LIMIT:
             raise ValueError("Follower baseline must be between zero and below 10,000,000.")
-        _json({"baseline": a.followers, "suggestions": suggestions(a.followers)})
+        _json({"baseline": a.followers, "suggestions": suggestions(a.followers),
+               "options": _goal_options(a.followers), "customAllowed": True,
+               "note": "Custom goals are allowed."})
         return 0
     if a.command == "help" or getattr(a, "_help", False):
         if a.raw:
@@ -416,6 +434,8 @@ def run(a):
             raise ValueError("Handle must be an X username with at most 40 characters.")
         if a.read_cap < 4 or a.read_cap > 20:
             raise ValueError("Read cap must be between 4 and 20.")
+        if not 0 <= a.onboarding_reads <= a.read_cap - 4:
+            raise ValueError("Onboarding reads must fit the daily cap while preserving four verification reads.")
         try:
             ZoneInfo(a.timezone)
         except (ZoneInfoNotFoundError, ValueError):
@@ -452,7 +472,7 @@ def run(a):
             a.lang,
             a.read_cap,
         )
-        if a.baseline_source == "public":
+        if a.onboarding_reads and a.baseline_source == "public":
             state["readLedger"].append(
                 {
                     "date": _day(state),
@@ -466,12 +486,22 @@ def run(a):
             usage = state.setdefault("readUsage", {}).setdefault(_day(state), {"used": 0, "kinds": {}})
             usage["used"] += 1
             usage["kinds"]["profile"] = usage["kinds"].get("profile", 0) + 1
+        extra_reads = a.onboarding_reads - (1 if a.baseline_source == "public" and a.onboarding_reads else 0)
+        for index in range(extra_reads):
+            state["readLedger"].append({"date": _day(state), "planId": "onboarding",
+                "readId": f"onboarding-{index + 1}", "kind": "posts",
+                "purpose": "topic evidence during onboarding", "usedAt": now_utc()})
+        if extra_reads:
+            usage = state.setdefault("readUsage", {}).setdefault(_day(state), {"used": 0, "kinds": {}})
+            usage["used"] += extra_reads
+            usage["kinds"]["posts"] = usage["kinds"].get("posts", 0) + extra_reads
         day = _ensure_today(state)
         save(state, path)
         _json(
             {
                 "status": "started",
                 "goalSuggestions": options,
+                "goalOptions": _goal_options(a.followers),
                 "beyondChallenge": beyond_challenge(goal, a.followers),
                 "remaining": read_budget(state, day),
                 "day": 1,
@@ -660,6 +690,8 @@ def run(a):
         )
         return 0
     if a.command == "quest":
+        if a.action is None:
+            a.action = "today"
         day = _ensure_today(state)
         quest = state["quest"]
         if (
@@ -811,6 +843,11 @@ def run(a):
             if quest["status"] != "assigned":
                 raise ValueError("Only an assigned quest can be marked done.")
             quest["status"] = "done-pending"
+            if a.post_url:
+                match = re.fullmatch(r"https://(?:www\.)?x\.com/(?:i/(?:web/)?status/|[^/]+/status/)(\d+)(?:\?.*)?", a.post_url.strip())
+                if not match:
+                    raise ValueError("Post URL must be an X status link.")
+                quest["verificationPostId"] = match.group(1)
             state["daily"][day]["status"] = "done-pending"
             state["daily"][day]["completedAt"] = now_utc()
             if a.self_reported:
@@ -868,27 +905,27 @@ def run(a):
             return 1
         quest = state.get("quest") or {}
         today_record = state.get("daily", {}).get(day, {})
-        pending = today_record.get("status") == "done-pending"
+        pending = today_record.get("status") == "done-pending" and not (a.authors or a.check_authors)
         last_sync = state.get("lastSync")
         stale_activity = not last_sync or (
             datetime.now(timezone.utc)
             - datetime.fromisoformat(last_sync.replace("Z", "+00:00"))
         ) > timedelta(hours=24)
-        reply_back_pending = (
+        reply_back_pending = not (a.authors or a.check_authors) and (
             stale_activity
             and bool(state.get("originalPostIds"))
             and "conversation-starter" not in state.get("badges", [])
         )
         # Verification reads use the protected four-read reserve.
         if pending:
-            reads.append(
-                {
-                    "readId": "r-own-posts",
-                    "kind": "posts",
-                    "purpose": "verify today's pending quest",
-                }
-            )
-            if (quest.get("target") or {}).get("conversationId"):
+            targeted_post = quest.get("verificationPostId")
+            reads.append({
+                "readId": "r-target-post" if targeted_post else "r-own-posts",
+                "kind": "post" if targeted_post else "posts",
+                "purpose": "verify the player-provided post URL" if targeted_post else "verify today's pending quest",
+                **({"postId": targeted_post} if targeted_post else {}),
+            })
+            if not targeted_post and (quest.get("target") or {}).get("conversationId"):
                 reads.append(
                     {
                         "readId": "r-conversation",
@@ -1116,7 +1153,7 @@ def run(a):
             )
             for rid in used
         }
-        if accepted and not kinds.intersection({"posts", "conversation"}):
+        if accepted and not kinds.intersection({"posts", "post", "conversation"}):
             raise ValueError(
                 "Observation data requires a planned posts or conversation read."
             )
@@ -1215,6 +1252,8 @@ def run(a):
                 )
                 topic = quest.get("topic") or state["player"].get("topics") or []
                 match = original_post and topic_matches(item.get("text"), [topic] if isinstance(topic, str) else topic)
+                if quest.get("verificationPostId") and item.get("postId") != quest["verificationPostId"]:
+                    match = False
             elif target and typ == "quote":
                 match = target.get("postId") in item["referencedPostIds"]
             elif typ == "reply":
@@ -1223,6 +1262,12 @@ def run(a):
                 matched_post = not target_post or target_post == item.get("inReplyToPostId") or target_post in item["referencedPostIds"]
                 matched_author = not target_author or not item.get("inReplyToUserId") or str(item["inReplyToUserId"]) == str(target_author)
                 match = matched_post and matched_author
+            if quest.get("verificationPostId") and item.get("postId") != quest["verificationPostId"]:
+                match = False
+            if quest.get("verificationPostId"):
+                player_id = state["player"].get("playerId")
+                if not player_id or str(item.get("authorId")) != str(player_id):
+                    match = False
             if match:
                 if not row.get("xpAwarded"):
                     row["status"] = "verified"

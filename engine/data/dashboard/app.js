@@ -88,7 +88,8 @@ function renderStats(data){
   $('goal-fill').style.width=followers!==null&&span?`${Math.max(0,Math.min(100,(followers-Number(s.baseline))/span*100))}%`:'0%';
   const markers=$('goal-markers');markers.replaceChildren();
   (s.milestones||[]).forEach(m=>{if(!span)return;const mark=document.createElement('span');mark.className='goal-mark';mark.style.left=`${Math.max(0,Math.min(100,(Number(m)-Number(s.baseline))/span*100))}%`;markers.append(mark)});
-  setText('early-signals-asof',`As of ${data.localDate||'—'}`);
+  const activityAsOf=data.asOf?new Date(data.asOf).toLocaleString(undefined,{timeZone:data.timezone||undefined,month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'—';
+  setText('early-signals-asof',`As of ${activityAsOf}`);
   const active=data.quests?.[0]||{},status=active.status||'target-needed';
   const copy={assigned:active.type==='original-idea'?'Original idea quest. No target is needed.':'Quest ready. Sync to find a specific conversation.','done-pending':'Marked done · waiting for the planned verification sync.', 'self-reported':'Self-reported · waiting for verification.',verified:'Quest verified. Your progress is recorded.',rest:'Planned rest day. Your streak is protected.',missed:'A quest day was missed. Begin again when ready.',finale:'Your 30-day finale is ready.'};
   setText('early-signals-values',copy[status]||'Target needed. Sync to find a fresh conversation.');
@@ -116,7 +117,7 @@ function render(data) {
     setText("quest-index",done?"MISSION CLEARED":"FIELD NOTE 01"); setText("mission-kicker",done?"TODAY'S MOVE · COMPLETE":"YOUR DAILY MOVE");
     setText("mission-title",active.title||"One good move beats ten noisy ones."); setText("mission-brief",active.brief||"A useful action, a clear win, then back to your day.");
     const sourceLabels={connect:"Fresh connect post",author:"Approved author",approved_author:"Approved author",topic:"Topic candidate",follow_up:"Prior conversation","follow-up":"Prior conversation",fallback:"Fresh conversation"};
-    setText("mission-why",active.whyItFits||active.reason||"A small, relevant action is easier to build on."); setText("mission-win",active.winCondition||(active.type==="original-idea"?"Publish one original post about your topic after the quest was assigned.":"The planned sync confirms this action."));
+    setText("mission-why",active.reason||active.whyItFits||"A small, relevant action is easier to build on."); setText("mission-win",active.winCondition||(active.type==="original-idea"?"Publish one original post about your topic after the quest was assigned.":"The planned sync confirms this action."));
     const target=active.target||{}, source=sourceLabels[String(target.source||"").toLowerCase()]||"", noTargetNeeded=active.type==="original-idea"||["done-pending","verified","self-reported","complete","rest","missed","finale"].includes(active.status), fallback=noTargetNeeded?"No target needed.":active.targetHiddenAfterImport?"Target hidden after import — run candidates for a new one":"Target needed. Sync to find a fresh conversation.", targetText=[source,target.authorHandle?`@${safeText(target.authorHandle.replace(/^@/,""),32)}`:target.url?"A conversation picked for today":fallback].filter(Boolean).join(" · ");
     const targetNode=$("mission-target"); targetNode.replaceChildren();
     if(typeof target.url==="string"&&/^https:\/\/x\.com\//.test(target.url)){const link=document.createElement("a");link.href=target.url;link.rel="noreferrer";link.textContent=targetText;targetNode.append(link);}else targetNode.textContent=targetText;

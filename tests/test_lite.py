@@ -47,6 +47,8 @@ def start(tmp_path, *, followers=80, goal=None, handle="@sample", timezone="UTC"
         "15",
         "--goal",
         selected_goal,
+        "--onboarding-reads",
+        "0",
         "--state",
         state_path(tmp_path),
     ]
@@ -397,7 +399,7 @@ def test_start_card_is_private_fact_complete_and_one_per_challenge(tmp_path, cap
     assert len(result["hashtags"]) <= 2
     assert result["text"].count("@anozerov") == 0
     fact_values = {str(item["value"]) for item in result["facts"]}
-    assert {"X Quest", "PRESS START", "1", "30", "@" + "x" * 40, "9000000", "10000000"} <= fact_values
+    assert {"X Quest", "CHALLENGE ACCEPTED", "1", "30", "@" + "x" * 40, "9000000", "10000000"} <= fact_values
     for private in ("private-player-id", "private-post-id", "private-thread", "@private-target", "Private suggested angle"):
         assert private not in json.dumps(result)
     from PIL import Image
@@ -2529,3 +2531,196 @@ def test_dashboard_original_idea_pending_authors_next_badge_and_local_times():
     assert "suggestions waiting for approval" in page
     assert 'noTargetNeeded=active.type==="original-idea"' in page
     assert 'setText("author-radar-state"' in page and "suggestions waiting for approval" in page
+
+
+def test_bare_quest_shows_today_and_start_accounts_for_onboarding_reads(tmp_path, capsys):
+    path = state_path(tmp_path)
+    assert invoke("start", "--handle", "@sample", "--followers", "80",
+        "--baseline-source", "public", "--timezone", "UTC", "--topics", "AI",
+        "--minutes", "15", "--goal", "125", "--onboarding-reads", "2", "--state", path) == 0
+    started = json.loads(capsys.readouterr().out)
+    assert started["remaining"]["used"] == 2
+    state = load(path)
+    assert state["readUsage"][cli._day(state)]["used"] == 2
+    assert invoke("quest", "--state", path) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["quest"]["title"] == load(path)["quest"]["title"]
+
+
+def test_post_url_completion_plans_one_precise_post_read(tmp_path, capsys):
+    state = start(tmp_path)
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    state["daily"][day]["questType"] = "original-idea"
+    save(state, state_path(tmp_path))
+    url = "https://x.com/sample/status/123456789"
+    assert invoke("quest", "done", "--post-url", url, "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    own_posts = [row for row in plan["reads"] if row["kind"] in {"posts", "post"}]
+    assert own_posts == [{"readId": "r-target-post", "kind": "post", "purpose": "verify the player-provided post URL", "postId": "123456789"}]
+
+
+def test_failed_ingest_validation_does_not_charge_or_close_plan(tmp_path, capsys):
+    state = start(tmp_path)
+    day = cli._day(state)
+    state["quest"]["status"] = "assigned"
+    state["daily"][day]["status"] = "assigned"
+    state["daily"][day]["quest"] = state["quest"]
+    save(state, state_path(tmp_path))
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    read_id = plan["reads"][0]["readId"]
+    before = load(state_path(tmp_path))
+    bad = tmp_path / "bad-post.json"
+    bad.write_text(json.dumps([{"id": "bad", "created_at": "not-a-time"}]))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", read_id,
+        "--file", str(bad), "--state", state_path(tmp_path)) != 0
+    capsys.readouterr()
+    after = load(state_path(tmp_path))
+    assert after["readLedger"] == before["readLedger"]
+    assert after["readUsage"] == before["readUsage"]
+    assert after["readPlans"][plan["planId"]]["used"] == []
+
+
+def test_sync_authors_does_not_add_pending_quest_verification_read(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    state["daily"][day]["status"] = "done-pending"
+    state["daily"][day]["quest"]["status"] = "done-pending"
+    state["quest"]["status"] = "done-pending"
+    save(state, state_path(tmp_path))
+    assert invoke("sync", "--authors", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["reads"] and all(row["kind"] == "author-search" for row in plan["reads"])
+
+
+def test_author_approval_returns_fresh_post_without_reads_and_keeps_numbers(tmp_path, capsys):
+    from engine.state import now_utc
+    state = start(tmp_path, timezone="UTC")
+    capsys.readouterr()
+    today = cli._day(state)
+    state["authorCandidates"] = [
+        {"handle": "@one", "authorId": "1", "followers": 100, "tier": "peer", "topics": ["AI"], "suggestionNumber": 1},
+        {"handle": "@two", "authorId": "2", "followers": 200, "tier": "rising", "topics": ["AI"], "suggestionNumber": 2, "recentPostAt": now_utc(), "recentPostId": "987654321", "excerpt": "A practical AI automation question?", "matchedTopics": ["AI automation"]},
+    ]
+    save(state, state_path(tmp_path))
+    assert invoke("authors", "approve", "--numbers", "2", "--state", state_path(tmp_path)) == 0
+    response = json.loads(capsys.readouterr().out)
+    assert response["readsUsed"] == 0
+    assert response["freshPosts"][0]["handle"] == "@two"
+    assert response["freshPosts"][0]["url"].endswith("/987654321")
+    assert "replyAngle" in response["freshPosts"][0]
+    assert [row["number"] for row in response["suggestions"]] == [1]
+    assert invoke("authors", "approve", "--numbers", "2", "--state", state_path(tmp_path)) != 0
+    capsys.readouterr()
+
+
+def test_author_candidate_excerpt_expires_on_next_local_day(tmp_path):
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    yesterday = date.fromisoformat(cli._day(state)) - timedelta(days=1)
+    state["authorCandidates"] = [{"handle": "@builder", "recentPostAt": yesterday.isoformat() + "T23:30:00Z", "excerpt": "Old candidate excerpt"}]
+    assert cli._purge_expired(state)
+    assert "excerpt" not in state["authorCandidates"][0]
+
+
+def test_skill_observation_examples_validate_against_schema():
+    from jsonschema import Draft202012Validator, FormatChecker
+    schema = json.loads((ROOT / "engine/data/schemas/observation.schema.json").read_text())
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    rows = []
+    for line in (ROOT / "skill/SKILL.md").read_text().splitlines():
+        if line.startswith("| Original idea |") or line.startswith("| Reply |") or line.startswith("| Connect |"):
+            mapped = re.search(r"→ `([^`]+)`", line).group(1)
+            rows.append(json.loads(mapped))
+    assert len(rows) == 3
+    for row in rows:
+        validator.validate(row)
+
+
+def test_dashboard_uses_quest_reason_and_local_activity_time():
+    from engine.dashboard import _payload
+    state = new_state("@sample", 80, "manual", timezone="America/Chicago", topics=["AI"], goal=160)
+    day = state["challenge"]["startedOn"]
+    state["quest"] = {"type": "join-conversation", "title": "Answer a question", "status": "assigned", "target": {"source": "connect"}, "reason": "This matches your AI automation topic and invites a useful follow-up."}
+    state["daily"][day] = {"status": "assigned", "quest": state["quest"]}
+    payload = _payload(state)
+    assert payload["quests"][0]["reason"] == state["quest"]["reason"]
+    assert payload["timezone"] == "America/Chicago"
+    html = render(state)
+    assert state["quest"]["reason"] in html
+    assert "timeZoneName:'short'" in html
+
+
+def test_fake_read_first_run_shows_welcome_then_quest_then_optional_radar(tmp_path, capsys):
+    path = state_path(tmp_path)
+    welcome_png = tmp_path / "welcome.png"
+    assert invoke("welcome", "--out", str(welcome_png), "--state", path) == 0
+    welcome = json.loads(capsys.readouterr().out)
+    assert welcome["buttons"][0]["label"] == "Start challenge"
+    assert not Path(path).exists()
+    # Fake connected-X results are counted by the caller; the engine stays offline.
+    assert invoke("start", "--handle", "@sample", "--followers", "80", "--player-id", "player-id",
+        "--baseline-source", "public", "--timezone", "UTC", "--topics", "AI automation",
+        "--minutes", "15", "--goal", "120", "--onboarding-reads", "2", "--state", path) == 0
+    start_result = json.loads(capsys.readouterr().out)
+    assert start_result["remaining"]["used"] == 2
+    assert invoke("quest", "--state", path) == 0
+    day1 = json.loads(capsys.readouterr().out)
+    assert day1["quest"]["title"]
+    assert invoke("sync", "--authors", "--state", path) == 0
+    search_plan = json.loads(capsys.readouterr().out)
+    assert all(row["kind"] == "author-search" for row in search_plan["reads"])
+    candidate_path = tmp_path / "fake-authors.json"
+    candidate_path.write_text(json.dumps([author_row("@builder", author_id="builder-id", topic="AI automation")]))
+    assert invoke("authors", "candidates", "--plan-id", search_plan["planId"], "--used", "r-author-search",
+        "--file", str(candidate_path), "--state", path) == 0
+    capsys.readouterr()
+    before = load(path)["readUsage"][cli._day(load(path))]["used"]
+    assert invoke("authors", "approve", "--all", "--state", path) == 0
+    approved = json.loads(capsys.readouterr().out)
+    assert approved["freshPosts"] and approved["readsUsed"] == 0
+    assert load(path)["readUsage"][cli._day(load(path))]["used"] == before
+    guide = (ROOT / "skill/SKILL.md").read_text()
+    assert guide.index("Show `x-quest welcome") < guide.index("Read the public profile") < guide.index("Show the Day 1 quest") < guide.index("introduce Author Radar")
+
+
+@pytest.mark.parametrize(
+    ("author_id", "text", "references", "verified"),
+    [("other-id", "An AI automation note", [], False),
+     ("player-id", "An AI automation note", [{"type": "replied_to", "id": "target"}], False),
+     ("player-id", "A garden update", [], False),
+     ("player-id", "An AI automation note", [], True)],
+)
+def test_target_post_verification_checks_author_type_and_topic(tmp_path, capsys, author_id, text, references, verified):
+    state = start(tmp_path, timezone="UTC")
+    state["player"]["playerId"] = "player-id"
+    state["player"]["playerIdKnown"] = True
+    state["player"]["topics"] = ["AI automation"]
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    quest["selectedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    state["daily"][day]["questType"] = "original-idea"
+    save(state, state_path(tmp_path))
+    capsys.readouterr()
+    assert invoke("quest", "done", "--post-url", "https://x.com/sample/status/123456789", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    observation = [{"id": "123456789", "author_id": author_id,
+        "created_at": (datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "text": text, "referenced_tweets": references}]
+    source = tmp_path / "target-result.json"
+    source.write_text(json.dumps(observation))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-target-post", "--file", str(source), "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    current = load(state_path(tmp_path))
+    assert (current["daily"][day]["status"] == "verified") is verified

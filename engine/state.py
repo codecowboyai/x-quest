@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 SCHEMA = 7
 LEGACY_STATE = Path("/workspace/x-quest/game-state.json")
 

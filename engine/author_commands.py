@@ -31,7 +31,7 @@ def run(a, state, path):
             _json(
                 {
                     "approved": state.get("authors", []),
-                    "suggestions": [{**row, "number": index} for index, row in enumerate(suggestions, 1)],
+                    "suggestions": [{**row, "number": row.get("suggestionNumber", index)} for index, row in enumerate(suggestions, 1)],
                     "authorSettings": state.get("authorSettings", {}),
                 }
             )
@@ -52,10 +52,10 @@ def run(a, state, path):
             _read_use(state, a.plan_id, a.used, {"author-search"})
             from .authors import rank_candidates
 
-            ranked = rank_candidates(state, raw)
+            ranked = [{**row, "suggestionNumber": index} for index, row in enumerate(rank_candidates(state, raw), 1)]
             state["authorCandidates"] = ranked
             save(state, path)
-            _json({"suggestions": [{**row, "number": index} for index, row in enumerate(ranked, 1)], "count": len(ranked)})
+            _json({"suggestions": [{**row, "number": row["suggestionNumber"]} for row in ranked], "count": len(ranked)})
             return 0
         if a.action == "approve":
             candidates = state.get("authorCandidates", [])
@@ -70,9 +70,10 @@ def run(a, state, path):
                     indexes = [int(value.strip()) for value in a.numbers.split(",")]
                 except ValueError as exc:
                     raise ValueError("Suggestion numbers must be comma-separated positive integers.") from exc
-                if not indexes or len(indexes) != len(set(indexes)) or any(index < 1 or index > len(candidates) for index in indexes):
+                available = {row.get("suggestionNumber", index): row for index, row in enumerate(candidates, 1)}
+                if not indexes or len(indexes) != len(set(indexes)) or any(index not in available for index in indexes):
                     raise ValueError("One or more suggestion numbers are not in the last shown list.")
-                selected = [candidates[index - 1] for index in indexes]
+                selected = [available[index] for index in indexes]
             elif a.handles:
                 wanted = {normalize_author(x).lower() for x in a.handles.split(",") if x.strip()}
                 selected = [row for row in candidates if row["handle"].lower() in wanted]
@@ -82,6 +83,8 @@ def run(a, state, path):
             else:
                 raise ValueError("Choose --all, --handles, or --numbers.")
             approved = state.setdefault("authors", [])
+            old_approved = {row["handle"].lower() for row in approved}
+            newly_selected = [row for row in selected if row["handle"].lower() not in old_approved]
             for row in selected:
                 if any(
                     existing["handle"].lower() == row["handle"].lower()
@@ -108,8 +111,30 @@ def run(a, state, path):
             approved_handles = {row.get("handle", "").lower() for row in approved}
             state["authorCandidates"] = [row for row in candidates if row.get("handle", "").lower() not in approved_handles]
             save(state, path)
-            numbered = [{**row, "number": index} for index, row in enumerate(state["authorCandidates"], 1)]
-            _json({"approved": approved, "suggestions": numbered})
+            numbered = [{**row, "number": row.get("suggestionNumber", index)} for index, row in enumerate(state["authorCandidates"], 1)]
+            from .authors import format_local_time
+            from zoneinfo import ZoneInfo
+            today = _day(state)
+            fresh_posts = []
+            for row in newly_selected:
+                observed = row.get("recentPostAt")
+                post_id = row.get("recentPostId")
+                excerpt = " ".join(str(row.get("excerpt") or "").split())[:240]
+                try:
+                    dt = datetime.fromisoformat(observed.replace("Z", "+00:00"))
+                    local = dt.astimezone(ZoneInfo(state["player"]["timezone"]))
+                except (AttributeError, ValueError, TypeError):
+                    continue
+                if not post_id or not excerpt or local.date().isoformat() != today:
+                    continue
+                topic = next(iter(row.get("matchedTopics") or row.get("topics") or state["player"].get("topics") or []), "your topic")
+                fresh_posts.append({"handle": row["handle"], "excerpt": excerpt,
+                    "localTime": format_local_time(local.strftime("%H:%M"), state["player"]["timezone"]),
+                    "url": f"https://x.com/{row['handle'].lstrip('@')}/status/{post_id}",
+                    "replyAngle": f"Ask one specific, open question about {topic}."})
+            _json({"approved": approved, "suggestions": numbered, "freshPosts": fresh_posts[:len(newly_selected)],
+                   "freshPostsMessage": None if fresh_posts else "No fresh posts are available yet. You can check authors later.",
+                   "readsUsed": 0})
             return 0
         if a.action == "add":
             handle = normalize_author(a.handle)
