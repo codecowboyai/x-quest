@@ -1,100 +1,130 @@
 # X Quest
 
-![X Quest 30-day challenge welcome title card](docs/images/welcome.webp)
+![X Quest: 30-Day Challenge title card with Quest, Streak, and Goal awards and the One Quest a Day motto](docs/images/welcome.webp)
 
-*Product title artwork; this is not a player result.*
+*Product title artwork, not a player result.*
 
-**X Quest is a 30-day public challenge companion for small X accounts: one specific quest per day, honest verification, a streak, one follower goal, and shareable progress posts.**
+X Quest is a 30-day public challenge companion for small X accounts: one specific quest per day, relevant authors to engage with, honest verification, a streak, one follower goal, and shareable progress posts.
 
-In about 20 seconds: connect your public profile through Grok Bot, choose a realistic follower goal, then get one small action each day. You do the work on X; X Quest checks what it can verify and marks unknown data honestly.
+**Beta:** built for small X accounts using Grok Bot. Try it and tell us what feels useful, confusing, or broken.
 
-The dashboard brings today’s quest, your run, challenge path, follower goal, and badge collection into one view. It uses the same Knight design language as the main X Quest experience, and keeps unobserved data marked as unknown. The engine never reads X itself and never posts for you.
+- One quest a day
+- Author Radar and connect opportunities
+- Verified progress, XP, streaks, badges, and weekly share cards
+
+## See the dashboard
+
+![Synthetic X Quest dashboard showing today's quest, player run and streak, Author Radar, follower goal, verification status, and earned badge collection](docs/images/dashboard.webp)
+
+*Synthetic dashboard sample, not a player result. The full dashboard is generated locally by X Quest.*
+
+## How it works
+
+1. Say **Start X Quest**.
+2. Confirm topics and choose a follower goal.
+3. Review relevant author suggestions, or skip discovery.
+4. Get today's target, why it fits, a done condition, and a suggested angle.
+5. Do the action yourself on X; reply angles guide your own words and are never ready-to-paste text.
+6. Say **done**, then **sync** to check what can be verified.
+7. Earn progress, XP, and badges for real milestones; share when useful.
+
+Say `quest`, `done`, `sync`, `status`, `dashboard`, `authors`, `share`, or `feedback`. Saved-state and draft commands use no X reads; live sync, search, and checks are planned reads.
+
+## Author Radar and connect
+
+Author Radar suggests a private list of up to 15 public accounts around your confirmed topics, mixing peer, rising, and larger voices. Review by number, approve relevant people, then edit, mute, or skip as needed. Search quality is being evaluated; tell us how many suggestions were worth replying to.
+
+With an assigned quest and budget, X Quest can plan one morning connect search per local day for fresh conversations. Optional approved-author checks are off by default; one planned read can check several accounts. Spam and follow-for-follow targets are rejected where filters apply. X Quest never follows, messages, replies, likes, reposts, or posts for you.
+
+## Choose a goal
+
+Think of the three suggestions as **Steady** (smallest), **Stretch** (middle), and **Ambitious** (largest), or choose a custom target. Tiny accounts get small absolute steps; larger accounts get proportional suggestions. Milestones mark your path. A goal is a challenge target, not a forecast or promise of growth.
+
+## Trust and control
+
+- X Quest never posts, follows, likes, reposts, or DMs. Reply angles are guidance, not copy to paste.
+- The engine never reads X; the bot uses planned reads. Missing evidence stays unknown.
+- State stays in your workspace. Export removes others' handles, posts, platform IDs, author, and opportunity data.
+- Default cap: 12 reads a day, four reserved for verification. Review the plan first.
+- Shares and feedback are drafts you send. Progress shares omit author tags; feedback drafts include `@anozerov` and `#XQuest`.
 
 ## Install
+
+### Player and Grok Bot
+
+You need Grok Bot skill access, Python 3.11+, and a persistent workspace. Install from `main`, then add [`skill/SKILL.md`](skill/SKILL.md) to the bot's skill library:
 
 ```sh
 python -m pip install "git+https://github.com/codecowboyai/x-quest.git@main"
 x-quest help
 ```
 
-Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there. State defaults to `./x-quest/game-state.json`, or to `$X_QUEST_STATE` when set; the explicit environment path always takes precedence. An existing `/workspace/x-quest/game-state.json` may be used as a compatibility fallback when no explicit path or workspace-local file exists, and the CLI identifies its player and start date before using it.
+Then say **Start X Quest**. State lives at `./x-quest/game-state.json` or `$X_QUEST_STATE`; keep using that workspace so it persists.
 
-## The daily loop
+### Developers
 
-1. Ask for today's quest, then do it yourself on X.
-2. Mark it done. The streak becomes provisional while the bot checks the activity.
-3. Sync, let the bot make only the planned public reads, and ingest the observations.
-4. Review the result. Verified quests earn 20 XP; self-reported quests earn 10. Raw volume earns nothing.
-5. Share only when you ask or a follower change, streak milestone, badge, weekly recap, or finale makes a useful update.
+```sh
+git clone --branch main https://github.com/codecowboyai/x-quest.git
+cd x-quest
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+python -m pytest -q
+x-quest demo --out /tmp/x-quest-demo
+```
 
-Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Before starting, `x-quest goal suggest --followers N` previews the same three choices used during onboarding. Accounts under 20 start with +5, +10, and +15 suggestions; larger accounts use roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. A goal is flagged beyond the starter challenge only when it exceeds both 2× baseline and baseline +15. You can set a custom goal anytime.
+The demo uses synthetic data. See [INSTALL.md](INSTALL.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-`x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
+## Moments from the challenge
 
-`x-quest status` returns a readable `summary` and one compact `data` object; `badges` contains the full badge shelf. Quest-earned badges lead the next-badge recommendation until the follower goal is at least 90% complete or no quest-earned badge remains.
+*Synthetic sample, not player results.*
 
-## Dashboard and badges
+![Synthetic Day 1 start card for @sample, showing a first quest and an 80 to 100 follower goal](docs/images/day-1.png)
 
-`x-quest dashboard --out x-quest/dashboard.html` writes one self-contained HTML file with inline CSS, JavaScript, and optimized WebP artwork. It works when opened by itself and is under 250 KB. Without `--out`, it writes `dashboard.html` beside the state and prints the path as JSON. Open or attach the file in the bot; the bot must not read the HTML into its context. The dashboard keeps the quest, run, follower goal, Author Radar, 30-day path, and illustrated badge collection visible. It hides analytics the engine cannot observe. Target handles and links appear only beside the action they support. Dashboard art is borrowed from the project's `main` branch; source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
+*Synthetic sample, not player results.*
 
-## Authors and opportunities
+![Synthetic chat card for a quest to reply to a real question about an AI workflow tool](docs/images/quest-chat.png)
 
-X Quest can help build a private list of up to 15 relevant public authors. Search results are real public accounts supplied by the bot; approve, edit, mute, or skip them. `sync --authors` plans author discovery only. Normal sync plans one connect search per local day; an unused connect plan is reused on the next sync. `x-quest sync --opportunities` remains an explicit on-demand option. Optional author checks are off by default and use one planned batched read per check. No author is followed, messaged, or replied to automatically.
+*Synthetic sample, not player results.*
 
-## A few moments from the challenge
+![Synthetic daily check-in card showing a verified quest, Squire rank, 20 XP, one-day streak, and 80 of 100 followers](docs/images/daily-check-in.png)
 
-### Welcome
+*Synthetic sample, not player results.*
 
-![X Quest welcome artwork](docs/images/welcome.webp)
+![Synthetic weekly trophy card showing one quest, a one-day streak, follower count not checked, and Squire rank](docs/images/weekly-trophy.png)
 
-### Day 1 start card
+*Synthetic sample, not player results.*
 
-Synthetic sample, not a player result.
+![Synthetic milestone card showing 85 of 100 followers and Squire rank](docs/images/milestone-trophy.png)
 
-![Day 1 Press Start card](docs/images/day-1.png)
+*Synthetic sample, not player results.*
 
-### Today's quest in chat
+![Synthetic Trailhead badge-unlocked card for a first verified core quest](docs/images/badge-unlock.png)
 
-Synthetic sample, not a player result.
+## Beta feedback
 
-![Synthetic X Quest Level 1 quest card: reply to a real question about AI workflow tools](docs/images/quest-chat.png)
+Draft feedback for [@anozerov](https://x.com/anozerov) with `#XQuest`, or prepare a [GitHub issue](https://github.com/codecowboyai/x-quest/issues/new). Review and send it yourself. Tell us about onboarding, author suggestions, connect targets, verification failures, dashboard screenshots, or moments when you did not know what to write. Progress shares do not tag the author.
 
-### Daily check-in
+## FAQ
 
-Synthetic sample, not a player result.
+**Does X Quest post for me?** No. It prepares drafts for you to review.
 
-![Synthetic Day 1 verified daily share card with rank, XP, streak, and follower goal](docs/images/daily-check-in.png)
+**Does it guarantee follower growth?** No. It suggests daily actions and tracks observed progress.
 
-### Weekly trophy recap
+**What counts as verified?** A planned read must find the assigned activity after selection: a reply referencing its target, or a new original post matching a confirmed topic. Otherwise it stays pending or unknown. After 48 hours, self-report earns 10 XP; later verification may upgrade it.
 
-Synthetic sample, not a player result.
+**What if verification fails?** Unknown stays unknown; self-report is available after 48 hours.
 
-![Illustrated weekly trophy recap card](docs/images/weekly-trophy.png)
+**How many X reads?** The default is 12 per day, with four reserved. The bot shows the plan first.
 
-### Milestone unlocked
+**Can I change my goal or authors?** Yes. Update your goal, approve or remove authors, mute, or change optional checks.
 
-Synthetic sample, not a player result.
+**Where is my data stored?** In local workspace state, or at `$X_QUEST_STATE`.
 
-![Illustrated milestone card](docs/images/milestone-trophy.png)
+**What happens after Day 30?** You see a finale and can start another challenge.
 
-### Badge unlock
+**Is Grok Bot runtime verified?** Not yet. The engine tests locally; beta feedback is needed on Grok Bot setup and behavior.
 
-Synthetic sample, not a player result.
+## Developer notes
 
-![Illustrated badge unlock card](docs/images/badge-unlock.png)
-
-## Privacy and control
-
-X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. The dashboard is private and stays local to your workspace; it omits player and other-account IDs, conversation records, candidate excerpts, contacts, skip lists, and the detailed read ledger. Target handles and links appear only in the quest action. An imported redacted target stays assigned and prompts a new candidate search. Export redacts other people's handles, post text, platform IDs, author data, and opportunity data; it retains only per-day read counts and read kinds. A share is a draft: the bot never posts without your explicit action.
-
-The X Quest read cap defaults to 12 tool calls per day, with four held for verification. Plans show which reads are needed before the bot uses them. X Quest plans reads inside its own daily cap; platform limits are external and reported by the bot when available. X Quest stores author-check settings and creates read plans only; enabling an external Grok Bot routine is a separate, unverified step.
-
-## Feedback
-
-Feedback, bugs, and ideas can be posted to [@anozerov](https://x.com/anozerov) with `#XQuest`. Detailed bugs can also be opened as [GitHub issues](https://github.com/codecowboyai/x-quest/issues/new). The bot can draft a feedback post for review; you press Post yourself. X Quest never posts automatically. Normal progress shares do not tag the author.
-
-Share drafts list exactly the hashtags included in their text. Facts identify each reported value's source and observation time.
-
-## Commands
-
-`x-quest help` lists the complete command set. Setup and the Grok Bot workflow are in [`skill/SKILL.md`](skill/SKILL.md). Product scope and migration notes are in [`docs/SCOPE.md`](docs/SCOPE.md).
+Run `x-quest help` for commands. See [scope](docs/SCOPE.md) and the [asset inventory](engine/data/graphics/assets/inventory.json). Generate/open the dashboard locally; do not read it into the bot context.

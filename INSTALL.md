@@ -1,9 +1,9 @@
 # Install X Quest
 
-Install X Quest from the `lite` branch in the bot's workspace:
+Install X Quest from the `main` branch in the bot's workspace:
 
 ```sh
-python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
+python -m pip install "git+https://github.com/codecowboyai/x-quest.git@main"
 x-quest help
 ```
 
@@ -14,12 +14,12 @@ The bot must run the installed `x-quest` command from the same workspace each ti
 For local development:
 
 ```sh
-git clone --branch lite https://github.com/codecowboyai/x-quest.git
+git clone --branch main https://github.com/codecowboyai/x-quest.git
 cd x-quest
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[dev]'
-pytest
+python -m pytest -q
 ```
 
 On Windows, activate `.venv\\Scripts\\activate`. `tzdata` is installed on Windows for IANA timezone support. Run `x-quest demo --out /tmp/x-quest-demo` to inspect clearly marked synthetic output; it is never a real player result.
