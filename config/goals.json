@@ -1,0 +1,6 @@
+{
+  "assumedMonthlyGrowthRate": 0.05,
+  "assumptionNote": "Planning assumption only; not a forecast. Real 14-day pace replaces it after enough snapshots.",
+  "levelCount": 5,
+  "bossScaling": {"minMultiplier": 0.75, "maxMultiplier": 1.5, "referenceRatio": 3}
+}

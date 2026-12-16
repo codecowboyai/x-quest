@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,10 +23,33 @@ def _threshold(level: int) -> int:
 
 def _definition(level: int, mode: str) -> dict | None:
     rows = [row for row in boss_config()["bosses"] if row["level"] == level]
-    return next((row for row in rows if row["mode"] in {"*", mode}), None)
+    found=next((row for row in rows if row["mode"] in {"*", mode}), None)
+    if found: return dict(found)
+    all_rows=boss_config()["bosses"]
+    if all_rows and level>max(int(row["level"]) for row in all_rows):
+        template=next((row for row in all_rows if row["mode"] in {"*",mode}),all_rows[0])
+        result=dict(template); result["id"]=f"{template['id']}-l{level}"; result["name"]=f"{template['name']} · Gate {level}"; result["level"]=level
+        return result
+    return None
+
+
+def _scale_definition(state:dict, definition:dict)->dict:
+    cfg=boss_config().get("scaling",{}); levels=state.get("levels",[]); player=state.get("player",{})
+    ordinal=max(0,int(definition.get("level",2))-2)
+    if ordinal<len(levels):
+        previous=int(player.get("baselineFollowers") or (levels[ordinal-1] if ordinal else 10)); target=int(levels[ordinal])
+        factor=math.log(max(1.000001,target/max(1,previous)))/math.log(float(cfg.get("referenceRatio",3)))
+    else: factor=1.0
+    factor=max(float(cfg.get("minMultiplier",.75)),min(float(cfg.get("maxMultiplier",1.5)),factor))
+    result=dict(definition); result["hp"]=max(1,round(int(definition["hp"])*factor)); result["scaleMultiplier"]=round(factor,3)
+    condition=dict(definition.get("winCondition",{}))
+    if "minimum" in condition: condition["minimum"]=max(1,round(int(condition["minimum"])*factor))
+    result["winCondition"]=condition
+    return result
 
 
 def _begin(state: dict, definition: dict, day: str, capabilities: dict, attempts: int) -> dict:
+    definition=_scale_definition(state,definition)
     required = definition.get("requiresCapabilities", [])
     missing = [name for name in required if capabilities.get(name) is not True]
     hp = int(definition["hp"] * (0.8 if attempts > 3 else 1))
@@ -34,6 +58,8 @@ def _begin(state: dict, definition: dict, day: str, capabilities: dict, attempts
         "endsOn": (date.fromisoformat(day) + timedelta(days=int(boss_config()["durationDays"]) - 1)).isoformat(),
         "hp": hp, "maxHp": hp, "damageLog": [], "status": "unavailable" if missing else "active",
         "attempts": attempts,
+        "level": int(definition["level"]),
+        "definition": definition,
     }
     if missing:
         boss["unavailableCapabilities"] = missing
@@ -127,7 +153,7 @@ def apply_boss_evidence(state: dict, observation: dict) -> None:
         return
     if boss.get("status") != "active":
         return
-    definition = next((row for row in boss_config()["bosses"] if row["id"] == boss["id"]), None)
+    definition = boss.get("definition") or next((row for row in boss_config()["bosses"] if row["id"] == boss["id"]), None)
     if not definition:
         return
     for item in observation.get("activity", {}).get("items", []):
@@ -193,7 +219,7 @@ def boss_status(state: dict) -> dict:
         return result
     result = dict(boss)
     result["damageLog"] = list(result.get("damageLog", []))[-20:]
-    result["name"] = next((row["name"] for row in boss_config()["bosses"] if row["id"] == boss.get("id")), "Unknown boss")
+    result["name"] = (boss.get("definition") or {}).get("name") or next((row["name"] for row in boss_config()["bosses"] if row["id"] == boss.get("id")), "Unknown boss")
     if state.get("player",{}).get("theme")=="meme":
         try:
             mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"]["meme"]["bosses"]
@@ -201,7 +227,7 @@ def boss_status(state: dict) -> dict:
         except (OSError,ValueError,KeyError): pass
     if result.get("endsOn") and result.get("status") == "active":
         result["daysLeft"] = max(0,(date.fromisoformat(result["endsOn"])-date.today()).days+1)
-    definition=next((row for row in boss_config()["bosses"] if row["id"] == boss.get("id")),None)
+    definition=boss.get("definition") or next((row for row in boss_config()["bosses"] if row["id"] == boss.get("id")),None)
     result["levelGate"] = definition["level"] if definition else level+1
     guide={"original_post":"Verified original post","relevant_reply":"On-topic reply marked relevant","relevant_reply_10k":"Relevant reply to a verified 10K+ account","reply_back":"Conversation receives a reply","reply_back_10k":"Reply from a verified 10K+ account","conversation":"Conversation in a distinct topic","follower_gain":"Verified net follower gain"}
     damage=(definition or {}).get("damage",{})

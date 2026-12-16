@@ -87,6 +87,7 @@ def _merge_portable_state(current: dict, incoming: dict) -> dict:
     restored["contacts"] = current.get("contacts", {})
     restored["dashboardPageId"] = current.get("dashboardPageId")
     restored["budget"] = current.get("budget", {})
+    restored["usageLog"] = current.get("usageLog", [])
     restored["feedback"] = current.get("feedback", [])
     restored["lastCliError"] = current.get("lastCliError")
     return restored
@@ -394,6 +395,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("start", help="initialize or resume local state")
     _state_parser(p)
     p.add_argument("--theme", choices=["knight", "pirate", "meme"])
+    p.add_argument("--handle", help="public X handle")
+    p.add_argument("--baseline-followers", type=int, help="verified count from the built-in public profile read")
+    p.add_argument("--baseline-source", choices=["public","manual"], default="public")
+    p.add_argument("--player-id", help="public X user ID used only to match replies")
     _flavor_arguments(p)
 
     p = sub.add_parser("rest-day", help="mark one planned rest day without breaking the streak")
@@ -407,6 +412,27 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
+
+    p = sub.add_parser("usage", help="record or summarize built-in X public-read usage")
+    _state_parser(p)
+    p.add_argument("--record", action="store_true")
+    p.add_argument("--endpoint", default="")
+    p.add_argument("--items-returned", type=int, default=0)
+    p.add_argument("--reads-left-today", type=int)
+    p.add_argument("--reads-left-minute", type=int)
+    p.add_argument("--rate-limited", action="store_true")
+
+    p = sub.add_parser("goal", help="show or set the personal follower goal")
+    goal_sub=p.add_subparsers(dest="goal_command",required=True)
+    goal_show=goal_sub.add_parser("show",help="show goal suggestions and milestones")
+    _state_parser(goal_show)
+    goal_season=goal_sub.add_parser("season1",help="activate the suggested first season while keeping the final goal")
+    _state_parser(goal_season)
+    goal_set=goal_sub.add_parser("set",help="set a personal follower target")
+    _state_parser(goal_set)
+    goal_set.add_argument("target",type=int)
+    goal_set.add_argument("--accept-long-goal",action="store_true")
+    goal_set.add_argument("--baseline-followers",type=int)
 
     p = sub.add_parser("flavor", help="preview flavor lines for the selected style")
     _state_parser(p)
@@ -427,7 +453,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("render", help="render a local game card or map; never posts to X")
     _state_parser(p)
-    p.add_argument("type", choices=["quest","share","report","post","boss-encounter","boss-progress","boss-victory","boss-lost","level-up","streak","feedback-thanks","map","gallery"])
+    p.add_argument("type", choices=["quest","share","report","post","boss-encounter","boss-progress","boss-victory","goal-victory","boss-lost","level-up","streak","feedback-thanks","map","gallery"])
     p.add_argument("--out", help="output file path (for gallery, a PNG file path, not a folder)")
 
     p = sub.add_parser("help", help="show the local X Quest command guide")
@@ -511,7 +537,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "help":
-        print("X Quest: start to choose a goal and pace; missions suggests a quest; do it yourself on X; ingest verified observations; report reviews progress. The engine never posts automatically.\n\nCommands: start, status, missions, ingest, report, settings, rest-day, boss status, feedback, flavor, render, page, export, import, update, reset. Run `python -m engine.cli COMMAND --help` for command options.")
+        print("X Quest: choose a personal follower goal and pace; missions suggests a quest; do it yourself on X; ingest verified observations; report reviews progress. The engine never posts automatically.\n\nCommands: start, status, usage, goal show|set, missions, ingest, report, settings, rest-day, boss status, feedback, flavor, render, page, export, import, update, reset. Run `python -m engine.cli COMMAND --help` for command options.")
         return 0
     if args.command == "demo":
         state = run_demo(args.out)
@@ -521,16 +547,29 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "start":
         is_new = not path.exists()
         state = load_state(path)
+        if args.handle: state["player"]["handle"]=args.handle if args.handle.startswith("@") else "@"+args.handle
+        if args.player_id: state["player"]["id"]=args.player_id
+        if getattr(args,"baseline_followers",None) is not None:
+            if args.baseline_followers<0: raise SystemExit("Baseline followers cannot be negative.")
+            baseline_at=utc_iso()
+            state["player"].update({"baselineFollowers":args.baseline_followers,"baselineAt":baseline_at,"baselineSource":args.baseline_source})
+            from zoneinfo import ZoneInfo
+            baseline_day=datetime.fromisoformat(baseline_at.replace("Z","+00:00")).astimezone(ZoneInfo(state["player"].get("timeZone","UTC"))).date().isoformat()
+            if not any(row.get("observedAt")==baseline_at for row in state.setdefault("snapshots",[])):
+                state["snapshots"].append({"id":f"baseline:{baseline_at}","localDate":baseline_day,"observedAt":baseline_at,"followers":args.baseline_followers,"coverage":"verified","source":args.baseline_source})
         if args.theme:
             state["player"]["theme"] = args.theme
         flavor_settings, preview = _configure_flavor(state, args, interactive=is_new and sys.stdin.isatty())
-        if is_new or any(getattr(args, name, None) is not None for name in ("theme","tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")):
+        if is_new or args.handle or args.player_id or getattr(args,"baseline_followers",None) is not None or any(getattr(args, name, None) is not None for name in ("theme","tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")):
             save_state(state, path)
         if is_new:
             print(f"Initialized local X Quest state: {path}")
         else:
             print(f"Resumed local X Quest state: {path}")
-        print(json.dumps({"theme":state["player"]["theme"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
+        from .goals import suggestions
+        base=state["player"].get("baselineFollowers")
+        from .goals import config as goals_config
+        print(json.dumps({"theme":state["player"]["theme"],"baselineFollowers":base,"baselineSource":state["player"].get("baselineSource"),"goalSuggestions":suggestions(base) if base is not None else [],"assumedMonthlyGrowthRatePct":round(goals_config()["assumedMonthlyGrowthRate"]*100,1),"growthAssumption":goals_config()["assumptionNote"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "rest-day":
         state = load_state(path)
@@ -584,6 +623,42 @@ def _main(argv: list[str] | None = None) -> int:
         print(f"Removed local game state at {path}")
         return 0
     state = load_state(path)
+    if args.command == "usage":
+        now=datetime.now(timezone.utc); cutoff=now-timedelta(days=30)
+        rows=[r for r in state.get("usageLog",[]) if datetime.fromisoformat(r["timestamp"].replace("Z","+00:00"))>=cutoff]
+        if args.record:
+            if not args.endpoint or args.items_returned<0 or (args.reads_left_today is not None and args.reads_left_today<0) or (args.reads_left_minute is not None and args.reads_left_minute<0): raise SystemExit("Provide an endpoint and non-negative usage counts.")
+            nowstr=utc_iso(); rows.append({"timestamp":nowstr,"endpoint":args.endpoint[:80],"itemsReturned":args.items_returned,"readsLeftToday":args.reads_left_today,"readsLeftMinute":args.reads_left_minute,"rateLimited":bool(args.rate_limited)})
+            state["usageLog"]=rows[-1000:]; save_state(state,path)
+        state["usageLog"]=rows[-1000:]; save_state(state,path)
+        from zoneinfo import ZoneInfo
+        today=datetime.now(ZoneInfo(state.get("player",{}).get("timeZone","UTC"))).date().isoformat(); daily=[r for r in rows if datetime.fromisoformat(r["timestamp"].replace("Z","+00:00")).astimezone(ZoneInfo(state.get("player",{}).get("timeZone","UTC"))).date().isoformat()==today]
+        print(json.dumps({"readsToday":len(daily),"dailyBudget":int(state.get("budget",{}).get("hardLimit",12)),"accountReadsLeftToday":daily[-1]["readsLeftToday"] if daily else None,"accountDailyLimit":1000,"readsLeftThisMinute":daily[-1]["readsLeftMinute"] if daily else None,"rateLimitErrorsToday":sum(r["rateLimited"] for r in daily),"cost":"$0 (free built-in reads)","accountLimitNote":"The 1,000/day limit is per user and shared with other bots; this is only the last remaining value observed."},indent=2))
+        return 0
+    if args.command == "goal":
+        from .goals import suggestions,milestones,estimated_months,season_one_target,recalibrated_milestones,recalibration
+        player=state["player"]; base=args.baseline_followers if args.goal_command=="set" and args.baseline_followers is not None else player.get("baselineFollowers")
+        if base is None: raise SystemExit("Set a verified or manually reported baseline first; X Quest never assumes a follower count.")
+        if args.goal_command=="show":
+            target=player.get("finalGoal") or player.get("followerTarget")
+            print(json.dumps({"baseline":base,"goal":player.get("followerTarget") or target,"finalGoal":player.get("finalGoal"),"suggestions":suggestions(base),"milestones":state.get("levels",[]),"recalibration":recalibration(state.get("snapshots",[]),base,player.get("followerTarget") or target) if target else {"ready":False},"assumedMonthlyGrowthRatePct":round(__import__('engine.goals',fromlist=['config']).config()["assumedMonthlyGrowthRate"]*100,1),"assumption":"Estimated duration assumes the monthly growth rate in config/goals.json; real pace replaces it after 14 days."},indent=2)); return 0
+        if args.goal_command=="season1":
+            final=player.get("finalGoal")
+            if not final: raise SystemExit("Choose a final goal before starting Season 1.")
+            current=max((r["followers"] for r in state.get("snapshots",[]) if isinstance(r.get("followers"),int)),default=base)
+            season=season_one_target(current,final); state["player"].update({"baselineFollowers":current,"baselineAt":state.get("snapshots",[])[-1].get("observedAt") if state.get("snapshots") else utc_iso(),"baselineSource":"snapshot","followerTarget":season,"goalReachedAt":None})
+            state["levels"]=milestones(current,season)
+            save_state(state,path); print(json.dumps({"seasonTarget":season,"finalGoal":final,"seasonBaseline":current,"milestones":state["levels"],"season":"Season 1"},indent=2)); return 0
+        target=args.target
+        if target<=base or target>10_000_000: raise SystemExit("Goal must be above baseline and no greater than 10,000,000.")
+        months=estimated_months(base,target)
+        if months>12 and not args.accept_long_goal: raise SystemExit((f"Long journey warning: estimated {months:.1f} months. Confirm with --accept-long-goal." if months<=36 else f"Strong warning: estimated {months:.1f} months. Suggested Season 1 target: {season_one_target(base,target)}. Keep the final goal with --accept-long-goal."))
+        ladder=milestones(base,target)
+        current=max((r["followers"] for r in state.get("snapshots",[]) if isinstance(r.get("followers"),int)),default=base)
+        prior=state.get("levels",[]); state["player"]["baselineFollowers"]=base; state["player"]["finalGoal"]=target; state["player"]["followerTarget"]=target
+        state["levels"]=recalibrated_milestones(base,target,current,prior) if prior and current<target else prior if prior else ladder
+        state["player"]["goalReachedAt"]=next((row.get("localDate") for row in reversed(state.get("snapshots",[])) if current>=target),None)
+        save_state(state,path); print(json.dumps({"goal":target,"estimatedMonths":round(months,1),"milestones":state["levels"],"currentFollowers":current,"victoryReached":current>=target,"seasonSuggestion":season_one_target(base,target) if months>36 else None},indent=2)); return 0
     if hasattr(args, "date") and args.date is None:
         from zoneinfo import ZoneInfo
         args.date = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
@@ -620,11 +695,13 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "render":
         from .bosses import boss_status
         from .rendering import map_data_for_state
-        from graphics.render_card import (render_boss_encounter,render_boss_progress,render_boss_victory,render_boss_lost,render_level_up,render_streak,render_feedback_thanks,render_map,render_quest,render_report,render_share,render_post_alert,render_gallery)
+        from graphics.render_card import (render_boss_encounter,render_boss_progress,render_boss_victory,render_goal_victory,render_boss_lost,render_level_up,render_streak,render_feedback_thanks,render_map,render_quest,render_report,render_share,render_post_alert,render_gallery)
         destination=Path(args.out or ("/workspace/x-quest/output/gallery/contact-sheet.png" if args.type=="gallery" else f"/workspace/x-quest/output/{args.type}.png"))
         if args.type == "gallery":
             render_gallery(destination)
-            print(f"Rendered card gallery: {destination.resolve()}")
+            from .dashboard import render_dashboard_gallery
+            dashboard_gallery=render_dashboard_gallery(destination.with_name("dashboard-gallery.html"))
+            print(f"Rendered card gallery: {destination.resolve()}\nRendered dashboard gallery: {dashboard_gallery.resolve()}")
             return 0
         boss_data=boss_status(state)
         from zoneinfo import ZoneInfo
@@ -635,7 +712,7 @@ def _main(argv: list[str] | None = None) -> int:
         fixture=json.loads(fixture_path.read_text(encoding="utf-8"))
         player={**fixture.get("player",{}),**state.get("player",{}),"level":state.get("level",1)}
         payload={**fixture,"player":player,"level":state.get("level",1),"streak":state.get("streak",{}),"boss":boss_data,"xp":state.get("xp",0)}
-        renderers={"quest":render_quest,"report":render_report,"share":render_share,"post":render_post_alert,"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"boss-lost":render_boss_lost,"level-up":render_level_up,"streak":render_streak,"feedback-thanks":render_feedback_thanks,"map":render_map}
+        renderers={"quest":render_quest,"report":render_report,"share":render_share,"post":render_post_alert,"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"goal-victory":render_goal_victory,"boss-lost":render_boss_lost,"level-up":render_level_up,"streak":render_streak,"feedback-thanks":render_feedback_thanks,"map":render_map}
         if args.type == "post":
             payload=json.loads((ROOT/"fixtures/demo/post-alert.json").read_text(encoding="utf-8")); payload["player"].update(player)
         elif args.type == "feedback-thanks": payload={"player":player}
@@ -645,6 +722,11 @@ def _main(argv: list[str] | None = None) -> int:
             wins=[row for row in state.get("awardLedger",{}).values() if row.get("kind")=="boss-win" and row.get("localDay")==today]
             if not wins: raise SystemExit("No verified level unlock is recorded for today.")
             win=wins[-1]; payload.update({"level":win.get("level"),"boss":{"id":win.get("bossId"),"name":boss_data.get("name")},"nextGoal":"Continue with the next level's verified quest."})
+        elif args.type == "goal-victory":
+            goal=state.get("player",{}).get("finalGoal") or state.get("player",{}).get("followerTarget")
+            current=max((row["followers"] for row in state.get("snapshots",[]) if isinstance(row.get("followers"),int)),default=None)
+            if not isinstance(goal,int) or not isinstance(current,int) or current<goal: raise SystemExit("The saved follower goal has not been reached in a verified snapshot.")
+            payload={"player":player,"goal":{"target":goal,"current":current,"reachedOn":state.get("snapshots",[])[-1].get("localDate") if state.get("snapshots") else None}}
         elif args.type == "boss-lost" and (state.get("boss") or {}).get("status")!="lost":
             raise SystemExit("No lost boss is recorded; the card only represents a real boss outcome.")
         today = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
@@ -729,6 +811,7 @@ def _main(argv: list[str] | None = None) -> int:
         streak_card=None
         boss_lost_card=None
         feedback_thanks_card=None
+        goal_victory_card=None
         output_dir=path.parent/"output"
         from .scoring import _streak
         streak_snapshot=_streak(state,args.date)
@@ -747,6 +830,12 @@ def _main(argv: list[str] | None = None) -> int:
             feedback_thanks_card=output_dir/f"feedback-thanks-{args.date}.png"
             render_feedback_thanks({"player":state.get("player",{})},feedback_thanks_card)
             feedback_thanks_card=str(feedback_thanks_card)
+        if state.get("player",{}).get("goalReachedAt")==args.date:
+            from graphics.render_card import render_goal_victory
+            current=max((row["followers"] for row in state.get("snapshots",[]) if isinstance(row.get("followers"),int)),default=None)
+            goal_victory_card=output_dir/f"goal-victory-{args.date}.png"
+            render_goal_victory({"player":state.get("player",{}),"goal":{"target":state["player"].get("followerTarget"),"current":current,"reachedOn":args.date}},goal_victory_card)
+            goal_victory_card=str(goal_victory_card)
         last_boss=state.get("boss") or {}
         level_up_today=any(row.get("kind")=="boss-win" and row.get("localDay")==args.date for row in state.get("awardLedger",{}).values())
         if date.fromisoformat(args.date).weekday()==0 or level_up_today or last_boss.get("status")=="won" and last_boss.get("wonOn")==args.date:
@@ -765,7 +854,9 @@ def _main(argv: list[str] | None = None) -> int:
         flavor_text = _flavor_line(state, _flavor_events_for_state(state, args.date), args.date)
         if flavor_text:
             save_state(state, path)
-        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"levelUpCard":level_up_card,"streakCard":streak_card,"bossLostCard":boss_lost_card,"feedbackThanksCard":feedback_thanks_card,"flavor":flavor_text},indent=2))
+        latest=max((row for row in state.get("snapshots",[]) if row.get("localDate","")<=args.date),key=lambda row:(row.get("localDate",""),row.get("observedAt","")),default=None)
+        active_goal=state.get("player",{}).get("followerTarget") or state.get("player",{}).get("finalGoal")
+        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"followers":latest.get("followers") if latest else None,"goalTarget":active_goal,"finalGoal":state.get("player",{}).get("finalGoal"),"milestones":state.get("levels",[]),"offerNewSeason":bool(goal_victory_card),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"levelUpCard":level_up_card,"streakCard":streak_card,"bossLostCard":boss_lost_card,"feedbackThanksCard":feedback_thanks_card,"goalVictoryCard":goal_victory_card,"flavor":flavor_text},indent=2))
     elif args.command == "settings":
         player = state["player"]
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])
@@ -871,6 +962,7 @@ def _main(argv: list[str] | None = None) -> int:
         portable.pop("contacts", None)
         portable["dashboardPageId"] = None
         portable.pop("budget", None)
+        portable.pop("usageLog", None)
         portable.pop("feedback", None)
         portable.pop("lastCliError", None)
         _write_json(Path(args.out), portable)
@@ -882,6 +974,12 @@ def _main(argv: list[str] | None = None) -> int:
         fixture["player"]["handle"] = state["player"].get("handle", "")
         fixture["player"]["theme"] = state["player"].get("theme", "knight")
         fixture["player"]["timeZone"] = state["player"].get("timeZone", "UTC")
+        fixture["player"]["followerTarget"] = state["player"].get("followerTarget") or state["player"].get("finalGoal")
+        fixture["player"]["levels"] = state.get("levels", [])
+        snapshots=sorted(state.get("snapshots",[]),key=lambda row:(row.get("observedAt",""),row.get("localDate","")))
+        latest=snapshots[-1] if snapshots else None
+        previous=snapshots[-2] if len(snapshots)>1 else None
+        fixture["follower"]={"current":latest.get("followers") if latest else None,"target":fixture["player"]["followerTarget"],"change":latest.get("followers")-previous.get("followers") if latest and previous and isinstance(latest.get("followers"),int) and isinstance(previous.get("followers"),int) else None}
         if args.type != "post":
             fixture["xp"]["current"] = state["xp"]
             fixture["badge"]["id"] = args.badge

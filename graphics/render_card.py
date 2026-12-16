@@ -18,6 +18,15 @@ MANIFEST_PATH = ROOT / "graphics/assets/manifest.json"
 _ACTIVE_MODE = ContextVar("xquest_graphics_mode", default="knight")
 
 
+def _compact_number(value):
+    if not isinstance(value,int): return "—"
+    for divisor,suffix in ((1_000_000,"M"),(1_000,"K")):
+        if abs(value)>=divisor:
+            amount=round(value/divisor,1)
+            return f"{amount:g}{suffix}"
+    return str(value)
+
+
 @lru_cache(maxsize=1)
 def _manifest() -> dict:
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -544,10 +553,12 @@ def render_report(data: dict, out: str | Path) -> Path:
     _text(draw,((x+30)*s,(y+105)*s),completed_label,_font(23*s,True),p["text"])
     _text(draw,((x+30)*s,(y+154)*s),"Verified activity earns rewards; follower change is not attributed to a quest.",_font(16*s),p["muted"],max_width=(w-60)*s,max_lines=2)
     follower_change = (data.get("follower") or {}).get("change")
-    follower_label = f"{follower_change:+,}" if isinstance(follower_change, int) else "—"
+    follower = data.get("follower") or {}
+    count=follower.get("current"); target=follower.get("target")
+    follower_label = f"{_compact_number(count)} / {_compact_number(target)}" if isinstance(count,int) and isinstance(target,int) else "—"
     streak_data = data.get("streak") or {}
     streak_value = _optional_number(streak_data.get("current"))
-    for key,label,value in (("streak","STREAK",streak_value),("follower","FOLLOWER CHANGE",follower_label)):
+    for key,label,value in (("streak","STREAK",streak_value),("follower","FOLLOWERS / GOAL",follower_label)):
         _panel(draw,b[key],p,s);x,y,w,h=b[key];_text(draw,(x*s+24*s,y*s+17*s),label,_font(14*s,True),p["muted"]);_text(draw,(x*s+24*s,y*s+45*s),str(value),_font(27*s,True),p["accent"])
     badge=data.get("badge")
     if badge:
@@ -666,6 +677,20 @@ def render_boss_victory(data: dict, out: str | Path) -> Path:
     return _finish(image,out,tuple(manifest["cards"]["boss-victory"]["size"]))
 
 
+def render_goal_victory(data: dict, out: str | Path) -> Path:
+    player=data.get("player") if isinstance(data.get("player"),dict) else {}
+    image,draw,p,boxes,s,manifest=_canvas("boss-victory",_theme(data,player))
+    def put(name,value,size=25,color=None):
+        x,y,w,h=boxes[name]; _text(draw,(x*s,y*s),str(value),_font(size*s,True),color or p["text"],w*s,max_lines=2)
+    x,y,w,h=boxes["badge"]; draw.ellipse((x*s,y*s,(x+w)*s,(y+h)*s),fill=(*p["accent"],245),outline=(*p["success"],255),width=5*s)
+    draw=ImageDraw.Draw(image,"RGBA"); goal=data.get("goal") if isinstance(data.get("goal"),dict) else {}
+    target=goal.get("target"); target_text=f"{_compact_number(target)} followers" if isinstance(target,int) else "Goal complete"
+    put("headline","FOLLOWER GOAL REACHED",31,p["accent"]); put("name",target_text,30)
+    put("level","Season complete",24,p["success"]); put("handle",player.get("handle") or "—",20,p["muted"]); put("date",goal.get("reachedOn") or "—",20,p["muted"])
+    put("days",f"Next season starts at {goal.get('current','—')} followers",19,p["muted"]); put("footer","X Quest · keep building at your pace",16,p["muted"])
+    return _finish(image,out,tuple(manifest["cards"]["boss-victory"]["size"]))
+
+
 def _mode_text(mode: str) -> dict:
     try:
         return json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"].get(mode,{})
@@ -767,7 +792,7 @@ def render_map(data: dict, out: str | Path) -> Path:
     player=data.get("player") if isinstance(data.get("player"),dict) else {}
     mode=_theme(data, player)
     image,draw,p,boxes,s,manifest=_canvas("map",mode)
-    cfg=manifest["map"]; nodes=cfg["nodes"]; points=cfg["path"]
+    cfg=manifest["map"]; nodes=(data.get("map") or {}).get("nodes") or cfg["nodes"]; points=(data.get("map") or {}).get("path") or cfg["path"]
     mode_text=_mode_text(mode)
     level=int(data.get("level",1) or 1); boss=data.get("boss") if isinstance(data.get("boss"),dict) else {}
     active=boss.get("status")=="active"; day=data.get("dayNumber")
@@ -782,7 +807,7 @@ def render_map(data: dict, out: str | Path) -> Path:
                 line((a[0]+dx*t0,a[1]+dy*t0),(a[0]+dx*t1,a[1]+dy*t1),(*p["muted"],105),4*s)
     for node in nodes:
         nlevel=node["level"]; x,y=node["x"]*s,node["y"]*s
-        status="cleared" if nlevel<level else "current" if nlevel==level else "boss-active" if active and nlevel==level+1 else "locked"
+        status=node.get("state") or ("cleared" if nlevel<level else "current" if nlevel==level else "boss-active" if active and nlevel==level+1 else "locked")
         radius=int(cfg.get("nodeRadius",43))*s
         if status=="current":
             draw.ellipse((x-radius*1.55,y-radius*1.55,x+radius*1.55,y+radius*1.55),outline=(*p["accent"],110),width=7*s)
@@ -802,7 +827,9 @@ def render_map(data: dict, out: str | Path) -> Path:
         else:
             label=str(level) if status=="current" else "!"
             _text(draw,(x-12*s,y-19*s),label,_font(25*s,True),p["onAccent"],max_width=28*s,max_lines=1)
-        node_label=node["label"]
+        node_label=node.get("label",str(node.get("milestone",'')))
+        try: node_label=_compact_number(int(node_label))
+        except (TypeError,ValueError): pass
         if mode=="meme" and node.get("bossId"):
             node_label=mode_text.get("bosses",{}).get(node["bossId"],{}).get("name",node_label)
         _text(draw,(x-110*s,y+54*s),node_label,_font(17*s),p["text"],220*s,max_lines=2,spacing=2*s)
@@ -826,7 +853,7 @@ def render_map(data: dict, out: str | Path) -> Path:
     if level_box:
         icon=_level_icon(mode,level,(72*s,72*s)); image.alpha_composite(icon,(level_box[0]*s,level_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(level_box[0]*s,level_box[1]*s),icon); draw=ImageDraw.Draw(image,"RGBA")
     xp=data.get("xp"); followers=data.get("followers"); goal=data.get("followerGoal")
-    footer=f"XP {xp if isinstance(xp,int) else '—'}  ·  FOLLOWERS {followers if isinstance(followers,int) else '—'} to {goal if isinstance(goal,int) else '—'}"
+    footer=f"XP {xp if isinstance(xp,int) else '—'}  ·  FOLLOWERS {_compact_number(followers)} to {_compact_number(goal)}"
     fx,fy,fw,fh=boxes["footer"]
     _text(draw,(fx*s,fy*s),footer,_font(19*s),p["muted"],fw*s,max_lines=1)
     return _finish(image,out,tuple(manifest["cards"]["map"]["size"]))

@@ -14,8 +14,8 @@ import threading
 from typing import Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SCHEMA_VERSION = 4
-GAME_VERSION = "0.5.1"
+SCHEMA_VERSION = 5
+GAME_VERSION = "0.6.0"
 DEFAULT_STATE_PATH = Path("/workspace/x-quest/game-state.json")
 _thread_locks: dict[str, threading.RLock] = {}
 _thread_locks_guard = threading.Lock()
@@ -63,6 +63,11 @@ def new_state(
             "theme": theme,
             "timeZone": time_zone,
             "followerTarget": None,
+            "finalGoal": None,
+            "baselineFollowers": None,
+            "baselineAt": None,
+            "baselineSource": None,
+            "goalReachedAt": None,
             "targetDate": None,
             "largeAccountThreshold": 10000,
         },
@@ -74,6 +79,8 @@ def new_state(
         "feedback": [],
         "lastCliError": None,
         "snapshots": [],
+        "levels": [],
+        "usageLog": [],
         "dailyRecords": {},
         "awardLedger": {},
         "achievements": [],
@@ -138,6 +145,8 @@ def validate_state(state: dict) -> None:
     for key in ("awardLedger", "contacts", "budget", "streak"):
         if not isinstance(state[key], dict):
             raise StateError(f"{key} must be an object.")
+    if not isinstance(state.get("usageLog", []), list) or not isinstance(state.get("levels", []), list):
+        raise StateError("usageLog and levels must be arrays.")
 
 
 @contextmanager
@@ -223,7 +232,7 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
     if version == target_version == SCHEMA_VERSION:
         validate_state(state)
         return deepcopy(state)
-    if version not in {0, 1, 2, 3} or target_version != SCHEMA_VERSION:
+    if version not in {0, 1, 2, 3, 4} or target_version != SCHEMA_VERSION:
         raise StateError(f"No safe migration from schema {version} to {target_version}.")
     migrated = new_state()
     migrated.update(state)
@@ -235,6 +244,19 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
             migrated[key] = deepcopy(value)
     migrated["schemaVersion"] = SCHEMA_VERSION
     migrated["gameVersion"] = GAME_VERSION
+    migrated.setdefault("levels", [])
+    migrated.setdefault("usageLog", [])
+    player=migrated["player"]
+    snapshots=sorted((r for r in migrated.get("snapshots",[]) if isinstance(r.get("followers"),int)),key=lambda r:(r.get("localDate",""),r.get("observedAt","")))
+    if player.get("baselineFollowers") is None and snapshots:
+        player["baselineFollowers"]=snapshots[0]["followers"]
+        player["baselineAt"]=snapshots[0].get("observedAt")
+        player["baselineSource"]="snapshot"
+    target=player.get("finalGoal") or player.get("followerTarget")
+    if target and not migrated["levels"] and player.get("baselineFollowers") is not None:
+        from .goals import milestones
+        try: migrated["levels"]=milestones(player["baselineFollowers"],target)
+        except ValueError: migrated["levels"]=[]
     migrated["settings"] = {**defaults["settings"], **(state.get("settings") or {})}
     migrated["settings"]["flavor"] = {**defaults["settings"]["flavor"], **((state.get("settings") or {}).get("flavor") or {})}
     migrated["flavor"] = {**defaults["flavor"], **(state.get("flavor") or {})}

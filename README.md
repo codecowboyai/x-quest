@@ -51,12 +51,24 @@ Meme-mode extra awards include **Touched Grass** (one planned rest day while pre
 |---|---|
 | Quest, report, post alert, share | `render quest`, `render report`, `render post`, `render share` |
 | Boss encounter, progress, victory, escaped | `render boss-encounter`, `render boss-progress`, `render boss-victory`, `render boss-lost` |
-| Level up, streak, feedback thanks | `render level-up`, `render streak`, `render feedback-thanks` |
+| Level up, streak, feedback thanks, follower goal victory | `render level-up`, `render streak`, `render feedback-thanks`, `render goal-victory` |
 | Map, full gallery | `render map`, `render gallery` |
 
 Reports also create milestone cards for 3, 7, 14, 30, 50, and 100-day streaks, record a boss-loss card on its recorded date, and show a generic feedback thank-you card only on the date a draft is created.
 
-Cards are local drafts and are never posted. `report` attaches a level-up card only on a day with a verified level unlock. `render gallery` writes `/workspace/x-quest/output/gallery/contact-sheet.png`. See [the art brief](docs/art-brief.md) for production prompts and [ASSETS.md](ASSETS.md) for placeholder/final status.
+Cards are local drafts and are never posted. `report` attaches a level-up card only on a day with a verified level unlock. `render gallery` writes `/workspace/x-quest/output/gallery/contact-sheet.png` and a `dashboard-gallery.html` with full/empty desktop and mobile examples in all three modes. See [the art brief](docs/art-brief.md) for production prompts and [ASSETS.md](ASSETS.md) for placeholder/final status.
+
+## Dashboard stats and X read usage
+
+The dashboard leads with followers versus the player’s active goal, a seven-day gain, an estimated goal date when at least three snapshots show positive pace, reply-back rate, and the current/best streak. The follower chart marks activity, planned rest days, and boss wins; its range switches between 30 days and the full available history. Activity counts, post views/likes, the top three posts, reply-back accounts, and best-time guidance stay in the collapsed **More stats** section. Missing data appears as “—”. Post metrics are descriptive; they never award XP. X returns lifetime-to-date impression counts, so the dashboard labels them “views so far.”
+
+The engine aggregates only saved daily records and follower snapshots. Each sync should save the returned public metrics and a new follower snapshot through `ingest`. To log each built-in X read, run `python -m engine.cli usage --record --endpoint get_users_by_username --items-returned 1`; omit either remaining-count flag when the read response does not report it. Add `--rate-limited` for a 429. `python -m engine.cli usage` prints the same usage summary. The account-wide 1,000/day limit is shared with other bots; X Quest reports only the latest remaining count it observed. Usage history expires after 30 days and is excluded from portable exports. The listed cost is always `$0 (free built-in reads)`.
+
+## Choosing your goal
+
+At onboarding, use Grok Bot’s built-in public profile read to verify the handle and `public_metrics.followers_count`, then pass the observed count and public user ID to `start --handle @name --baseline-followers N --player-id ID`. The CLI records a dated baseline snapshot. If the read fails, ask the player for their current follower count and pass `--baseline-source manual`; never guess. Goal suggestions use roughly 3×, 10×, 50×, and 500× the baseline, with an assumed monthly growth rate from `config/goals.json`. That rate is a planning assumption; real 14-day pace replaces it when enough snapshots exist.
+
+Use `goal show`, `goal set TARGET`, and `goal season1`. Targets must exceed the baseline and stay at or below 10,000,000. Estimates over 12 months warn; over 36 months offer a shorter first season. Confirm a long target with `--accept-long-goal`. A target change backs up state, keeps completed bosses and badges, and freezes milestones already reached. Seasons start from the latest follower snapshot and retain the final goal. These choices never change effort-based missions or award XP for follower/reply volume.
 
 ## Feedback
 
@@ -87,7 +99,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Source tag: [`v0.5.1`](https://github.com/codecowboyai/x-quest/tree/v0.5.1) is current and supersedes [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0), [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
+Source tag: [`v0.6.0`](https://github.com/codecowboyai/x-quest/tree/v0.6.0) is current and supersedes [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0), [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). The previous v0.5.1 source tag is superseded. No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 

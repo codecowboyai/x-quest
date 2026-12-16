@@ -13,7 +13,7 @@ from .rendering import map_data_for_state
 from .bosses import boss_status
 
 PAYLOAD_VERSION = 1
-DEFAULT_MAX_BYTES = 60_000
+DEFAULT_MAX_BYTES = 65_536
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -34,6 +34,105 @@ def safe_evidence_url(value: str | None) -> str | None:
 def _json_bytes(payload: dict) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
+
+def _day_markers(state:dict, day:str)->list[str]:
+    row=state.get("dailyRecords",{}).get(day,{})
+    markers=[]
+    if any(p.get("type") in {"original","reply","repost","quote"} for p in row.get("postMetrics",[])): markers.append("posted")
+    if row.get("restDay"): markers.append("rested")
+    if any(event.get("kind")=="boss-win" and event.get("localDay")==day for event in state.get("awardLedger",{}).values()): markers.append("boss beaten")
+    return markers
+
+
+def _stats(state:dict, latest_day:str)->dict:
+    from .goals import projection
+    records=state.get("dailyRecords",{}); snaps=sorted(state.get("snapshots",[]),key=lambda r:(r.get("localDate",""),r.get("observedAt","")))
+    now=date.fromisoformat(latest_day); start30=now-timedelta(days=29); start7=now-timedelta(days=6)
+    valid=[s for s in snaps if isinstance(s.get("followers"),int)]
+    last=valid[-1] if valid else None
+    seven=[s for s in valid if date.fromisoformat(s["localDate"])>=start7]
+    base=next((s for s in valid if date.fromisoformat(s["localDate"])<=now-timedelta(days=7)),valid[0] if valid else None)
+    elapsed=(date.fromisoformat(last["localDate"])-date.fromisoformat(base["localDate"])).days if last and base else 0
+    gain=round((last["followers"]-base["followers"])*7/elapsed) if last and base and elapsed>0 else None
+    player=state.get("player",{}); target=player.get("followerTarget") or player.get("finalGoal")
+    proj=projection(valid)
+    if last and isinstance(target,int): proj["projectedDate"] = None if (proj.get("averageDaily") or 0)<=0 or target<=last["followers"] else (date.fromisoformat(last["localDate"])+timedelta(days=__import__('math').ceil((target-last["followers"])/proj["averageDaily"]))).isoformat()
+    replies=[p for d,r in records.items() for p in r.get("postMetrics",[]) if p.get("type")=="reply" and start7<=date.fromisoformat(p["createdAt"][:10])<=now]
+    reply_ids={p["id"] for p in replies}; back_ids=set()
+    player_id=str(player.get("id") or "")
+    own_ids={p["id"] for r in records.values() for p in r.get("postMetrics",[]) if p.get("type") in {"original","reply"}}
+    people={}; top_posts=[]; views_total=likes_total=views_reply=views_original=cnt_reply=cnt_original=0; week_views=week_likes=0
+    today_counts={}; week_counts={}; all_counts={}; heat=[]; days30=[]
+    activity_known={"today":False,"last7Days":False,"sinceStart":False}
+    for d,r in sorted(records.items()):
+        try: day=date.fromisoformat(d)
+        except ValueError: continue
+        # Metrics can be observed repeatedly; keep the latest snapshot per post for aggregates.
+        latest_by_id={}
+        for row in r.get("postMetrics",[]):
+            if row.get("id") not in latest_by_id or row.get("observedAt","")>latest_by_id[row.get("id")].get("observedAt",""): latest_by_id[row.get("id")]=row
+        metrics=list(latest_by_id.values()); counts={"posts":0,"replies":0,"repostsQuotes":0}
+        for p in metrics:
+            kind=p.get("type"); bucket="posts" if kind=="original" else "replies" if kind=="reply" else "repostsQuotes" if kind in {"repost","quote"} else None
+            if bucket: counts[bucket]+=1
+            m=p.get("publicMetrics",{}); views=m.get("impression_count"); likes=m.get("like_count")
+            if start7<=day<=now:
+                if isinstance(views,int): week_views+=views
+                if isinstance(likes,int): week_likes+=likes
+            if isinstance(views,int):
+                views_total+=views
+                if start7<=day<=now:
+                    views_reply+=views if kind=="reply" else 0; cnt_reply+=1 if kind=="reply" else 0
+                    views_original+=views if kind=="original" else 0; cnt_original+=1 if kind=="original" else 0
+                if start7<=day<=now and p.get("url","").startswith("https://x.com/"):
+                    top_posts.append({"id":p["id"],"text":p.get("text","")[:160],"views":views,"likes":likes,"url":p["url"],"createdAt":p["createdAt"]})
+            if isinstance(likes,int): likes_total+=likes
+        # Included reply-backs must target the player and reference one of the player's posts.
+        for p in metrics:
+            if p.get("type")=="reply_received" and p.get("inReplyToUserId")==player_id:
+                if any(ref.get("type")=="replied_to" and ref.get("id") in own_ids for ref in p.get("referencedTweets",[])):
+                    matched=next((ref.get("id") for ref in p.get("referencedTweets",[]) if ref.get("type")=="replied_to" and ref.get("id") in reply_ids),None)
+                    if matched and start7<=date.fromisoformat(p["createdAt"][:10])<=now: back_ids.add(matched)
+                    if now-timedelta(days=29)<=day<=now:
+                        handle=p.get("authorHandle")
+                        if handle: people[handle]=people.get(handle,0)+1
+        saved=r.get("activityStats") or {}
+        if saved:
+            counts={"posts":saved.get("originalPosts"),"replies":saved.get("repliesSent"),"repostsQuotes":(saved.get("reposts",0)+saved.get("quotes",0)) if "reposts" in saved or "quotes" in saved else None}
+        elif not metrics: counts={k:None for k in counts}
+        for k,v in counts.items():
+            if v is not None:
+                all_counts[k]=all_counts.get(k,0)+v; activity_known["sinceStart"]=True
+                if day>=start7: week_counts[k]=week_counts.get(k,0)+v; activity_known["last7Days"]=True
+                if d==now: today_counts[k]=v; activity_known["today"]=True
+        if start30<=day<=now:
+            activity=sum(v for v in counts.values() if isinstance(v,int)) if any(isinstance(v,int) for v in counts.values()) else None; heat.append({"date":d,"count":activity}); days30.append(d)
+    activity_days=len({r.get("localDate",d) for d,r in records.items() if r.get("coverage")=="verified"})
+    from zoneinfo import ZoneInfo
+    zone=ZoneInfo(player.get("timeZone","UTC"))
+    post_days=[date.fromisoformat(d) for d,r in records.items() if r.get("postMetrics")]
+    best_time=None
+    if len(post_days)>=14:
+        hours={}
+        for r in records.values():
+            for p in r.get("postMetrics",[]):
+                try: h=datetime.fromisoformat(p["createdAt"].replace("Z","+00:00")).astimezone(zone).hour
+                except ValueError: continue
+                hours[h]=hours.get(h,0)+1
+        if hours: best_time=max(hours,key=hours.get)
+    rate=(len(back_ids)/len(reply_ids)*100) if reply_ids else None
+    return {"asOf":last.get("observedAt") if last else None,"followers":last.get("followers") if last else None,"target":target,"goalReached":bool(last and isinstance(target,int) and last["followers"]>=target),"gain7d":gain,"projectedDate":proj.get("projectedDate") if len(valid)>=3 and (proj.get("averageDaily") or 0)>0 else None,"replyBackRate7d":round(rate,1) if rate is not None else None,"snapshotsCount":len(valid),"trend": [{"localDate":s.get("localDate"),"followers":s.get("followers"),"observedAt":s.get("observedAt"),"markers":_day_markers(state,s.get("localDate",""))} for s in valid],"activity":{"today":today_counts if activity_known["today"] else None,"last7Days":week_counts if activity_known["last7Days"] else None,"sinceStart":all_counts if activity_known["sinceStart"] else None,"heatmap":heat[-90:]},"working":{"views7d":week_views if week_views or any(start7<=date.fromisoformat(d)<=now and any("impression_count" in p.get("publicMetrics",{}) for p in r.get("postMetrics",[])) for d,r in records.items()) else None,"likes7d":week_likes if week_likes or any(start7<=date.fromisoformat(d)<=now and any("like_count" in p.get("publicMetrics",{}) for p in r.get("postMetrics",[])) for d,r in records.items()) else None,"avgViewsReply":round(views_reply/cnt_reply,1) if cnt_reply else None,"avgViewsOriginal":round(views_original/cnt_original,1) if cnt_original else None,"topPosts":sorted(top_posts,key=lambda p:p["views"],reverse=True)[:3]},"people":sorted([{"handle":h,"count":n} for h,n in people.items()],key=lambda r:(-r["count"],r["handle"]))[:5],"bestTime":f"{best_time:02d}:00" if best_time is not None else None,"bestTimeReady":activity_days>=14,"recalibration":__import__("engine.goals",fromlist=["recalibration"]).recalibration(valid,player.get("baselineFollowers") or (valid[0]["followers"] if valid else 0),target) if target else {"ready":False}}
+
+
+
+def _usage_stats(state:dict,day:str,budget:int)->dict:
+    from zoneinfo import ZoneInfo
+    zone=ZoneInfo(state.get("player",{}).get("timeZone","UTC"))
+    def local_day(row):
+        try:return datetime.fromisoformat(row["timestamp"].replace("Z","+00:00")).astimezone(zone).date().isoformat()
+        except (KeyError,TypeError,ValueError):return None
+    rows=state.get("usageLog",[]); today=[row for row in rows if local_day(row)==day]
+    return {"asOf":rows[-1].get("timestamp") if rows else None,"todayCount":len(today),"dailyBudget":budget,"readsLeftToday":today[-1].get("readsLeftToday") if today else None,"readsLeftMinute":today[-1].get("readsLeftMinute") if today else None,"rateLimitErrorsToday":sum(bool(row.get("rateLimited")) for row in today),"cost":"$0 (free built-in reads)"}
 
 def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DEFAULT_MAX_BYTES, flavor: str | None = None) -> dict:
     if max_bytes < 1024:
@@ -111,6 +210,7 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
                 "observedAt": str(row.get("observedAt", "")) if row else "",
                 "followers": row.get("followers") if row and isinstance(row.get("followers"), int) else None,
                 "coverage": row.get("coverage", "unavailable") if row else "unavailable",
+                "markers": _day_markers(state,day),
             })
             cursor += timedelta(days=1)
     latest_snapshot = snapshots[-1] if snapshots else None
@@ -144,10 +244,12 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
             "xpToday": int(record.get("xpEarned", 0)),
             "boss": boss_status(state),
         },
-        "map": {**map_data_for_state(state)["map"], "backgroundUrl": "../graphics/assets/"+json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["maps"][player.get("theme","knight")].removeprefix("assets/"), "dayNumber": len(records), "xp": int(state.get("xp",0)), "followers": latest_followers, "followerGoal": player.get("followerTarget")},
+        "map": {**map_data_for_state(state)["map"], "backgroundUrl": "../graphics/assets/"+json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["maps"][player.get("theme","knight")].removeprefix("assets/"), "dayNumber": len(records), "xp": int(state.get("xp",0)), "followers": latest_followers, "followerGoal": player.get("followerTarget") or player.get("finalGoal")},
         "quests": quests,
         "badges": {"earned": earned, "locked": locked},
         "followerTrend": trend,
+        "stats": _stats(state,day),
+        "usage": _usage_stats(state,day,hard_limit),
         "audience": {
             "followers": latest_followers if isinstance(latest_followers, int) else None,
             "observedAt": latest_snapshot.get("observedAt") if latest_snapshot else None,
@@ -170,8 +272,26 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
         "evidence": evidence,
         "historyTrimmed": False,
     }
+    while len(_json_bytes(payload)) > max_bytes and payload["stats"]["trend"]:
+        payload["stats"]["trend"].pop(0)
+        payload["historyTrimmed"] = True
+    while len(_json_bytes(payload)) > max_bytes and payload["stats"]["activity"]["heatmap"]:
+        payload["stats"]["activity"]["heatmap"].pop(0)
+        payload["historyTrimmed"] = True
     while len(_json_bytes(payload)) > max_bytes and payload["followerTrend"]:
         payload["followerTrend"].pop(0)
+        payload["historyTrimmed"] = True
+    while len(_json_bytes(payload)) > max_bytes and payload["stats"]["people"]:
+        payload["stats"]["people"].pop()
+        payload["historyTrimmed"] = True
+    while len(_json_bytes(payload)) > max_bytes and payload["stats"]["working"]["topPosts"]:
+        payload["stats"]["working"]["topPosts"].pop()
+        payload["historyTrimmed"] = True
+    while len(_json_bytes(payload)) > max_bytes and payload["badges"]["locked"]:
+        payload["badges"]["locked"].pop()
+        payload["historyTrimmed"] = True
+    while len(_json_bytes(payload)) > max_bytes and payload["badges"]["earned"]:
+        payload["badges"]["earned"].pop()
         payload["historyTrimmed"] = True
     if len(_json_bytes(payload)) > max_bytes:
         for badge in payload["badges"]["locked"]:
@@ -195,7 +315,7 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     return data
 
 
-def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.5.1/graphics/assets/") -> str:
+def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.6.0/graphics/assets/") -> str:
     """Build a self-contained Page document with the current payload injected inline."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):
@@ -216,3 +336,38 @@ def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubuserc
     data_script = "<script>window.X_QUEST_DATA=" + json.dumps(page_data, ensure_ascii=False).replace("</", "<\\/") + ";</script>"
     document = document.replace('<script src="app.js" defer></script>', data_script + f"<script>\n{script}\n</script>")
     return document
+
+
+def render_dashboard_gallery(out: str | Path) -> Path:
+    """Write empty/full dashboard review frames for each theme and viewport."""
+    from html import escape
+    from .state import new_state
+    from .goals import milestones
+    destination = Path(out)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    today = date.today()
+    cards = []
+    for mode in ("knight", "pirate", "meme"):
+        for full in (False, True):
+            state = new_state(player_id="gallery-player", handle="@sample", theme=mode)
+            state["player"].update({"baselineFollowers": 80 if full else None, "followerTarget": 500 if full else None, "finalGoal": 500 if full else None})
+            if full:
+                state["levels"] = milestones(80, 500)
+                for i in range(30):
+                    day = (today - timedelta(days=29-i)).isoformat()
+                    state["snapshots"].append({"id": day, "localDate": day, "observedAt": f"{day}T18:00:00Z", "followers": 80+i*5, "coverage": "verified"})
+                    own = f"reply-{i}"
+                    post = {"id": own, "type": "reply", "createdAt": f"{day}T12:00:00Z", "observedAt": f"{day}T18:00:00Z", "authorId": "gallery-player", "authorHandle": "@sample", "publicMetrics": {"impression_count": 100+i*11, "like_count": i}, "url": f"https://x.com/sample/status/{i}"}
+                    row = {"localDate": day, "coverage": "verified", "activityStats": {"originalPosts": 1, "repliesSent": 1, "repliesReceived": 1 if i % 3 == 0 else 0, "reposts": 0, "quotes": 0}, "postMetrics": [post]}
+                    if i % 3 == 0:
+                        row["postMetrics"].append({"id": f"back-{i}", "type": "reply_received", "createdAt": f"{day}T13:00:00Z", "observedAt": f"{day}T18:00:00Z", "authorId": "person-1", "authorHandle": "@conversation", "inReplyToUserId": "gallery-player", "referencedTweets": [{"type": "replied_to", "id": own}], "publicMetrics": {"reply_count": 0}})
+                    state["dailyRecords"][day] = row
+                state["usageLog"] = [{"timestamp": f"{today.isoformat()}T18:00:00Z", "endpoint": "get_users_by_username", "itemsReturned": 1, "readsLeftToday": 825, "readsLeftMinute": 42, "rateLimited": False}]
+            payload = build_payload(state, today.isoformat())
+            for viewport, width, height in (("Desktop", "1200", "850"), ("Mobile", "390", "844")):
+                document = render_page(payload)
+                title = f"{mode} {'full' if full else 'empty'} {viewport}"
+                cards.append(f'<article><h2>{mode.title()} · {"Full data" if full else "Empty data"} · {viewport}</h2><iframe title="{title}" width="{width}" height="{height}" srcdoc="{escape(document, quote=True)}"></iframe></article>')
+    html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>X Quest dashboard gallery</title><style>body{font:14px system-ui;background:#e9edf4;color:#152033;margin:20px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(390px,1fr));gap:16px}article{background:white;border-radius:12px;padding:12px;overflow:auto}h2{font-size:15px;margin:0 0 8px}iframe{display:block;max-width:100%;border:1px solid #aab4c2;border-radius:10px;background:#0a111c}</style><h1>X Quest dashboard review gallery</h1><main>'+''.join(cards)+'</main></html>'
+    destination.write_text(html, encoding="utf-8")
+    return destination

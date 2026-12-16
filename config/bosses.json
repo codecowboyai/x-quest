@@ -1,5 +1,6 @@
 {
   "durationDays": 3,
+  "scaling": {"minMultiplier": 0.75, "maxMultiplier": 1.5, "referenceRatio": 3},
   "dailyDamageCaps": {"original_post": 75, "relevant_reply": 30, "relevant_reply_10k": 60, "reply_back": 80, "reply_back_10k": 100, "conversation": 3, "follower_gain": 100},
   "bosses": [
     {"id":"silent-lurker","name":"Silent Lurker","level":2,"mode":"*","hp":75,"damage":{"original_post":25},"winCondition":{"type":"count","evidenceType":"original_post","minimum":3}},

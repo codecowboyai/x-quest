@@ -325,10 +325,23 @@ def score_observation(state: dict, observation: dict, *, force: bool = False) ->
 
     profile = observation.get("profile", {})
     followers = profile.get("followers")
+    public_profile=profile.get("publicMetrics") or {}
+    if followers is None: followers=public_profile.get("followers_count")
     if isinstance(followers, int) and followers >= 0 and profile.get("observedAt"):
         snapshot_id = f"{day}:{profile['observedAt']}"
         if not any(row.get("id") == snapshot_id for row in state.setdefault("snapshots", [])):
-            state["snapshots"].append({"id": snapshot_id, "localDate": day, "observedAt": profile["observedAt"], "followers": followers, "coverage": coverage})
+            state["snapshots"].append({"id": snapshot_id, "localDate": day, "observedAt": profile["observedAt"], "followers": followers, "following":public_profile.get("following_count"),"tweetCount":public_profile.get("tweet_count"),"coverage": coverage})
+            state["snapshots"].sort(key=lambda row:(row.get("observedAt",""),row.get("localDate","")))
+        target=state.get("player",{}).get("followerTarget")
+        event=f"follower-goal-reached:{target}"
+        if isinstance(target,int) and followers>=target and event not in state.setdefault("awardLedger",{}):
+            state["awardLedger"][event]={"kind":"follower-goal-reached","localDay":day,"target":target}
+            state["player"]["goalReachedAt"]=day
+    # Keep only the allowlisted public metrics needed by descriptive analytics.
+    metrics_keys=("impression_count","like_count","reply_count","retweet_count","quote_count","bookmark_count")
+    metric_rows=record.setdefault("postMetrics",[]); seen_metrics={(row.get("id"),row.get("observedAt")) for row in metric_rows}
+    metric_rows.extend({"id":str(item["id"]),"type":item["type"],"createdAt":item["createdAt"],"observedAt":observation.get("observedAt"),"url":item.get("url") if _safe_public_url(item.get("url")) else None,"text":item.get("text","" )[:280] if item.get("publicMetrics") else "","authorId":item.get("authorId"),"authorHandle":item.get("authorHandle"),"inReplyToUserId":item.get("inReplyToUserId"),"referencedTweets":item.get("referencedTweets",[])[:5],"publicMetrics":{k:item["publicMetrics"][k] for k in metrics_keys if k in item.get("publicMetrics",{})}} for item in day_items if (str(item["id"]),observation.get("observedAt")) not in seen_metrics)
+    record["postMetrics"]=metric_rows[-5000:]
 
     for item in items:
         recipient = item.get("replyRecipientId")

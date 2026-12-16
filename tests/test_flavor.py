@@ -197,7 +197,7 @@ def test_cli_migration_fills_flavor_defaults_and_preserves_existing_preferences(
     assert main(["migrate", "--state", str(path)]) == 0
     capsys.readouterr()
     migrated = load_state(path)
-    assert migrated["schemaVersion"] == 4
+    assert migrated["schemaVersion"] == 5
     assert migrated["settings"]["flavor"] == default_settings()
     assert migrated["flavor"] == {"recent": [], "dailyCounts": {}}
     assert path.with_suffix(".json.bak").exists()

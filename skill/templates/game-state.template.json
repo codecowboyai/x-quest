@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 4,
-  "gameVersion": "0.5.1",
+  "schemaVersion": 5,
+  "gameVersion": "0.6.0",
   "player": {
     "id": "",
     "handle": "",
@@ -11,6 +11,11 @@
     "theme": "knight",
     "timeZone": "UTC",
     "followerTarget": null,
+    "finalGoal": null,
+    "baselineFollowers": null,
+    "baselineAt": null,
+    "baselineSource": null,
+    "goalReachedAt": null,
     "targetDate": null,
     "largeAccountThreshold": 10000
   },
@@ -35,6 +40,8 @@
   "feedback": [],
   "lastCliError": null,
   "snapshots": [],
+  "levels": [],
+  "usageLog": [],
   "dailyRecords": {},
   "awardLedger": {},
   "achievements": [],

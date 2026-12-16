@@ -36,6 +36,7 @@ const $ = (id) => document.getElementById(id),
   finite = (value) =>
     value !== null && value !== undefined && Number.isFinite(Number(value)),
   fmt = (value) => Number(value).toLocaleString();
+const compact = (value) => Number.isFinite(Number(value)) ? new Intl.NumberFormat(undefined,{notation:"compact",maximumFractionDigits:1}).format(Number(value)) : "—";
 const strategyNames = {
   rookie: "Rookie",
   connector: "Connector",
@@ -65,6 +66,30 @@ const defaultWin = {
 };
 function setText(id, value) {
   $(id).textContent = safeText(value);
+}
+function renderStats(data){
+  const s=data.stats||{}, asof=s.asOf?new Date(s.asOf).toLocaleString():'—';
+  const value=(v)=>finite(v)?fmt(v):'—';
+  setText('hero-followers',s.followers==null?'—':`${compact(s.followers)} / ${s.target==null?'—':compact(s.target)}`);
+  setText('hero-gain',(s.gain7d==null?'— in 7 days':`${Number(s.gain7d)>=0?'+':''}${fmt(s.gain7d)} in 7 days`)+` · as of ${asof}`);
+  $('goal-fill').style.width=finite(s.followers)&&finite(s.target)&&Number(s.target)>0?`${Math.max(0,Math.min(100,Number(s.followers)/Number(s.target)*100))}%`:'0%';
+  setText('goal-date',s.goalReached?'Goal reached':s.projectedDate?new Date(`${s.projectedDate}T12:00:00`).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Not enough data');
+  setText('goal-date-asof',s.goalReached?'Next season can start from '+compact(s.followers)+' followers · as of '+asof:s.recalibration?.ready&&s.recalibration.atCurrentPace?'At your current pace: '+new Date(s.recalibration.atCurrentPace+'T12:00:00').toLocaleDateString()+' · as of '+asof:s.target?`Goal ${compact(s.target)} · as of ${asof}`:`No follower goal · as of ${asof}`);
+  setText('reply-rate',finite(s.replyBackRate7d)?`${s.replyBackRate7d}%`:'—');setText('reply-rate-asof',`As of ${asof}`);
+  setText('hero-streak',`${value(data.progress?.streak?.current)} days`);setText('best-streak',`Best ${value(data.progress?.streak?.best)} · as of ${asof}`);
+  ['activity-asof','working-asof','people-asof','best-time-asof'].forEach(id=>setText(id,`As of ${asof}`));
+  const act=s.activity||{}, table=$('activity-table');table.replaceChildren();
+  const rows=[['Today',act.today],['Last 7 days',act.last7Days],['Since start',act.sinceStart]], cols=['Posts','Replies','Reposts / quotes'], keys=['posts','replies','repostsQuotes'];
+  const tbl=document.createElement('table');tbl.className='stats-table';const head=document.createElement('tr');['Period',...cols].forEach(t=>{const th=document.createElement('th');th.textContent=t;head.append(th)});tbl.append(head);
+  rows.forEach(([label,counts])=>{const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=label;tr.append(th);keys.forEach(k=>{const td=document.createElement('td');td.textContent=counts?value(counts[k]):'—';tr.append(td)});tbl.append(tr)});table.append(tbl);
+  const heat=$('activity-heatmap');heat.replaceChildren();(act.heatmap||[]).slice(-90).forEach(d=>{const x=document.createElement('span');x.className='heat-cell';x.dataset.level=String(Math.min(4,Number(d.count)||0));x.title=d.count==null?`${d.date}: no activity data`:`${d.date}: ${d.count} observed actions`;heat.append(x)});
+  const w=s.working||{};setText('working-summary',`Views so far: ${value(w.views7d)} · Likes: ${value(w.likes7d)} · Average views per reply: ${value(w.avgViewsReply)} · per original post: ${value(w.avgViewsOriginal)}`);
+  const posts=$('top-posts');posts.replaceChildren();(w.topPosts||[]).slice(0,3).forEach(p=>{const row=document.createElement('article'),a=document.createElement('a'),small=document.createElement('small');row.className='top-post';a.href=p.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=safeText(p.text||'Post text unavailable',160);small.textContent=`${value(p.views)} views so far · ${value(p.likes)} likes`;row.append(a,small);posts.append(row)});
+  const people=$('people-list');people.replaceChildren();(s.people||[]).slice(0,5).forEach(p=>{const li=document.createElement('li');li.textContent=`${safeText(p.handle,32)} · ${fmt(p.count)}`;people.append(li)});if(!(s.people||[]).length){const li=document.createElement('li');li.textContent='—';people.append(li)}
+  setText('best-time',s.bestTimeReady&&s.bestTime?`Most observed activity: ${s.bestTime}`:'Not enough data yet');
+  const u=data.usage||{}, usage=$('usage-stats');usage.replaceChildren();
+  setText('usage-asof',u.asOf?`As of ${new Date(u.asOf).toLocaleString()}`:'As of —');
+  [['X Quest reads today',`${value(u.todayCount)} / ${value(u.dailyBudget)}`],['Account reads left today / 1,000',`${value(u.readsLeftToday)} / 1,000`],['Reads left this minute',value(u.readsLeftMinute)],['Rate-limit errors today',value(u.rateLimitErrorsToday)],['Cost','$0 (free built-in reads)']].forEach(([label,val])=>{const p=document.createElement('p');p.textContent=`${label}: ${val}`;usage.append(p)});
 }
 function render(data) {
   if (!data || data.schemaVersion !== 1)
@@ -280,6 +305,7 @@ function render(data) {
         ? "Verified daily observations · descriptive only; volume earns no XP."
         : "No activity sync yet · unknown is not zero.",
   );
+  renderStats(data);
   const hard = Number(data.sync?.hardLimit) || 12,
     used = Number(data.sync?.usedReads) || 0,
     remaining = finite(data.sync?.remainingReads)
@@ -316,56 +342,35 @@ function render(data) {
       evidence.append(a);
     } catch {}
   }
-  const audience = data.audience || {};
-  $("follower-current").textContent = finite(audience.followers)
-    ? fmt(audience.followers)
-    : "Unknown";
-  setText(
-    "follower-asof",
-    audience.observedAt
-      ? `Observed ${new Date(audience.observedAt).toLocaleString()}`
-      : "No verified snapshot yet",
-  );
-  const change = audience.changeSincePrevious;
-  $("follower-change").textContent = finite(change)
-    ? `${Number(change) > 0 ? "+" : ""}${fmt(change)}`
-    : "Unknown";
   const trend = $("trend-chart"),
-    points = (data.followerTrend || []).slice(-14),
+    allPoints = data.stats?.trend || data.followerTrend || [],
+    range=$('trend-toggle')?.value || '30',
+    points = range==='all' ? allPoints : allPoints.slice(-30),
     values = points.map((p) => p.followers).filter(finite),
     min = values.length ? Math.min(...values) : 0,
     max = values.length ? Math.max(...values) : 0;
   setText(
     "trend-range",
     values.length
-      ? `Observed range · ${fmt(min)}–${fmt(max)} followers`
+      ? `Observed range · ${fmt(min)}–${fmt(max)} followers · as of ${data.stats?.asOf?new Date(data.stats.asOf).toLocaleString():'—'}`
       : "Observed range · awaiting snapshots",
   );
   trend.replaceChildren();
-  for (const p of points) {
-    const col = document.createElement("div");
-    col.className = "trend-column";
-    const bar = document.createElement("span");
-    if (finite(p.followers)) {
-      bar.className = "trend-bar";
-      bar.style.height = `${22 + ((Number(p.followers) - min) / Math.max(1, max - min)) * 52}%`;
-      bar.title = `${fmt(p.followers)} followers · ${p.localDate || "date unknown"} · ${p.coverage || "coverage unknown"}`;
-    } else {
-      bar.className = "trend-gap";
-      bar.title = "No verified snapshot";
-    }
-    const label = document.createElement("span");
-    label.className = "trend-label";
-    label.textContent = safeText((p.localDate || "").slice(5), 5);
-    col.append(bar, label);
-    trend.append(col);
+  if(points.some(p=>finite(p.followers))){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${Math.max(600,points.length*24)} 180`);svg.setAttribute('role','img');svg.setAttribute('aria-label','Follower counts over time');
+    const valid=points.map((p,i)=>finite(p.followers)?{p,i}:null).filter(Boolean), w=Math.max(600,points.length*24), pad=16;
+    const xy=valid.map(({p,i})=>[pad+i*(w-2*pad)/Math.max(1,points.length-1),150-(Number(p.followers)-min)/Math.max(1,max-min)*116]);
+    const line=document.createElementNS(ns,'polyline');line.setAttribute('points',xy.map(p=>p.join(',')).join(' '));line.setAttribute('class','trend-line');svg.append(line);
+    valid.forEach(({p,i},j)=>{const c=document.createElementNS(ns,'circle');c.setAttribute('cx',xy[j][0]);c.setAttribute('cy',xy[j][1]);c.setAttribute('r',p.markers?.length?'6':'4');c.setAttribute('class','trend-point');const title=document.createElementNS(ns,'title');title.textContent=`${fmt(p.followers)} followers · ${p.localDate}${p.markers?.length?' · '+p.markers.join(', '):''}`;c.append(title);svg.append(c);if(p.markers?.length){const mark=document.createElementNS(ns,'text');mark.setAttribute('x',xy[j][0]);mark.setAttribute('y',170);mark.setAttribute('text-anchor','middle');mark.setAttribute('class','trend-marker-label');mark.textContent=p.markers.map(x=>x==='posted'?'P':x==='rested'?'R':'B').join('');svg.append(mark);}});trend.append(svg);
   }
   setText(
     "trend-note",
-    points.length
+    data.historyTrimmed ? "Older history trimmed to fit the dashboard payload."
+      : points.length
       ? "Gaps mean no verified snapshot was available. Changes aren't attributed to quests."
       : "No follower snapshots yet; missing values are not treated as zero.",
   );
+  $('trend-toggle')?.addEventListener('change',()=>render(data),{once:true});
   const earned = data.badges?.earned || [],
     locked = data.badges?.locked || [];
   setText(
@@ -429,7 +434,7 @@ function render(data) {
   if(mapData.backgroundUrl){const bg=document.createElementNS(ns,"image");bg.setAttribute("href",safeText(mapData.backgroundUrl,300));bg.setAttribute("width","1080");bg.setAttribute("height","1350");bg.setAttribute("preserveAspectRatio","xMidYMid slice");svg.append(bg);}
   const mapPoints=Array.isArray(mapData.path)?mapData.path:[];
   for(let i=0;i<mapPoints.length-1;i++){const a=mapPoints[i],b=mapPoints[i+1],target=mapNodes[i+1],line=document.createElementNS(ns,"line");line.setAttribute("x1",a[0]);line.setAttribute("y1",a[1]);line.setAttribute("x2",b[0]);line.setAttribute("y2",b[1]);line.setAttribute("class",`map-path ${["cleared","current"].includes(target?.state)?"cleared":target?.state==="boss-active"?"active":"future"}`);svg.append(line);}
-  for(const node of mapNodes){const group=document.createElementNS(ns,"g"),circle=document.createElementNS(ns,"circle"),text=document.createElementNS(ns,"text");group.setAttribute("class",`map-node ${safeText(node.state,20)}`);circle.setAttribute("cx",node.x);circle.setAttribute("cy",node.y);circle.setAttribute("r","42");text.setAttribute("x",node.x);text.setAttribute("y",node.y+6);text.setAttribute("text-anchor","middle");text.textContent=node.state==="cleared"?"✓":node.state==="current"?"▲":node.state==="boss-active"?"⚔":"🔒";group.append(circle,text);const label=document.createElementNS(ns,"text");label.setAttribute("x",node.x);label.setAttribute("y",node.y+68);label.setAttribute("text-anchor","middle");label.setAttribute("class","map-label");label.textContent=`L${node.level} · ${safeText(node.label,70)}`;group.append(label);if(node.state==="boss-active"&&finite(mapData.bossHp)){const bar=document.createElementNS(ns,"rect");bar.setAttribute("x",node.x-50);bar.setAttribute("y",node.y+42);bar.setAttribute("width",Math.max(0,100*Number(mapData.bossHp)/(Number(data.progress?.boss?.maxHp)||1)));bar.setAttribute("height","8");bar.setAttribute("rx","4");bar.setAttribute("class","map-hp");group.append(bar);}svg.append(group);}
+  for(const node of mapNodes){const group=document.createElementNS(ns,"g"),circle=document.createElementNS(ns,"circle"),text=document.createElementNS(ns,"text");group.setAttribute("class",`map-node ${safeText(node.state,20)}`);circle.setAttribute("cx",node.x);circle.setAttribute("cy",node.y);circle.setAttribute("r","42");text.setAttribute("x",node.x);text.setAttribute("y",node.y+6);text.setAttribute("text-anchor","middle");text.textContent=node.state==="cleared"?"✓":node.state==="current"?"▲":node.state==="boss-active"?"⚔":"🔒";group.append(circle,text);const label=document.createElementNS(ns,"text");label.setAttribute("x",node.x);label.setAttribute("y",node.y+68);label.setAttribute("text-anchor","middle");label.setAttribute("class","map-label");const labelNum=Number(node.label);label.textContent=`L${node.level} · ${Number.isFinite(labelNum)?compact(labelNum):safeText(node.label,70)}`;group.append(label);if(node.state==="boss-active"&&finite(mapData.bossHp)){const bar=document.createElementNS(ns,"rect");bar.setAttribute("x",node.x-50);bar.setAttribute("y",node.y+42);bar.setAttribute("width",Math.max(0,100*Number(mapData.bossHp)/(Number(data.progress?.boss?.maxHp)||1)));bar.setAttribute("height","8");bar.setAttribute("rx","4");bar.setAttribute("class","map-hp");group.append(bar);}svg.append(group);}
   mapRoot.append(svg);
 }
 async function start() {

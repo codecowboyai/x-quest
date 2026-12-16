@@ -3,7 +3,7 @@
   "$id": "https://github.com/codecowboyai/x-quest/blob/main/skill/schema/dashboard-payload.schema.json",
   "title": "X Quest dashboard payload",
   "type": "object",
-  "required": ["schemaVersion", "asOf", "player", "progress", "quests", "badges", "followerTrend", "audience", "activityStats", "latestReport", "sync", "evidence", "map"],
+  "required": ["schemaVersion", "asOf", "player", "progress", "quests", "badges", "followerTrend", "audience", "activityStats", "latestReport", "sync", "evidence", "map", "stats", "usage"],
   "properties": {
     "schemaVersion": {"const": 1},
     "asOf": {"type": "string", "format": "date-time"},
@@ -13,6 +13,8 @@
     "map": {"type":"object","required":["nodes","path","currentPosition","bossHp","backgroundUrl","dayNumber","xp","followers","followerGoal"],"properties":{"nodes":{"type":"array","maxItems":20,"items":{"type":"object","required":["level","x","y","label","state"]}},"path":{"type":"array","maxItems":30,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"integer"}}},"currentPosition":{"type":["object","null"]},"bossHp":{"type":["integer","null"]},"backgroundUrl":{"type":"string"},"dayNumber":{"type":"integer","minimum":0},"xp":{"type":"integer","minimum":0},"followers":{"type":["integer","null"]},"followerGoal":{"type":["integer","null"]}}},
     "badges": {"type": "object", "required": ["earned", "locked"]},
     "followerTrend": {"type": "array", "items": {"type": "object", "required": ["localDate", "followers", "coverage"]}},
+    "stats": {"type":"object","required":["asOf","followers","target","goalReached","gain7d","projectedDate","replyBackRate7d","snapshotsCount","trend","activity","working","people","bestTime","bestTimeReady"],"properties":{"asOf":{"type":["string","null"]},"followers":{"type":["integer","null"]},"target":{"type":["integer","null"]},"goalReached":{"type":"boolean"},"gain7d":{"type":["integer","null"]},"projectedDate":{"type":["string","null"]},"replyBackRate7d":{"type":["number","null"]},"snapshotsCount":{"type":"integer","minimum":0},"trend":{"type":"array","items":{"type":"object"}},"activity":{"type":"object"},"working":{"type":"object"},"people":{"type":"array","maxItems":5,"items":{"type":"object","required":["handle","count"],"properties":{"handle":{"type":"string"},"count":{"type":"integer","minimum":0}}}},"bestTime":{"type":["string","null"]},"bestTimeReady":{"type":"boolean"}}},
+    "usage": {"type":"object","required":["asOf","todayCount","dailyBudget","readsLeftToday","readsLeftMinute","rateLimitErrorsToday","cost"],"properties":{"asOf":{"type":["string","null"]},"todayCount":{"type":"integer","minimum":0},"dailyBudget":{"type":"integer","minimum":0},"readsLeftToday":{"type":["integer","null"]},"readsLeftMinute":{"type":["integer","null"]},"rateLimitErrorsToday":{"type":"integer","minimum":0},"cost":{"const":"$0 (free built-in reads)"}}},
     "audience": {"type": "object", "required": ["followers", "observedAt", "localDate", "coverage", "changeSincePrevious"]},
     "activityStats": {"type": "object", "required": ["coverage"], "properties": {"originalPosts": {"type": "integer", "minimum": 0}, "repliesSent": {"type": "integer", "minimum": 0}, "repliesReceived": {"type": "integer", "minimum": 0}, "reposts": {"type": "integer", "minimum": 0}, "quotes": {"type": "integer", "minimum": 0}, "coverage": {"enum": ["verified", "partial", "unavailable"]}}},
     "latestReport": {"type": ["string", "null"]},

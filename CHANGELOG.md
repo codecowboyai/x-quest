@@ -1,3 +1,11 @@
+## v0.6.0 — 2026-12-15
+
+- Added a progressive stats layer with a four-metric hero, a follower trend with event markers and range toggle, and collapsed activity, post, reply-back, and best-time details. Values are aggregated in the engine from saved records and snapshots; descriptive volume never awards XP.
+- Added a 30-day X built-in read usage log, `usage` report command, account-shared remaining-read explanation, and export exclusion for usage logs and the derived people list.
+- Added public-metrics allowlists for profile and post observations, persisted per-post metric snapshots with observedAt, and kept profile snapshots on every sync.
+- Added per-player baselines, suggested personal targets, configurable growth assumptions and 3–10 geometric milestones, goal warnings/season support, pace recalibration offers, dynamic map nodes, and log-scaled boss difficulty.
+- Added schema v5 migration defaults, goal victory cards, desktop/mobile dashboard review gallery for all themes, usage and goal onboarding documentation, and refreshed release references to `v0.6.0`.
+
 ## v0.5.1 — 2026-12-15
 
 - Fixed `rest-day` state loading; added CLI coverage for date defaults, streak preservation, weekly limits, and meme-only Touched Grass.

@@ -56,6 +56,7 @@
     },
     "profile": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "handle": {
           "type": [
@@ -70,6 +71,7 @@
           ],
           "minimum": 0
         },
+        "publicMetrics": {"type":["object","null"],"properties":{"followers_count":{"type":"integer","minimum":0},"following_count":{"type":"integer","minimum":0},"tweet_count":{"type":"integer","minimum":0}},"additionalProperties":false},
         "observedAt": {
           "type": [
             "string",
@@ -273,6 +275,7 @@
   "$defs": {
     "activityItem": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "id",
         "type",
@@ -333,6 +336,9 @@
           ],
           "format": "uri"
         }
+        ,"publicMetrics":{"type":["object","null"],"properties":{"impression_count":{"type":"integer","minimum":0},"like_count":{"type":"integer","minimum":0},"reply_count":{"type":"integer","minimum":0},"retweet_count":{"type":"integer","minimum":0},"quote_count":{"type":"integer","minimum":0},"bookmark_count":{"type":"integer","minimum":0}},"additionalProperties":false}
+        ,"referencedTweets":{"type":"array","items":{"type":"object","required":["type","id"],"properties":{"type":{"enum":["replied_to","quoted","retweeted"]},"id":{"type":"string"}}}}
+        ,"inReplyToUserId":{"type":["string","null"]},"authorId":{"type":["string","null"]},"authorHandle":{"type":["string","null"]}
       }
     }
   }

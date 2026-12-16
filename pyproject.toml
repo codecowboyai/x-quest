@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-quest"
-version = "0.5.1"
-description = "A synthetic-data-first growth RPG engine and Grok Bot skill contract."
+version = "0.6.0"
+description = "A personal growth RPG engine and Grok Bot skill contract."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
