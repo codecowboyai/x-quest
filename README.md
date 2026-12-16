@@ -66,9 +66,22 @@ The engine aggregates only saved daily records and follower snapshots. Each sync
 
 ## Choosing your goal
 
-At onboarding, use Grok Bot’s built-in public profile read to verify the handle and `public_metrics.followers_count`, then pass the observed count and public user ID to `start --handle @name --baseline-followers N --player-id ID`. The CLI records a dated baseline snapshot. If the read fails, ask the player for their current follower count and pass `--baseline-source manual`; never guess. Goal suggestions use roughly 3×, 10×, 50×, and 500× the baseline, capped at the selectable 10,000,000 limit. Each estimate is shown as a range using tiered assumed growth rates: 20–35% monthly below 1K, 12–20% from 1K to 10K, and 5–10% above 10K. These are planning assumptions, not forecasts; real 14-day pace replaces them when enough snapshots exist.
+Onboarding asks for the public handle, then uses Grok Bot’s free built-in public profile read to verify it and read `public_metrics.followers_count`. Pass the observed count and public user ID to `start --handle @name --baseline-followers N --player-id ID`. The CLI records a dated baseline snapshot. If the read fails, ask the player for their current follower count and pass `--baseline-source manual`; never guess. Goal suggestions use roughly 3×, 10×, 50×, and 500× the baseline, capped at the selectable 10,000,000 limit. Each estimate is shown as a range using tiered assumed growth rates: 20–35% monthly below 1K, 12–20% from 1K to 10K, and 5–10% above 10K. These are planning assumptions, not forecasts; real 14-day pace replaces them when enough snapshots exist.
 
 Use `goal show`, `goal set TARGET`, and `goal season1`. Targets must exceed the baseline and stay at or below 10,000,000. Estimates over 12 months warn; over 36 months offer a shorter first season. Confirm a long target with `--accept-long-goal`. A target change backs up state, keeps completed bosses and badges, and freezes milestones already reached. Seasons start from the latest follower snapshot and retain the final goal. These choices never change effort-based missions or award XP for follower/reply volume.
+
+## Sharing your progress
+
+`share daily` and `share weekly` build a truthful post draft and a matching card from verified snapshots and records. Daily text can include follower change and total, streak, level, verified missions, XP, and a badge or boss milestone; weekly text can include start/end followers, best verified day, streak, level, boss progress, and earned badges. Missing facts are omitted. Losing followers stays visible. X-weighted text stays within 280 characters, and wording rotates deterministically without repeating for 14 days. Set up to two tags with `settings --share-hashtag '#BuildInPublic'` (repeat the option for a second tag).
+
+```sh
+python -m engine.cli share daily --state /workspace/x-quest/game-state.json
+python -m engine.cli share weekly --state /workspace/x-quest/game-state.json
+```
+
+Both commands output JSON with copyable text, alt text, verified facts and a local PNG path. The bot may offer an X plugin draft only through its explicit unsent-draft flow (`media_upload` and `create_posts`) after the player chooses it; the player must press **Post**. The connected plugin may use API credits. Otherwise show the text and attach the card for Copy text / Download image, or let the player skip. Nothing is posted automatically, and a discarded draft is never retried.
+
+`sync` asks the bot adapter to perform supported free built-in reads; the local engine itself makes no network calls. The player can request it anytime, and the bot should offer it after “I posted” or “done.” One optional daily sync can be enabled with `settings --daily-sync --daily-sync-at HH:MM`; it is off by default and requires the player’s choice. The Page shows relative freshness and today’s early signals when available.
 
 ## Feedback
 
@@ -84,7 +97,7 @@ Choose flavor during `start` or later with `settings`: fun, motivational, mixed,
 - Reward verified actions and conversation outcomes, not raw reply volume.
 - Never require manual reply logging or promise follower growth from a tactic.
 - Treat measured activity as evidence and relevance as coaching judgment.
-- Use public reads only. Never post, like, follow, reply, repost, or DM for a player.
+- Use built-in public reads. Never send anything automatically. An optional X post can only be prepared as a draft the player reviews and submits.
 - Keep v0.1 signup-free. Do not collect email or ship personal game state.
 
 ## About the maker
@@ -99,7 +112,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Current source tag: [`v0.6.1`](https://github.com/codecowboyai/x-quest/tree/v0.6.1). No separate GitHub Release entry or verified Bot template is available yet.
+Current source tag: [`v0.7.0`](https://github.com/codecowboyai/x-quest/tree/v0.7.0). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 

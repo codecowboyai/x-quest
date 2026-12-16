@@ -14,8 +14,8 @@ import threading
 from typing import Callable, Iterator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-SCHEMA_VERSION = 5
-GAME_VERSION = "0.6.1"
+SCHEMA_VERSION = 6
+GAME_VERSION = "0.7.0"
 DEFAULT_STATE_PATH = Path("/workspace/x-quest/game-state.json")
 _thread_locks: dict[str, threading.RLock] = {}
 _thread_locks_guard = threading.Lock()
@@ -37,6 +37,7 @@ def new_state(
         "schemaVersion": SCHEMA_VERSION,
         "gameVersion": GAME_VERSION,
         "automation": {
+            "dailySync": {"enabled": False, "time": "09:00"},
             "schedule": {
                 "morningSyncAt": "09:00",
                 "eveningSyncAt": "21:00",
@@ -74,7 +75,8 @@ def new_state(
         "xp": 0,
         "level": 1,
         "boss": None,
-        "settings": {"flavor": {"tone": "mixed", "frequency": "daily", "events": ["all"], "quietHours": None, "easterEggs": True}},
+        "settings": {"flavor": {"tone": "mixed", "frequency": "daily", "events": ["all"], "quietHours": None, "easterEggs": True}, "share": {"hashtags": ["#BuildInPublic"]}},
+        "shareHistory": [],
         "flavor": {"recent": [], "dailyCounts": {}},
         "feedback": [],
         "lastCliError": None,
@@ -232,7 +234,7 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
     if version == target_version == SCHEMA_VERSION:
         validate_state(state)
         return deepcopy(state)
-    if version not in {0, 1, 2, 3, 4} or target_version != SCHEMA_VERSION:
+    if version not in {0, 1, 2, 3, 4, 5} or target_version != SCHEMA_VERSION:
         raise StateError(f"No safe migration from schema {version} to {target_version}.")
     migrated = new_state()
     migrated.update(state)
@@ -259,12 +261,14 @@ def migrate_state(state: dict, target_version: int = SCHEMA_VERSION) -> dict:
         except ValueError: migrated["levels"]=[]
     migrated["settings"] = {**defaults["settings"], **(state.get("settings") or {})}
     migrated["settings"]["flavor"] = {**defaults["settings"]["flavor"], **((state.get("settings") or {}).get("flavor") or {})}
+    migrated["settings"]["share"] = {**defaults["settings"]["share"], **((state.get("settings") or {}).get("share") or {})}
     migrated["flavor"] = {**defaults["flavor"], **(state.get("flavor") or {})}
     if version in {0, 1}:
         from .scoring import level_for_xp
         migrated["level"] = level_for_xp(int(migrated.get("xp",0)))[0]
         migrated["boss"] = None
     automation = migrated.setdefault("automation", deepcopy(defaults["automation"]))
+    automation.setdefault("dailySync", deepcopy(defaults["automation"]["dailySync"]))
     schedule = automation.setdefault("schedule", deepcopy(defaults["automation"]["schedule"]))
     if "automation" not in state or not schedule.get("timeZone"):
         schedule["timeZone"] = migrated["player"].get("timeZone", "UTC")

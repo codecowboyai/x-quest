@@ -67,6 +67,16 @@ const defaultWin = {
 function setText(id, value) {
   $(id).textContent = safeText(value);
 }
+function relativeAge(value){
+  const elapsed=Math.max(0,Math.floor((Date.now()-new Date(value).getTime())/60000));
+  if(!Number.isFinite(elapsed))return '—';
+  if(elapsed<1)return 'just now';
+  if(elapsed<60)return `${elapsed} min ago`;
+  const hours=Math.floor(elapsed/60);
+  if(hours<24)return `${hours} hr ago`;
+  const days=Math.floor(hours/24);
+  return `${days} day${days===1?'':'s'} ago`;
+}
 function renderStats(data){
   const s=data.stats||{}, asof=s.asOf?new Date(s.asOf).toLocaleString():'—';
   const value=(v)=>finite(v)?fmt(v):'—';
@@ -87,6 +97,9 @@ function renderStats(data){
   const posts=$('top-posts');posts.replaceChildren();(w.topPosts||[]).slice(0,3).forEach(p=>{const row=document.createElement('article'),a=document.createElement('a'),small=document.createElement('small');row.className='top-post';a.href=p.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=safeText(p.text||'Post text unavailable',160);small.textContent=`${value(p.views)} views so far · ${value(p.likes)} likes`;row.append(a,small);posts.append(row)});
   const people=$('people-list');people.replaceChildren();(s.people||[]).slice(0,5).forEach(p=>{const li=document.createElement('li');li.textContent=`${safeText(p.handle,32)} · ${fmt(p.count)}`;people.append(li)});if(!(s.people||[]).length){const li=document.createElement('li');li.textContent='—';people.append(li)}
   setText('best-time',s.bestTimeReady&&s.bestTime?`Most observed activity: ${s.bestTime}`:'Not enough data yet');
+  const early=s.todaySignals||{}, earlyValue=(v)=>finite(v)?fmt(v):'—';
+  setText('early-signals-asof',`As of ${early.asOf?new Date(early.asOf).toLocaleString():'—'}`);
+  setText('early-signals-values',`Views so far on replies: ${earlyValue(early.viewsOnReplies)} · posts: ${earlyValue(early.viewsOnPosts)} · Reply-backs: ${earlyValue(early.replyBacks)}`);
   const u=data.usage||{}, usage=$('usage-stats');usage.replaceChildren();
   setText('usage-asof',u.asOf?`As of ${new Date(u.asOf).toLocaleString()}`:'As of —');
   [['X Quest reads today',`${value(u.todayCount)} / ${value(u.dailyBudget)}`],['Account reads left today / 1,000',`${value(u.readsLeftToday)} / 1,000`],['Reads left this minute',value(u.readsLeftMinute)],['Rate-limit errors today',value(u.rateLimitErrorsToday)],['Cost','$0 (free built-in reads)']].forEach(([label,val])=>{const p=document.createElement('p');p.textContent=`${label}: ${val}`;usage.append(p)});
@@ -96,6 +109,7 @@ function render(data) {
     throw new Error("Unsupported dashboard payload.");
   document.body.dataset.theme =
     ["knight","pirate","meme"].includes(data.player?.theme) ? data.player.theme : "knight";
+  setText('freshness',data.sync?.lastSuccessfulAt?`Last synced ${relativeAge(data.sync.lastSuccessfulAt)} · say “sync” to refresh`:'Not synced · say “sync” to refresh');
   const orbit=$("level-orbit");
   if(orbit&&data.progress?.levelIconUrl){const icon=document.createElement("img");icon.src=safeText(data.progress.levelIconUrl,240);icon.alt=`Level ${safeText(data.progress.level,12)} icon`;icon.width=42;icon.height=42;orbit.replaceChildren(icon);}
   const strategy = data.player?.strategy || "rookie",
@@ -436,6 +450,14 @@ function render(data) {
   for(let i=0;i<mapPoints.length-1;i++){const a=mapPoints[i],b=mapPoints[i+1],target=mapNodes[i+1],line=document.createElementNS(ns,"line");line.setAttribute("x1",a[0]);line.setAttribute("y1",a[1]);line.setAttribute("x2",b[0]);line.setAttribute("y2",b[1]);line.setAttribute("class",`map-path ${["cleared","current"].includes(target?.state)?"cleared":target?.state==="boss-active"?"active":"future"}`);svg.append(line);}
   for(const node of mapNodes){const group=document.createElementNS(ns,"g"),circle=document.createElementNS(ns,"circle"),text=document.createElementNS(ns,"text");group.setAttribute("class",`map-node ${safeText(node.state,20)}`);circle.setAttribute("cx",node.x);circle.setAttribute("cy",node.y);circle.setAttribute("r","42");text.setAttribute("x",node.x);text.setAttribute("y",node.y+6);text.setAttribute("text-anchor","middle");text.textContent=node.state==="cleared"?"✓":node.state==="current"?"▲":node.state==="boss-active"?"⚔":"🔒";group.append(circle,text);const label=document.createElementNS(ns,"text");label.setAttribute("x",node.x);label.setAttribute("y",node.y+68);label.setAttribute("text-anchor","middle");label.setAttribute("class","map-label");const labelNum=Number(node.label);label.textContent=`L${node.level} · ${Number.isFinite(labelNum)?compact(labelNum):safeText(node.label,70)}`;group.append(label);if(node.state==="boss-active"&&finite(mapData.bossHp)){const bar=document.createElementNS(ns,"rect");bar.setAttribute("x",node.x-50);bar.setAttribute("y",node.y+42);bar.setAttribute("width",Math.max(0,100*Number(mapData.bossHp)/(Number(data.progress?.boss?.maxHp)||1)));bar.setAttribute("height","8");bar.setAttribute("rx","4");bar.setAttribute("class","map-hp");group.append(bar);}svg.append(group);}
   mapRoot.append(svg);
+  const share=data.shareDraft, sharePanel=$("share-tools");
+  if(share&&typeof share.text==="string"){
+    sharePanel.hidden=false;setText("share-text",share.text);setText("share-asof",share.createdOn?`Draft · ${safeText(share.createdOn,20)}`:"Draft");
+    const image=$("share-image"), download=$("download-share");
+    let imageUrl="";try{const u=new URL(share.imageUrl,location.href);if(["https:","http:","blob:"].includes(u.protocol)||(u.protocol==="data:"&&/^data:image\/(png|jpeg);base64,/i.test(share.imageUrl)))imageUrl=u.href;}catch{}
+    image.hidden=!imageUrl;if(imageUrl)image.src=imageUrl;else image.removeAttribute("src");image.alt=safeText(share.alt||"X Quest progress card",300);if(imageUrl)download.href=imageUrl;else download.removeAttribute("href");download.hidden=!imageUrl;
+    $("copy-share").onclick=async()=>{try{await navigator.clipboard.writeText(share.text);setText("share-asof","Copied");}catch{setText("share-asof","Select and copy the text above");}};
+  }else{sharePanel.hidden=true;}
 }
 async function start() {
   try {

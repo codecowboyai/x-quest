@@ -151,25 +151,15 @@ def test_start_settings_preview_cli_and_flavor_preview_are_local(tmp_path, capsy
     assert path.read_text(encoding="utf-8") == before
 
 
-def test_start_asks_five_flavor_questions_one_at_a_time(tmp_path, monkeypatch, capsys):
-    import io
-    import sys
-
-    class TTYInput(io.StringIO):
-        def isatty(self):
-            return True
-
-    answers = TTYInput("fun\ndaily\nall\n22:00-08:00\noff\n")
-    monkeypatch.setattr(sys, "stdin", answers)
+def test_start_keeps_onboarding_quick_and_defaults_to_knight(tmp_path, capsys):
     path = tmp_path / "interactive-state.json"
-    assert main(["start", "--state", str(path)]) == 0
-    output = capsys.readouterr().out
-    for prompt in ("Flavor style", "How often", "Which events", "quiet hours", "easter-egg milestones"):
-        assert prompt.lower() in output.lower()
-    flavor = load_state(path)["settings"]["flavor"]
-    assert flavor == {"tone": "fun", "frequency": "daily", "events": ["all"], "quietHours": "22:00-08:00", "easterEggs": False}
-    assert load_state(path)["player"]["theme"] == "knight"
-    assert len(json.loads(output.split("\n",1)[1])["modePreviewCards"]) == 3
+    assert main(["start", "--handle", "@sample", "--baseline-followers", "80", "--state", str(path)]) == 0
+    output = capsys.readouterr().out.split("\n", 1)[1]
+    payload = json.loads(output)
+    assert payload["theme"] == "knight"
+    assert payload["goalSuggestions"]
+    assert payload["modePreviewCards"] == []
+    assert load_state(path)["settings"]["flavor"]["tone"] == "mixed"
 
 
 def test_cli_missions_decorates_real_event_once_and_dashboard_receives_flavor(tmp_path, capsys):
@@ -197,7 +187,7 @@ def test_cli_migration_fills_flavor_defaults_and_preserves_existing_preferences(
     assert main(["migrate", "--state", str(path)]) == 0
     capsys.readouterr()
     migrated = load_state(path)
-    assert migrated["schemaVersion"] == 5
+    assert migrated["schemaVersion"] == 6
     assert migrated["settings"]["flavor"] == default_settings()
     assert migrated["flavor"] == {"recent": [], "dailyCounts": {}}
     assert path.with_suffix(".json.bak").exists()

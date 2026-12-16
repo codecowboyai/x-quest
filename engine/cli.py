@@ -413,6 +413,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("status", help="show saved local progress and sync budget")
     _state_parser(p)
 
+    p = sub.add_parser("sync", help="prepare an on-demand public read; the Grok Bot adapter performs it")
+    _state_parser(p)
+    p.add_argument("--full", action="store_true", help="plan the profile and activity snapshot pair")
+
     p = sub.add_parser("usage", help="record or summarize built-in X public-read usage")
     _state_parser(p)
     p.add_argument("--record", action="store_true")
@@ -490,6 +494,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--notification-delivery", choices=["daytime_digest", "evening_digest"])
     p.add_argument("--notify-unanswered-public-replies", action=argparse.BooleanOptionalAction, default=None)
     p.add_argument("--notify-author-posts", action=argparse.BooleanOptionalAction, default=None)
+    p.add_argument("--daily-sync", action=argparse.BooleanOptionalAction, default=None, help="opt in or out of one daily sync routine")
+    p.add_argument("--daily-sync-at", help="local time for the optional daily sync, e.g. 09:00")
+    p.add_argument("--share-hashtag", action="append", help="set share-post hashtag(s), up to two")
     _flavor_arguments(p)
 
     p = sub.add_parser("watchlist", help="show or edit the approved public author watchlist")
@@ -499,7 +506,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--topic", action="append", default=[], help="topic for --add; repeat at most three times")
     p.add_argument("--remove", help="remove a public @handle from the local watchlist")
 
-    p = sub.add_parser("share", help="render a local card; never posts to X")
+    p = sub.add_parser("share", help="create a daily or weekly share draft; never posts to X")
     _state_parser(p)
     p.add_argument("--type", choices=["quest", "share", "report", "post"], default="share")
     p.add_argument("--out", default="/workspace/x-quest/output/share.png")
@@ -507,6 +514,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--include-handle", action="store_true", help="include the current handle on the image")
     p.add_argument("--include-level", action="store_true", help="include the current level on the image")
     p.add_argument("--include-earned-date", action="store_true", help="include the badge date on the image")
+    share_sub=p.add_subparsers(dest="share_command")
+    daily_share=share_sub.add_parser("daily",help="create a verified daily social post draft")
+    _state_parser(daily_share); daily_share.add_argument("--date"); daily_share.add_argument("--out"); daily_share.add_argument("--skip",action="store_true"); daily_share.add_argument("--hashtags",action="append")
+    weekly_share=share_sub.add_parser("weekly",help="create a verified weekly recap draft")
+    _state_parser(weekly_share); weekly_share.add_argument("--week",help="ISO week such as 2026-W50"); weekly_share.add_argument("--out"); weekly_share.add_argument("--skip",action="store_true"); weekly_share.add_argument("--hashtags",action="append")
 
     p = sub.add_parser("export", help="write portable progress without platform IDs")
     _state_parser(p)
@@ -537,7 +549,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "help":
-        print("X Quest: choose a personal follower goal and pace; missions suggests a quest; do it yourself on X; ingest verified observations; report reviews progress. The engine never posts automatically.\n\nCommands: start, status, usage, goal show|set, missions, ingest, report, settings, rest-day, boss status, feedback, flavor, render, page, export, import, update, reset. Run `python -m engine.cli COMMAND --help` for command options.")
+        print("X Quest: choose a personal follower goal and pace; missions suggests a quest; do it yourself on X; ingest verified observations; report reviews progress. The engine never posts automatically.\n\nCommands: start, sync, status, usage, share daily|weekly, goal show|set, missions, ingest, report, settings, rest-day, boss status, feedback, flavor, render, page, export, import, update, reset. Run `python -m engine.cli COMMAND --help` for command options.")
         return 0
     if args.command == "demo":
         state = run_demo(args.out)
@@ -565,9 +577,15 @@ def _main(argv: list[str] | None = None) -> int:
             baseline_day=datetime.fromisoformat(baseline_at.replace("Z","+00:00")).astimezone(ZoneInfo(state["player"].get("timeZone","UTC"))).date().isoformat()
             if not any(row.get("observedAt")==baseline_at for row in state.setdefault("snapshots",[])):
                 state["snapshots"].append({"id":f"baseline:{baseline_at}","localDate":baseline_day,"observedAt":baseline_at,"followers":args.baseline_followers,"coverage":"verified","source":args.baseline_source})
+            from .scoring import _ensure_day
+            starter_record=_ensure_day(state,baseline_day)
+            if is_new:
+                from .missions import generate_starter_mission
+                starter_record["missions"]=[generate_starter_mission(state["player"]["strategy"],state["player"]["pace"],baseline_day,player_id=state["player"].get("id",""))]
         if args.theme:
             state["player"]["theme"] = args.theme
-        flavor_settings, preview = _configure_flavor(state, args, interactive=is_new and sys.stdin.isatty())
+        flavor_settings, _preview = _configure_flavor(state, args, interactive=False)
+        preview = _preview if any(getattr(args, name, None) is not None for name in ("tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")) else []
         if is_new or args.handle or args.player_id or getattr(args,"baseline_followers",None) is not None or any(getattr(args, name, None) is not None for name in ("theme","tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")):
             save_state(state, path)
         if is_new:
@@ -577,7 +595,7 @@ def _main(argv: list[str] | None = None) -> int:
         from .goals import suggestions
         base=state["player"].get("baselineFollowers")
         from .goals import config as goals_config
-        print(json.dumps({"theme":state["player"]["theme"],"baselineFollowers":base,"baselineSource":state["player"].get("baselineSource"),"goalSuggestions":suggestions(base) if base is not None else [],"growthAssumption":goals_config()["assumptionNote"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
+        print(json.dumps({"theme":state["player"]["theme"],"styleHint":"Knight is the default. Change style later with settings --theme knight|pirate|meme.","baselineFollowers":base,"baselineSource":state["player"].get("baselineSource"),"goalSuggestions":suggestions(base) if base is not None else [],"growthAssumption":goals_config()["assumptionNote"],"flavor": flavor_settings, "preview": preview,"starterMission":state.get("dailyRecords",{}).get(baseline_day,{}).get("missions",[None])[0] if getattr(args,"baseline_followers",None) is not None and is_new else None,"modePreviewCards":[]}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "rest-day":
         state = load_state(path)
@@ -631,6 +649,19 @@ def _main(argv: list[str] | None = None) -> int:
         print(f"Removed local game state at {path}")
         return 0
     state = load_state(path)
+    if args.command == "sync":
+        from .budget import new_budget, plan_sync
+        from zoneinfo import ZoneInfo
+        now=datetime.now(ZoneInfo(state.get("player",{}).get("timeZone","UTC")))
+        saved_budget=state.get("budget") or {}
+        budget=saved_budget if saved_budget.get("localDay")==now.date().isoformat() else new_budget(now.date().isoformat())
+        cooldown=budget.get("cooldownUntil")
+        if cooldown and datetime.fromisoformat(cooldown.replace("Z","+00:00"))>now:
+            plan={"reads":[],"deferred":[f"X reads are paused until {cooldown}."],"networkCallsMade":0}
+        else:
+            plan=plan_sync(budget,extra_requested=True,check_kind="full" if args.full else "fast-update")
+        print(json.dumps({"requestedAt":now.isoformat(timespec="seconds"),"request":"full" if args.full else "fast","plan":plan,"adapter":"The Grok Bot must perform supported built-in reads, log each one with usage --record, and submit the normalized observation with ingest. The local engine made no X calls."},indent=2))
+        return 0
     if args.command == "usage":
         now=datetime.now(timezone.utc); cutoff=now-timedelta(days=30)
         rows=[r for r in state.get("usageLog",[]) if datetime.fromisoformat(r["timestamp"].replace("Z","+00:00"))>=cutoff]
@@ -789,6 +820,7 @@ def _main(argv: list[str] | None = None) -> int:
             "level": state.get("level", 1), "boss": boss_status(state),
             "streak": state["streak"], "budget": state["budget"],
             "schedule": automation.get("schedule", {}),
+            "dailySync": automation.get("dailySync", {"enabled": False, "time": "09:00"}),
             "notifications": automation.get("notifications", {}),
             "watchlistCount": len(automation.get("authorWatchlist", [])),
             "pendingAlertCount": len(automation.get("pendingAlerts", [])),
@@ -864,6 +896,8 @@ def _main(argv: list[str] | None = None) -> int:
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])
         schedule = automation.setdefault("schedule", {})
         notifications = automation.setdefault("notifications", {})
+        daily_sync = automation.setdefault("dailySync", {"enabled": False, "time": "09:00"})
+        share_settings = state.setdefault("settings", {}).setdefault("share", {"hashtags": ["#BuildInPublic"]})
         changed = False
         if args.handle is not None:
             import re
@@ -906,6 +940,23 @@ def _main(argv: list[str] | None = None) -> int:
             changed = True
         elif args.fast_checks is not None:
             schedule["fastUpdateTimes"] = ["13:00", "17:00"][:args.fast_checks]
+            changed = True
+        if args.daily_sync is not None:
+            daily_sync["enabled"] = args.daily_sync
+            changed = True
+        if args.daily_sync_at is not None:
+            try:
+                datetime.strptime(args.daily_sync_at, "%H:%M")
+            except ValueError as exc:
+                raise SystemExit("Daily sync time must use local HH:MM format.") from exc
+            daily_sync["time"] = args.daily_sync_at
+            changed = True
+        if args.share_hashtag is not None:
+            from .share import _hashtags
+            try:
+                share_settings["hashtags"] = _hashtags(state, args.share_hashtag)
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
             changed = True
         quiet_hours = notifications.setdefault("quietHours", {"start": "22:00", "end": "08:00"})
         for argument, key in (("quiet_start", "start"), ("quiet_end", "end")):
@@ -969,6 +1020,40 @@ def _main(argv: list[str] | None = None) -> int:
         portable.pop("lastCliError", None)
         _write_json(Path(args.out), portable)
         print(f"Exported portable state: {Path(args.out).resolve()}")
+    elif args.command == "share" and args.share_command in {"daily", "weekly"}:
+        from .share import build_share, record_share
+        from graphics.render_card import render_share_daily, render_share_weekly
+        from zoneinfo import ZoneInfo
+        local_today=datetime.now(ZoneInfo(state.get("player",{}).get("timeZone","UTC"))).date()
+        selected_date=args.date if args.share_command=="daily" else None
+        resolved_week=getattr(args,"week",None)
+        if args.share_command=="daily":
+            if selected_date:
+                try: share_period=date.fromisoformat(selected_date).isoformat()
+                except ValueError as exc: raise SystemExit("Share date must use YYYY-MM-DD.") from exc
+            else: share_period=local_today.isoformat()
+        else:
+            if resolved_week is None:
+                resolved_week=f"{local_today.isocalendar().year}-W{local_today.isocalendar().week:02d}"
+            import re
+            match=re.fullmatch(r"(\d{4})-W(\d{1,2})",resolved_week)
+            if not match: raise SystemExit("Use ISO week format YYYY-Www, such as 2026-W50.")
+            try: share_period=date.fromisocalendar(int(match.group(1)),int(match.group(2)),1).isoformat()
+            except ValueError as exc: raise SystemExit("That ISO week does not exist.") from exc
+        if args.skip:
+            from .share import _hashtags
+            try: tags=_hashtags(state,args.hashtags)
+            except ValueError as exc: raise SystemExit(str(exc)) from exc
+            skipped={"scope":args.share_command,"period":share_period,"createdOn":local_today.isoformat()}
+            record_share(state,skipped,"not shared"); save_state(state,path)
+            print(json.dumps({"scope":args.share_command,"period":share_period,"status":"not shared","text":None,"alt":None,"imagePath":None,"hashtags":tags,"facts":[]},ensure_ascii=False,indent=2))
+            return 0
+        destination=Path(args.out) if args.out else path.parent/"output"/f"share-{args.share_command}-{selected_date or resolved_week}.png"
+        payload=build_share(state,args.share_command,day=selected_date,week=resolved_week if args.share_command=="weekly" else None,image_path=destination,hashtags=args.hashtags)
+        (render_share_daily if args.share_command=="daily" else render_share_weekly)(payload,destination)
+        record_share(state,payload); save_state(state,path)
+        print(json.dumps({"scope":payload["scope"],"period":payload["period"],"status":"drafted","text":payload["text"],"alt":payload["alt"],"imagePath":str(destination.resolve()),"hashtags":payload["hashtags"],"facts":payload["facts"]},ensure_ascii=False,indent=2))
+        return 0
     elif args.command == "share":
         from graphics.render_card import render_quest, render_share, render_report, render_post_alert
         fixture_path = ROOT / ("fixtures/demo/post-alert.json" if args.type == "post" else "fixtures/demo/card.json")

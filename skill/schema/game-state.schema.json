@@ -22,7 +22,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 5
+      "const": 6
     },
     "gameVersion": {
       "type": "string"
@@ -86,11 +86,46 @@
           ],
           "minimum": 0
         },
-        "finalGoal": {"type": ["integer", "null"], "minimum": 0},
-        "baselineFollowers": {"type": ["integer", "null"], "minimum": 0},
-        "baselineAt": {"type": ["string", "null"], "format": "date-time"},
-        "baselineSource": {"type": ["string", "null"], "enum": ["public", "manual", "snapshot", null]},
-        "goalReachedAt": {"type": ["string", "null"], "format": "date"},
+        "finalGoal": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "baselineFollowers": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "baselineAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "baselineSource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "public",
+            "manual",
+            "snapshot",
+            null
+          ]
+        },
+        "goalReachedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
         "targetDate": {
           "type": [
             "string",
@@ -118,6 +153,21 @@
         "flavor"
       ],
       "properties": {
+        "share": {
+          "type": "object",
+          "properties": {
+            "hashtags": {
+              "type": "array",
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^#[A-Za-z0-9_]{1,50}$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "flavor": {
           "type": "object",
           "required": [
@@ -354,8 +404,60 @@
         "type": "object"
       }
     },
-    "levels": {"type":"array", "maxItems":10, "items":{"type":"integer","minimum":0}},
-    "usageLog": {"type":"array", "maxItems":1000, "items":{"type":"object","required":["timestamp","endpoint","itemsReturned","readsLeftToday","readsLeftMinute","rateLimited"],"properties":{"timestamp":{"type":"string","format":"date-time"},"endpoint":{"type":"string","maxLength":80},"itemsReturned":{"type":"integer","minimum":0},"readsLeftToday":{"type":["integer","null"],"minimum":0},"readsLeftMinute":{"type":["integer","null"],"minimum":0},"rateLimited":{"type":"boolean"}}}},
+    "levels": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "usageLog": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "required": [
+          "timestamp",
+          "endpoint",
+          "itemsReturned",
+          "readsLeftToday",
+          "readsLeftMinute",
+          "rateLimited"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endpoint": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "itemsReturned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "readsLeftToday": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "readsLeftMinute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "rateLimited": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
     "dailyRecords": {
       "type": "object",
       "additionalProperties": {
@@ -409,6 +511,22 @@
     "automation": {
       "type": "object",
       "properties": {
+        "dailySync": {
+          "type": "object",
+          "required": [
+            "enabled",
+            "time"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "time": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            }
+          }
+        },
         "schedule": {
           "type": "object",
           "properties": {
@@ -552,6 +670,47 @@
                 "maxLength": 280
               }
             }
+          }
+        }
+      }
+    },
+    "shareHistory": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "scope",
+          "period",
+          "createdOn",
+          "status"
+        ],
+        "properties": {
+          "scope": {
+            "enum": [
+              "daily",
+              "weekly"
+            ]
+          },
+          "period": {
+            "type": "string",
+            "format": "date"
+          },
+          "createdOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "templateId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "drafted",
+              "not shared"
+            ]
           }
         }
       }

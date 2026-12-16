@@ -68,6 +68,7 @@ def _stats(state:dict, latest_day:str)->dict:
     player_id=str(player.get("id") or "")
     own_ids={p["id"] for r in records.values() for p in r.get("postMetrics",[]) if p.get("type") in {"original","reply"}}
     people={}; top_posts=[]; views_total=likes_total=views_reply=views_original=cnt_reply=cnt_original=0; week_views=week_likes=0
+    today_views_reply=today_views_posts=0; today_reply_views_seen=today_post_views_seen=False; today_back_ids=set()
     today_counts={}; week_counts={}; all_counts={}; heat=[]; days30=[]
     activity_known={"today":False,"last7Days":False,"sinceStart":False}
     for d,r in sorted(records.items()):
@@ -82,6 +83,9 @@ def _stats(state:dict, latest_day:str)->dict:
             kind=p.get("type"); bucket="posts" if kind=="original" else "replies" if kind=="reply" else "repostsQuotes" if kind in {"repost","quote"} else None
             if bucket: counts[bucket]+=1
             m=p.get("publicMetrics",{}); views=m.get("impression_count"); likes=m.get("like_count")
+            if d==latest_day and isinstance(views,int):
+                if kind=="reply": today_views_reply+=views; today_reply_views_seen=True
+                elif kind=="original": today_views_posts+=views; today_post_views_seen=True
             if start7<=day<=now:
                 if isinstance(views,int): week_views+=views
                 if isinstance(likes,int): week_likes+=likes
@@ -99,6 +103,7 @@ def _stats(state:dict, latest_day:str)->dict:
                 if any(ref.get("type")=="replied_to" and ref.get("id") in own_ids for ref in p.get("referencedTweets",[])):
                     matched=next((ref.get("id") for ref in p.get("referencedTweets",[]) if ref.get("type")=="replied_to" and ref.get("id") in reply_ids),None)
                     if matched and start7<=date.fromisoformat(p["createdAt"][:10])<=now: back_ids.add(matched)
+                    if matched and d==latest_day: today_back_ids.add(matched)
                     if now-timedelta(days=29)<=day<=now:
                         handle=p.get("authorHandle")
                         if handle: people[handle]=people.get(handle,0)+1
@@ -127,7 +132,10 @@ def _stats(state:dict, latest_day:str)->dict:
                 hours[h]=hours.get(h,0)+1
         if hours: best_time=max(hours,key=hours.get)
     rate=(len(back_ids)/len(reply_ids)*100) if reply_ids else None
-    return {"asOf":last.get("observedAt") if last else None,"followers":last.get("followers") if last else None,"target":target,"goalReached":bool(last and isinstance(target,int) and last["followers"]>=target),"gain7d":gain,"projectedDate":proj.get("projectedDate") if len(valid)>=3 and (proj.get("averageDaily") or 0)>0 else None,"replyBackRate7d":round(rate,1) if rate is not None else None,"snapshotsCount":len(valid),"trend": [{"localDate":s.get("localDate"),"followers":s.get("followers"),"observedAt":s.get("observedAt"),"markers":_day_markers(state,s.get("localDate",""))} for s in valid],"activity":{"today":today_counts if activity_known["today"] else None,"last7Days":week_counts if activity_known["last7Days"] else None,"sinceStart":all_counts if activity_known["sinceStart"] else None,"heatmap":heat[-90:]},"working":{"views7d":week_views if week_views or any(start7<=date.fromisoformat(d)<=now and any("impression_count" in p.get("publicMetrics",{}) for p in r.get("postMetrics",[])) for d,r in records.items()) else None,"likes7d":week_likes if week_likes or any(start7<=date.fromisoformat(d)<=now and any("like_count" in p.get("publicMetrics",{}) for p in r.get("postMetrics",[])) for d,r in records.items()) else None,"avgViewsReply":round(views_reply/cnt_reply,1) if cnt_reply else None,"avgViewsOriginal":round(views_original/cnt_original,1) if cnt_original else None,"topPosts":sorted(top_posts,key=lambda p:p["views"],reverse=True)[:3]},"people":sorted([{"handle":h,"count":n} for h,n in people.items()],key=lambda r:(-r["count"],r["handle"]))[:5],"bestTime":f"{best_time:02d}:00" if best_time is not None else None,"bestTimeReady":activity_days>=14,"recalibration":__import__("engine.goals",fromlist=["recalibration"]).recalibration(valid,player.get("baselineFollowers") or (valid[0]["followers"] if valid else 0),target) if target else {"ready":False}}
+    today_record=records.get(latest_day,{})
+    today_known_back=bool(today_record.get("coverage")=="verified" and ("repliesReceived" in (today_record.get("activityStats") or {}) or any(p.get("type")=="reply_received" for p in today_record.get("postMetrics",[]))))
+    today_observed=today_record.get("lastObservedAt") or max((p.get("observedAt","") for p in today_record.get("postMetrics",[])),default="") or next((s.get("observedAt") for s in reversed(valid) if s.get("localDate")==latest_day),None)
+    return {"asOf":last.get("observedAt") if last else None,"followers":last.get("followers") if last else None,"target":target,"goalReached":bool(last and isinstance(target,int) and last["followers"]>=target),"gain7d":gain,"projectedDate":proj.get("projectedDate") if len(valid)>=3 and (proj.get("averageDaily") or 0)>0 else None,"replyBackRate7d":round(rate,1) if rate is not None else None,"snapshotsCount":len(valid),"trend": [{"localDate":s.get("localDate"),"followers":s.get("followers"),"observedAt":s.get("observedAt"),"markers":_day_markers(state,s.get("localDate",""))} for s in valid],"activity":{"today":today_counts if activity_known["today"] else None,"last7Days":week_counts if activity_known["last7Days"] else None,"sinceStart":all_counts if activity_known["sinceStart"] else None,"heatmap":heat[-90:]},"working":{"views7d":week_views if week_views or any(start7<=date.fromisoformat(d)<=now and any("impression_count" in p.get("publicMetrics",{}) for p in r.get("postMetrics",[])) for d,r in records.items()) else None,"likes7d":week_likes if week_likes or any(start7<=date.fromisoformat(d)<=now and any("like_count" in p.get("publicMetrics",{}) for p in r.get("postMetrics",[])) for d,r in records.items()) else None,"avgViewsReply":round(views_reply/cnt_reply,1) if cnt_reply else None,"avgViewsOriginal":round(views_original/cnt_original,1) if cnt_original else None,"topPosts":sorted(top_posts,key=lambda p:p["views"],reverse=True)[:3]},"todaySignals":{"asOf":today_observed,"viewsOnReplies":today_views_reply if today_reply_views_seen else None,"viewsOnPosts":today_views_posts if today_post_views_seen else None,"replyBacks":len(today_back_ids) if today_known_back else None},"people":sorted([{"handle":h,"count":n} for h,n in people.items()],key=lambda r:(-r["count"],r["handle"]))[:5],"bestTime":f"{best_time:02d}:00" if best_time is not None else None,"bestTimeReady":activity_days>=14,"recalibration":__import__("engine.goals",fromlist=["recalibration"]).recalibration(valid,player.get("baselineFollowers") or (valid[0]["followers"] if valid else 0),target) if target else {"ready":False}}
 
 
 

@@ -74,3 +74,24 @@ def generate_missions(
                 "evidenceIds": [],
             })
     return missions
+
+
+def generate_starter_mission(strategy: str, pace: str, local_day: str, *, player_id: str) -> dict:
+    """Create one same-day, one-reply onboarding quest for a fast first win."""
+    mission = _read_config("missions.json")["missions"]["answer-question"]
+    stable = hashlib.sha256(f"{player_id}|{local_day}|starter|answer-question".encode()).hexdigest()[:20]
+    return {
+        "id": f"q-{local_day}-starter-{stable}",
+        "missionId": "answer-question",
+        "family": mission["family"],
+        "title": "Answer one real question",
+        "brief": "Find one question in your topics and answer with something you learned firsthand.",
+        "whyItFits": mission["whyItFits"],
+        "winCondition": "One relevant public reply appears in the next verified sync.",
+        "effort": "5 minutes",
+        "kind": "core",
+        "xpValue": int(_read_config("missions.json")["xp"]["core"]),
+        "minimum": 1,
+        "status": "awaiting",
+        "evidenceIds": [],
+    }

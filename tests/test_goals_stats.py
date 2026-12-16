@@ -226,5 +226,171 @@ def test_release_docs_only_link_current_tag():
     for name in ("README.md","INSTALL.md","skill/SKILL.md"):
         text=(root/name).read_text()
         refs=re.findall(r"(?:tree|releases/tag|--branch)\s*[=]?\s*[`(]?v\d+\.\d+\.\d+",text)
-        assert all("v0.6.1" in ref for ref in refs), (name,refs)
+        assert all("v0.7.0" in ref for ref in refs), (name,refs)
         assert "v0.5.1" not in text
+
+
+def _share_state(theme="knight", delta=3, handle="@abcdefghijklmno"):
+    from datetime import date
+    state=new_state(handle=handle,theme=theme)
+    state["player"].update({"id":"self-id","baselineFollowers":80,"followerTarget":1000})
+    today=date(2026,12,15); yesterday=(today-timedelta(days=1)).isoformat(); day=today.isoformat()
+    state["level"]=2; state["streak"]={"current":3,"best":3,"status":"verified"}
+    state["snapshots"]=[
+        {"id":"prior","localDate":yesterday,"observedAt":yesterday+"T18:00:00Z","followers":80,"coverage":"verified"},
+        {"id":"now","localDate":day,"observedAt":day+"T18:00:00Z","followers":80+delta,"coverage":"verified"},
+    ]
+    state["dailyRecords"][day]={"localDate":day,"coverage":"verified","xpEarned":15,"lastObservedAt":day+"T18:00:00Z","missions":[{"status":"verified"}],"postMetrics":[{"id":"private-post","type":"reply","text":"private reply body","observedAt":day+"T18:00:00Z"}]}
+    state["contacts"]={"private-id":"@privateperson"}
+    state["budget"]={"attempted":7,"hardLimit":12}
+    return state
+
+
+@pytest.mark.parametrize("mode",["knight","pirate","meme"])
+@pytest.mark.parametrize("delta,outcome",[(-2,"loss"),(0,"flat"),(4,"gain")])
+def test_daily_share_draft_is_truthful_bounded_private_and_mode_specific(mode,delta,outcome,tmp_path):
+    from engine.share import build_share,x_character_count
+    state=_share_state(mode,delta)
+    draft=build_share(state,"daily",day="2026-12-15",image_path=tmp_path/"share.png")
+    assert draft["outcome"]==outcome
+    assert x_character_count(draft["text"])<=280
+    assert draft["hashtags"]==["#BuildInPublic"]
+    assert draft["text"].count("@")==0
+    assert "private reply body" not in json.dumps(draft)
+    assert "@privateperson" not in json.dumps(draft)
+    assert "budget" not in json.dumps(draft).lower()
+    assert all({"source","observedAt"}<=fact.keys() and fact["observedAt"] for fact in draft["facts"])
+    if delta<0: assert "Down" in draft["text"] or "dip" in draft["text"] or "backward" in draft["text"]
+    if delta>0: assert "+4 followers since 2026-12-14" in draft["text"]
+    assert len(draft["player"]["handle"])==16
+
+
+def test_share_omits_missing_values_and_skips_record_without_xp(tmp_path):
+    from engine.share import build_share,record_share
+    state=new_state(theme="knight"); state["player"]["handle"]="@sample"
+    draft=build_share(state,"daily",day="2026-12-15",image_path=tmp_path/"empty.png")
+    assert "0 followers" not in draft["text"] and "0 XP" not in draft["text"] and "level 0" not in draft["text"]
+    record_share(state,draft,"not shared")
+    assert state["shareHistory"][-1]["status"]=="not shared"
+    assert state["shareHistory"][-1]["templateId"] is None
+    assert state["xp"]==0
+
+
+def test_weekly_share_uses_verified_facts_and_no_repeat_templates():
+    from engine.share import build_share,_config,x_character_count
+    state=_share_state("pirate",3)
+    today=date(2026,12,15); start=today-timedelta(days=today.weekday()); week=f"{today.isocalendar().year}-W{today.isocalendar().week:02d}"
+    state["snapshots"][0]["localDate"]=(start+timedelta(days=1)).isoformat()
+    state["snapshots"][0]["observedAt"]=state["snapshots"][0]["localDate"]+"T12:00:00Z"
+    state["snapshots"][1]["localDate"]=(start+timedelta(days=6)).isoformat()
+    state["snapshots"][1]["observedAt"]=state["snapshots"][1]["localDate"]+"T12:00:00Z"
+    state["dailyRecords"][(start+timedelta(days=6)).isoformat()]=state["dailyRecords"].pop("2026-12-15")
+    draft=build_share(state,"weekly",week=week)
+    assert draft["scope"]=="weekly" and "followers" in draft["text"]
+    assert x_character_count(draft["text"])<=280
+    ids=[row["id"] for row in _config()["templates"] if row["mode"]=="pirate" and row["outcome"]==draft["outcome"]]
+    state["shareHistory"]=[{"scope":"daily","period":"2026-12-15","createdOn":"2026-12-15","templateId":item,"status":"drafted"} for item in ids[:-1]]
+    fresh=build_share(state,"weekly",week=week)
+    assert fresh["templateId"] not in {row["templateId"] for row in state["shareHistory"]}
+
+
+def test_share_cli_drafts_images_and_skip(tmp_path,capsys):
+    path=tmp_path/"state.json"; state=_share_state(); save_state(state,path)
+    image=tmp_path/"share-card.png"
+    assert main(["share","daily","--state",str(path),"--date","2026-12-15","--out",str(image)])==0
+    result=json.loads(capsys.readouterr().out)
+    assert result["status"]=="drafted" and image.is_file() and result["imagePath"]==str(image)
+    assert main(["share","weekly","--state",str(path),"--week","2026-W51","--skip"])==0
+    skipped=json.loads(capsys.readouterr().out)
+    assert skipped["status"]=="not shared" and skipped["text"] is None
+
+
+@pytest.mark.parametrize("mode",["knight","pirate","meme"])
+@pytest.mark.parametrize("scope",["daily","weekly"])
+@pytest.mark.parametrize("full",[False,True])
+def test_share_cards_render_in_all_modes_and_data_states(tmp_path,mode,scope,full):
+    from engine.share import build_share
+    from graphics.render_card import render_share_daily,render_share_weekly
+    state=_share_state(mode) if full else new_state(theme=mode)
+    if not full:
+        state["player"]["handle"]="@sample"
+    day="2026-12-15"; week="2026-W51"
+    draft=build_share(state,scope,day=day if scope=="daily" else None,week=week if scope=="weekly" else None)
+    output=tmp_path/f"{mode}-{scope}-{full}.png"
+    (render_share_daily if scope=="daily" else render_share_weekly)(draft,output)
+    from PIL import Image
+    with Image.open(output) as image: assert image.size==(1200,675)
+
+
+def test_share_config_validates_variants_and_character_weights():
+    import json
+    from pathlib import Path
+    import jsonschema
+    from engine.share import _config,x_character_count
+    cfg=_config(); schema=json.loads((Path(__file__).parents[1]/"skill/schema/share.schema.json").read_text())
+    jsonschema.validate(cfg,schema)
+    for mode in ("knight","pirate","meme"):
+        for outcome in ("gain","flat","loss","milestone"):
+            assert sum(row["mode"]==mode and row["outcome"]==outcome for row in cfg["templates"])>=15
+    assert x_character_count("Look https://example.com/a") == len("Look ")+23
+
+
+def test_settings_opt_in_daily_sync_and_custom_hashtags(tmp_path,capsys):
+    path=tmp_path/"state.json"; save_state(new_state(),path)
+    assert main(["settings","--daily-sync","--daily-sync-at","13:30","--share-hashtag","#XQuest","--state",str(path)])==0
+    capsys.readouterr(); state=load_state(path)
+    assert state["automation"]["dailySync"]=={"enabled":True,"time":"13:30"}
+    assert state["settings"]["share"]["hashtags"]==["#XQuest"]
+
+
+def test_sync_command_plans_refresh_without_making_network_calls(tmp_path,capsys):
+    path=tmp_path/"state.json"; save_state(new_state(),path)
+    assert main(["sync","--state",str(path)])==0
+    payload=json.loads(capsys.readouterr().out)
+    assert payload["plan"]["networkCallsMade"]==0
+    assert len(payload["plan"]["reads"])==1
+
+
+def test_start_records_baseline_and_one_action_starter_quest(tmp_path,capsys):
+    path=tmp_path/"new-state.json"
+    assert main(["start","--handle","@sample","--player-id","123","--baseline-followers","80","--state",str(path)])==0
+    payload=json.loads(capsys.readouterr().out.split("\n",1)[1]); saved=load_state(path)
+    assert payload["theme"]=="knight" and payload["goalSuggestions"]
+    assert payload["starterMission"]["missionId"]=="answer-question"
+    assert saved["dailyRecords"][payload["starterMission"]["id"].split("-starter-")[0].removeprefix("q-")]["missions"][0]["minimum"]==1
+
+
+def test_schema_v5_migration_adds_share_and_daily_sync_defaults():
+    from engine.state import migrate_state
+    old=new_state(); old["schemaVersion"]=5; old["gameVersion"]="0.6.1"
+    old["automation"].pop("dailySync",None); old["settings"].pop("share",None); old.pop("shareHistory",None)
+    migrated=migrate_state(old)
+    assert migrated["schemaVersion"]==6
+    assert migrated["automation"]["dailySync"]=={"enabled":False,"time":"09:00"}
+    assert migrated["settings"]["share"]=={"hashtags":["#BuildInPublic"]}
+    assert migrated["shareHistory"]==[]
+
+
+def test_start_manual_baseline_and_dashboard_share_draft_schema(tmp_path,capsys):
+    import jsonschema
+    from engine.dashboard import build_payload
+    from pathlib import Path
+    path=tmp_path/"manual.json"
+    assert main(["start","--handle","@sample","--baseline-followers","37","--baseline-source","manual","--state",str(path)])==0
+    capsys.readouterr(); state=load_state(path)
+    assert state["player"]["baselineSource"]=="manual" and state["snapshots"][-1]["followers"]==37
+    payload=build_payload(state)
+    payload["shareDraft"]={"text":"A real update #BuildInPublic","alt":"X Quest progress card","imageUrl":"https://example.com/card.png","createdOn":"2026-12-15"}
+    schema=json.loads((Path(__file__).parents[1]/"skill/schema/dashboard-payload.schema.json").read_text())
+    jsonschema.validate(payload,schema)
+
+
+def test_skipping_a_prepared_share_marks_that_draft_not_shared():
+    from engine.share import build_share,record_share
+    state=_share_state()
+    draft=build_share(state,"daily",day="2026-12-15")
+    record_share(state,draft)
+    record_share(state,{"scope":"daily","period":"2026-12-15","createdOn":"2026-12-15"},"not shared")
+    assert len(state["shareHistory"])==1
+    assert state["shareHistory"][0]["status"]=="not shared"
+    assert state["shareHistory"][0]["templateId"] is None

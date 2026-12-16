@@ -1,3 +1,20 @@
+# Changelog
+
+## v0.7.0 — 2026-12-15
+
+- Added deterministic daily and weekly share-post drafts from verified facts, 280-character text fitting, 14-day wording rotation, custom hashtags, privacy-safe history, and mode-aware share cards. Drafts are never sent automatically.
+- Shortened first-run setup to handle, verified follower baseline, and selectable personal goals; Knight remains the default and a one-action starter quest is ready immediately.
+- Added an on-demand `sync` command, optional single daily sync preference (off by default), dashboard freshness and early signals, and share-copy/download Page controls for injected draft data.
+- Added game-state schema v6 migration defaults for share preferences/history and optional daily sync. Updated Bot installation, sync, sharing and onboarding instructions; pinned current release references to `v0.7.0`.
+
+## v0.6.1 — 2026-12-15
+
+- Added theme-specific dashboard panel surfaces and text tokens, with CSS contrast checks for all three modes; earned badge art remains full color while locked art is dimmed.
+- Pinned all dashboard image URLs, including level icons, to the current tagged source assets.
+- Replaced the single follower-growth assumption with baseline-tiered monthly estimate ranges and balanced milestones whose step ratios stay within 35% of the average.
+- Capped goal suggestions at 10,000,000, made refused goal choices exit unsuccessfully, and allowed gallery rendering without a player state by using its built-in sample data.
+- Added regressions for boss scaling, goal preservation and recalibration, gallery fallback, theme contrast, pinned art, selectable goals, and release documentation links.
+
 ## v0.6.0 — 2026-12-15
 
 - Added a progressive stats layer with a four-metric hero, a follower trend with event markers and range toggle, and collapsed activity, post, reply-back, and best-time details. Values are aggregated in the engine from saved records and snapshots; descriptive volume never awards XP.
@@ -13,8 +30,6 @@
 - Mapped all meme award stickers, raised meme accent contrast, preserved mode styling for missing values, and made long-word truncation whole-word safe.
 - Added report-triggered streak, boss-loss, and feedback-thanks cards; added `help` and executable contrast reporting.
 - Added asset uniqueness and copy denylist checks, refreshed asset inventory, and bumped art references to `v0.5.1`.
-
-# Changelog
 
 ## v0.5.0 — 2026-12-15
 
@@ -41,16 +56,10 @@
 - Added placeholder boss portraits and victory badges, encounter/progress/victory cards, a mode-specific quest map, dashboard map payload/SVG, and boss/map CLI commands.
 - Bumped game-state schema to v2 with a backup-preserving v1→v2 migration.
 
+## v0.1.0 — 2026-12-15
+
 - Added a Grok Bot skill contract, normalized observation schemas, configurable game rules, and a local deterministic game engine.
 - Added a responsive synthetic-data dashboard preview, Pillow card renderer, placeholder art, a mission card, a public-post opportunity card, and a multi-day offline demo.
 - Added timestamped current follower counts, change since the previous observed snapshot, daily descriptive activity totals, and safe links to observed public threads; raw volume does not affect rewards.
-- Added tests for scoring, idempotency, read budgets, persistence, dashboard payloads, graphics, and the demo path.
 - Added stored morning/evening sync preferences, optional daytime checks, a bounded approved-author watchlist, opt-in public alert preferences, budget reservation, deduplication, and a persistent pending-alert queue.
 - Live Grok Bot reads, schedule creation, Page injection, and template installation remain unverified; the Python engine makes no network calls.
-## v0.6.1 — 2026-12-15
-
-- Added theme-specific dashboard panel surfaces and text tokens, with CSS contrast checks for all three modes; earned badge art remains full color while locked art is dimmed.
-- Pinned all dashboard image URLs, including level icons, to the current tagged source assets.
-- Replaced the single follower-growth assumption with baseline-tiered monthly estimate ranges and balanced milestones whose step ratios stay within 35% of the average.
-- Capped goal suggestions at 10,000,000, made refused goal choices exit unsuccessfully, and allowed gallery rendering without a player state by using its built-in sample data.
-- Added regressions for boss scaling, goal preservation and recalibration, gallery fallback, theme contrast, pinned art, selectable goals, and release documentation links.

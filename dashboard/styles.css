@@ -30,3 +30,8 @@ body[data-theme="meme"] .heat-cell[data-level="4"]{background:#a9004b}
 .activity-stats,.stats-foot{display:none!important}
 
 body[data-theme="meme"] .rarity-rare{color:#1854a6}body[data-theme="meme"] .rarity-epic{color:#7133a1}
+
+.freshness{color:var(--muted);font-size:10px;white-space:nowrap}.early-signals{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--inset-bg)}.early-signals .section-head{margin-bottom:5px}.early-signals h3{margin:0;font-size:12px}.early-signals p{margin:0;color:var(--panel-copy);font-size:11px;line-height:1.45}
+@media(max-width:560px){.player-chip{gap:6px;flex-wrap:wrap;justify-content:flex-end}.freshness{flex-basis:100%;text-align:right;font-size:9px}}
+
+.share-tools{margin:12px 0;padding:18px}.share-tools[hidden]{display:none}.share-tools #share-text{white-space:pre-wrap;line-height:1.6;color:var(--panel-copy)}.share-tools img{display:block;max-width:min(100%,520px);border-radius:14px;margin:12px 0}.share-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.share-actions button,.share-actions a{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:var(--surface-2);color:var(--ink);font:inherit;text-decoration:none;cursor:pointer}.share-actions a[hidden]{display:none}

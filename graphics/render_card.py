@@ -533,6 +533,92 @@ def render_share(data: dict, out: str | Path) -> Path:
     return _finish(image,out,tuple(manifest["cards"]["share"]["size"]))
 
 
+def _draw_share_flame(draw: ImageDraw.ImageDraw, x: int, y: int, scale: int) -> None:
+    outer=[(x+13,y+31),(x+3,y+24),(x+4,y+17),(x+9,y+12),(x+10,y+3),(x+16,y+9),(x+20,y),(x+25,y+11),(x+29,y+20),(x+25,y+29),(x+19,y+34)]
+    inner=[(x+16,y+29),(x+10,y+25),(x+12,y+20),(x+16,y+22),(x+20,y+14),(x+24,y+22),(x+23,y+27)]
+    draw.polygon([(a*scale,b*scale) for a,b in outer],fill=(255,137,71))
+    draw.polygon([(a*scale,b*scale) for a,b in inner],fill=(255,218,122))
+
+
+def _render_progress_share(data: dict, out: str | Path, weekly: bool) -> Path:
+    mode = _theme(data, data.get("player") or {})
+    palette = _manifest()["palettes"][mode]
+    scale = 2
+    size = (1200 * scale, 675 * scale)
+    bg, panel = _rgb(palette["bg"]), _rgb(palette["panel"])
+    text, muted, accent = _rgb(palette["text"]), _rgb(palette["muted"]), _rgb(palette["accent"])
+    image = Image.new("RGB", size, bg)
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((36*scale, 34*scale, 1164*scale, 641*scale), radius=28*scale, fill=panel, outline=accent, width=2*scale)
+    player = data.get("player") if isinstance(data.get("player"), dict) else {}
+    footer = f"{player.get('handle','').strip()}  ·  X QUEST  ·  #XQuest".strip(" ·")
+    if not weekly:
+        follower = data.get("followers")
+        delta = data.get("delta")
+        _text(draw, (74*scale, 67*scale), "DAILY PROGRESS", _font(20*scale, True, mode), accent)
+        _text(draw, (74*scale, 119*scale), _compact_number(follower), _font(78*scale, True, mode), text, max_width=610*scale, max_lines=1)
+        _text(draw, (78*scale, 275*scale), "FOLLOWERS", _font(17*scale, True, mode), muted)
+        delta_label = (f"{delta:+,} today" if data.get("isToday") is True else f"{delta:+,} since {data.get('changeSince')}" if isinstance(delta, int) and data.get("changeSince") else f"{delta:+,} in period" if isinstance(delta, int) else "change —")
+        _text(draw, (78*scale, 329*scale), delta_label, _font(30*scale, True, mode), accent, max_width=600*scale, max_lines=1)
+        _draw_share_flame(draw,78,388,scale)
+        _text(draw, (114*scale, 397*scale), f"{data.get('streak') if isinstance(data.get('streak'),int) else '—'} day streak", _font(23*scale, True, mode), text)
+        _text(draw, (78*scale, 442*scale), f"Level {data.get('levelIcon') if isinstance(data.get('levelIcon'),int) else '—'}  ·  Day {data.get('dayNumber') if isinstance(data.get('dayNumber'),int) else '—'} of the quest", _font(19*scale, False, mode), muted, max_width=650*scale, max_lines=1)
+        if data.get("missionsDone") is not None or data.get("xp") is not None:
+            detail = "  ·  ".join(value for value in (f"{data['missionsDone']} missions" if data.get("missionsDone") is not None else None, f"{data['xp']} XP" if data.get("xp") is not None else None) if value)
+            _text(draw, (78*scale, 493*scale), detail, _font(16*scale, True, mode), muted, max_width=700*scale, max_lines=1)
+        if isinstance(data.get("levelIcon"),int):
+            icon = _level_icon(mode, data["levelIcon"], (118*scale, 118*scale))
+            if image.mode == "RGBA": image.alpha_composite(icon, (1000*scale, 190*scale))
+            else: image.paste(icon, (1000*scale, 190*scale), icon)
+    else:
+        start, end = data.get("followersStart"), data.get("followersEnd")
+        _text(draw, (74*scale, 61*scale), "WEEKLY RECAP", _font(20*scale, True, mode), accent)
+        left = _compact_number(start) if isinstance(start, int) else "—"
+        right = _compact_number(end) if isinstance(end, int) else "—"
+        _text(draw, (74*scale, 101*scale), f"{left}  to  {right}", _font(49*scale, True, mode), text, max_width=730*scale, max_lines=1)
+        _text(draw, (78*scale, 202*scale), "FOLLOWERS · START TO END", _font(14*scale, True, mode), muted)
+        rows = data.get("snapshots") if isinstance(data.get("snapshots"), list) else []
+        values = [row.get("followers") for row in rows if isinstance(row.get("followers"), int)]
+        baseline = min(values) if values else 0
+        span = max(values)-baseline if values else 0
+        chart_x, chart_y, chart_w, chart_h = 80*scale, 266*scale, 670*scale, 225*scale
+        draw.line((chart_x, chart_y+chart_h, chart_x+chart_w, chart_y+chart_h), fill=muted, width=scale)
+        if values:
+            points = []
+            for i, value in enumerate(values):
+                x = chart_x + (chart_w * i / max(1, len(values)-1))
+                y = chart_y + chart_h - ((value-baseline) / span * chart_h if span else chart_h*.5)
+                points.append((int(x), int(y)))
+            if len(points)>1: draw.line(points, fill=accent, width=4*scale, joint="curve")
+            for x,y in points: draw.ellipse((x-4*scale,y-4*scale,x+4*scale,y+4*scale),fill=accent)
+        best = data.get("bestDay")
+        best_label = f"Best day · {best['date']}" if isinstance(best, dict) and best.get("date") else "Best day · —"
+        badges = data.get("badges") if isinstance(data.get("badges"), list) else []
+        _text(draw, (810*scale, 274*scale), best_label, _font(21*scale, True, mode), text, max_width=300*scale, max_lines=2)
+        _draw_share_flame(draw,810,354,scale)
+        _text(draw, (846*scale, 360*scale), f"Streak · {data.get('streak') if isinstance(data.get('streak'),int) else '—'} days", _font(19*scale, False, mode), muted)
+        _text(draw, (810*scale, 405*scale), f"Level · {data.get('levelIcon') if isinstance(data.get('levelIcon'),int) else '—'}", _font(19*scale, False, mode), muted)
+        _text(draw, (810*scale, 453*scale), "Badges · " + (", ".join(str(b) for b in badges[:2]) if badges else "—"), _font(15*scale, False, mode), accent, max_width=300*scale, max_lines=2)
+        boss=data.get("bossProgress")
+        if isinstance(boss,dict):
+            hp=f" · {boss['hp']}/{boss['maxHp']} HP" if isinstance(boss.get("hp"),int) and isinstance(boss.get("maxHp"),int) else ""
+            _text(draw,(810*scale,510*scale),f"Boss · {boss.get('status','—')}{hp}",_font(15*scale,True,mode),text,max_width=300*scale,max_lines=1)
+    _text(draw, (74*scale, 586*scale), footer[:80], _font(15*scale, True, mode), muted, max_width=1040*scale, max_lines=1)
+    image = image.resize((1200, 675), Image.Resampling.LANCZOS)
+    destination = Path(out)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image.save(destination, format="PNG", optimize=True)
+    return destination
+
+
+def render_share_daily(data: dict, out: str | Path) -> Path:
+    return _render_progress_share(data, out, weekly=False)
+
+
+def render_share_weekly(data: dict, out: str | Path) -> Path:
+    return _render_progress_share(data, out, weekly=True)
+
+
 def render_report(data: dict, out: str | Path) -> Path:
     player = data.get("player") or {}
     image, draw, p, b, s, manifest = _canvas("report", _theme(data, player))
