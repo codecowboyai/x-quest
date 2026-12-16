@@ -66,7 +66,7 @@ The engine aggregates only saved daily records and follower snapshots. Each sync
 
 ## Choosing your goal
 
-At onboarding, use Grok Bot’s built-in public profile read to verify the handle and `public_metrics.followers_count`, then pass the observed count and public user ID to `start --handle @name --baseline-followers N --player-id ID`. The CLI records a dated baseline snapshot. If the read fails, ask the player for their current follower count and pass `--baseline-source manual`; never guess. Goal suggestions use roughly 3×, 10×, 50×, and 500× the baseline, with an assumed monthly growth rate from `config/goals.json`. That rate is a planning assumption; real 14-day pace replaces it when enough snapshots exist.
+At onboarding, use Grok Bot’s built-in public profile read to verify the handle and `public_metrics.followers_count`, then pass the observed count and public user ID to `start --handle @name --baseline-followers N --player-id ID`. The CLI records a dated baseline snapshot. If the read fails, ask the player for their current follower count and pass `--baseline-source manual`; never guess. Goal suggestions use roughly 3×, 10×, 50×, and 500× the baseline, capped at the selectable 10,000,000 limit. Each estimate is shown as a range using tiered assumed growth rates: 20–35% monthly below 1K, 12–20% from 1K to 10K, and 5–10% above 10K. These are planning assumptions, not forecasts; real 14-day pace replaces them when enough snapshots exist.
 
 Use `goal show`, `goal set TARGET`, and `goal season1`. Targets must exceed the baseline and stay at or below 10,000,000. Estimates over 12 months warn; over 36 months offer a shorter first season. Confirm a long target with `--accept-long-goal`. A target change backs up state, keeps completed bosses and badges, and freezes milestones already reached. Seasons start from the latest follower snapshot and retain the final goal. These choices never change effort-based missions or award XP for follower/reply volume.
 
@@ -99,7 +99,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Source tag: [`v0.6.0`](https://github.com/codecowboyai/x-quest/tree/v0.6.0) is current and supersedes [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0), [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). The previous v0.5.1 source tag is superseded. No separate GitHub Release entry or verified Bot template is available yet.
+Current source tag: [`v0.6.1`](https://github.com/codecowboyai/x-quest/tree/v0.6.1). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 

@@ -19,11 +19,11 @@ The local Python engine consumes normalized observations, queues deduplicated op
 
 The Bot skill instructions alone do not include the Python engine. In a Grok Bot environment with an approved shell and persistent `/workspace`, install a tagged source release once. Keep game state and generated files outside the release checkout so upgrades do not erase them:
 
-**Version:** use the published `v0.6.0` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
+**Version:** use the published `v0.6.1` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
 
 ```sh
 mkdir -p /workspace/x-quest
-git clone --branch v0.6.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+git clone --branch v0.6.1 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
 python -m venv /workspace/x-quest/.venv
 /workspace/x-quest/.venv/bin/python -m pip install -e /workspace/x-quest/app
 mkdir -p /workspace/x-quest/output

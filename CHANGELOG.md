@@ -47,3 +47,10 @@
 - Added tests for scoring, idempotency, read budgets, persistence, dashboard payloads, graphics, and the demo path.
 - Added stored morning/evening sync preferences, optional daytime checks, a bounded approved-author watchlist, opt-in public alert preferences, budget reservation, deduplication, and a persistent pending-alert queue.
 - Live Grok Bot reads, schedule creation, Page injection, and template installation remain unverified; the Python engine makes no network calls.
+## v0.6.1 — 2026-12-15
+
+- Added theme-specific dashboard panel surfaces and text tokens, with CSS contrast checks for all three modes; earned badge art remains full color while locked art is dimmed.
+- Pinned all dashboard image URLs, including level icons, to the current tagged source assets.
+- Replaced the single follower-growth assumption with baseline-tiered monthly estimate ranges and balanced milestones whose step ratios stay within 35% of the average.
+- Capped goal suggestions at 10,000,000, made refused goal choices exit unsuccessfully, and allowed gallery rendering without a player state by using its built-in sample data.
+- Added regressions for boss scaling, goal preservation and recalibration, gallery fallback, theme contrast, pinned art, selectable goals, and release documentation links.

@@ -544,6 +544,14 @@ def _main(argv: list[str] | None = None) -> int:
         print(f"Demo complete: {state['xp']} XP, {len(state['achievements'])} badges. Outputs: {Path(args.out).resolve()}")
         return 0
     path = _state_path(args)
+    if args.command == "render" and args.type == "gallery":
+        from graphics.render_card import render_gallery
+        from .dashboard import render_dashboard_gallery
+        destination = Path(args.out or "/workspace/x-quest/output/gallery/contact-sheet.png")
+        render_gallery(destination)
+        dashboard_gallery = render_dashboard_gallery(destination.with_name("dashboard-gallery.html"))
+        print(f"Rendered card gallery: {destination.resolve()}\nRendered dashboard gallery: {dashboard_gallery.resolve()}")
+        return 0
     if args.command == "start":
         is_new = not path.exists()
         state = load_state(path)
@@ -569,7 +577,7 @@ def _main(argv: list[str] | None = None) -> int:
         from .goals import suggestions
         base=state["player"].get("baselineFollowers")
         from .goals import config as goals_config
-        print(json.dumps({"theme":state["player"]["theme"],"baselineFollowers":base,"baselineSource":state["player"].get("baselineSource"),"goalSuggestions":suggestions(base) if base is not None else [],"assumedMonthlyGrowthRatePct":round(goals_config()["assumedMonthlyGrowthRate"]*100,1),"growthAssumption":goals_config()["assumptionNote"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
+        print(json.dumps({"theme":state["player"]["theme"],"baselineFollowers":base,"baselineSource":state["player"].get("baselineSource"),"goalSuggestions":suggestions(base) if base is not None else [],"growthAssumption":goals_config()["assumptionNote"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "rest-day":
         state = load_state(path)
@@ -636,12 +644,12 @@ def _main(argv: list[str] | None = None) -> int:
         print(json.dumps({"readsToday":len(daily),"dailyBudget":int(state.get("budget",{}).get("hardLimit",12)),"accountReadsLeftToday":daily[-1]["readsLeftToday"] if daily else None,"accountDailyLimit":1000,"readsLeftThisMinute":daily[-1]["readsLeftMinute"] if daily else None,"rateLimitErrorsToday":sum(r["rateLimited"] for r in daily),"cost":"$0 (free built-in reads)","accountLimitNote":"The 1,000/day limit is per user and shared with other bots; this is only the last remaining value observed."},indent=2))
         return 0
     if args.command == "goal":
-        from .goals import suggestions,milestones,estimated_months,season_one_target,recalibrated_milestones,recalibration
+        from .goals import suggestions,milestones,estimated_months,estimate_range,season_one_target,recalibrated_milestones,recalibration
         player=state["player"]; base=args.baseline_followers if args.goal_command=="set" and args.baseline_followers is not None else player.get("baselineFollowers")
         if base is None: raise SystemExit("Set a verified or manually reported baseline first; X Quest never assumes a follower count.")
         if args.goal_command=="show":
             target=player.get("finalGoal") or player.get("followerTarget")
-            print(json.dumps({"baseline":base,"goal":player.get("followerTarget") or target,"finalGoal":player.get("finalGoal"),"suggestions":suggestions(base),"milestones":state.get("levels",[]),"recalibration":recalibration(state.get("snapshots",[]),base,player.get("followerTarget") or target) if target else {"ready":False},"assumedMonthlyGrowthRatePct":round(__import__('engine.goals',fromlist=['config']).config()["assumedMonthlyGrowthRate"]*100,1),"assumption":"Estimated duration assumes the monthly growth rate in config/goals.json; real pace replaces it after 14 days."},indent=2)); return 0
+            print(json.dumps({"baseline":base,"goal":player.get("followerTarget") or target,"finalGoal":player.get("finalGoal"),"suggestions":suggestions(base),"milestones":state.get("levels",[]),"recalibration":recalibration(state.get("snapshots",[]),base,player.get("followerTarget") or target) if target else {"ready":False},"assumption":"Estimated duration is a range based on the tiered monthly rates in config/goals.json; real pace replaces it after 14 days."},indent=2)); return 0
         if args.goal_command=="season1":
             final=player.get("finalGoal")
             if not final: raise SystemExit("Choose a final goal before starting Season 1.")
@@ -651,14 +659,14 @@ def _main(argv: list[str] | None = None) -> int:
             save_state(state,path); print(json.dumps({"seasonTarget":season,"finalGoal":final,"seasonBaseline":current,"milestones":state["levels"],"season":"Season 1"},indent=2)); return 0
         target=args.target
         if target<=base or target>10_000_000: raise SystemExit("Goal must be above baseline and no greater than 10,000,000.")
-        months=estimated_months(base,target)
-        if months>12 and not args.accept_long_goal: raise SystemExit((f"Long journey warning: estimated {months:.1f} months. Confirm with --accept-long-goal." if months<=36 else f"Strong warning: estimated {months:.1f} months. Suggested Season 1 target: {season_one_target(base,target)}. Keep the final goal with --accept-long-goal."))
+        months=estimated_months(base,target); month_range=estimate_range(base,target); longest=month_range[1]
+        if longest>12 and not args.accept_long_goal: raise SystemExit((f"Long journey warning: estimated about {month_range[0]:.0f}–{month_range[1]:.0f} months. Confirm with --accept-long-goal." if longest<=36 else f"Strong warning: estimated about {month_range[0]:.0f}–{month_range[1]:.0f} months. Suggested Season 1 target: {season_one_target(base,target)}. Keep the final goal with --accept-long-goal."))
         ladder=milestones(base,target)
         current=max((r["followers"] for r in state.get("snapshots",[]) if isinstance(r.get("followers"),int)),default=base)
         prior=state.get("levels",[]); state["player"]["baselineFollowers"]=base; state["player"]["finalGoal"]=target; state["player"]["followerTarget"]=target
         state["levels"]=recalibrated_milestones(base,target,current,prior) if prior and current<target else prior if prior else ladder
         state["player"]["goalReachedAt"]=next((row.get("localDate") for row in reversed(state.get("snapshots",[])) if current>=target),None)
-        save_state(state,path); print(json.dumps({"goal":target,"estimatedMonths":round(months,1),"milestones":state["levels"],"currentFollowers":current,"victoryReached":current>=target,"seasonSuggestion":season_one_target(base,target) if months>36 else None},indent=2)); return 0
+        save_state(state,path); print(json.dumps({"goal":target,"estimatedMonths":round(months,1),"estimatedMonthsRange":[round(value,1) for value in month_range],"milestones":state["levels"],"currentFollowers":current,"victoryReached":current>=target,"seasonSuggestion":season_one_target(base,target) if longest>36 else None},indent=2)); return 0
     if hasattr(args, "date") and args.date is None:
         from zoneinfo import ZoneInfo
         args.date = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
@@ -697,12 +705,6 @@ def _main(argv: list[str] | None = None) -> int:
         from .rendering import map_data_for_state
         from graphics.render_card import (render_boss_encounter,render_boss_progress,render_boss_victory,render_goal_victory,render_boss_lost,render_level_up,render_streak,render_feedback_thanks,render_map,render_quest,render_report,render_share,render_post_alert,render_gallery)
         destination=Path(args.out or ("/workspace/x-quest/output/gallery/contact-sheet.png" if args.type=="gallery" else f"/workspace/x-quest/output/{args.type}.png"))
-        if args.type == "gallery":
-            render_gallery(destination)
-            from .dashboard import render_dashboard_gallery
-            dashboard_gallery=render_dashboard_gallery(destination.with_name("dashboard-gallery.html"))
-            print(f"Rendered card gallery: {destination.resolve()}\nRendered dashboard gallery: {dashboard_gallery.resolve()}")
-            return 0
         boss_data=boss_status(state)
         from zoneinfo import ZoneInfo
         today=datetime.now(ZoneInfo(state.get("player",{}).get("timeZone","UTC"))).date().isoformat()

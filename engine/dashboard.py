@@ -11,10 +11,16 @@ from .achievements import config as achievement_config
 from .scoring import level_for_xp
 from .rendering import map_data_for_state
 from .bosses import boss_status
+from .state import GAME_VERSION
 
 PAYLOAD_VERSION = 1
 DEFAULT_MAX_BYTES = 65_536
 ROOT = Path(__file__).resolve().parents[1]
+ASSET_BASE_URL = f"https://raw.githubusercontent.com/codecowboyai/x-quest/v{GAME_VERSION}/graphics/assets/"
+
+
+def _pinned_asset(relative: str) -> str:
+    return ASSET_BASE_URL + relative.removeprefix("assets/").removeprefix("../graphics/assets/")
 
 
 def safe_evidence_url(value: str | None) -> str | None:
@@ -159,13 +165,13 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
         boss_art=manifest["assets"]["badges"].get(badge_id)
         relative=manifest["assets"].get("modeBadges",{}).get(mode,{}).get(badge_id) or (boss_art if boss_art else badges_cfg.get(badge_id, {}).get("art", "badges/default.png"))
         relative=relative.removeprefix("assets/")
-        earned.append({**row,"name":mode_text.get("awards",{}).get(badge_id,row.get("name")),"art":f"../graphics/assets/{relative}"})
+        earned.append({**row,"name":mode_text.get("awards",{}).get(badge_id,row.get("name")),"art":_pinned_asset(relative)})
     capabilities = record.get("capabilities", {})
     locked = [
         {"id": badge_id, "name": mode_text.get("awards",{}).get(badge_id,cfg["name"]), "rarity": cfg["rarity"],
          "description": (cfg["description"] if not cfg.get("requiresCapability") or capabilities.get(cfg["requiresCapability"]) is True else "Unavailable: this X public-read signal is not verified for the current runtime."),
          "availability": ("available" if not cfg.get("requiresCapability") or capabilities.get(cfg["requiresCapability"]) is True else "unavailable"),
-         "art": f"../graphics/assets/{manifest['assets'].get('modeBadges',{}).get(mode,{}).get(badge_id,cfg['art']).removeprefix('assets/')}"}
+         "art": _pinned_asset(manifest['assets'].get('modeBadges',{}).get(mode,{}).get(badge_id,cfg['art']))}
         for badge_id, cfg in badges_cfg.items() if badge_id not in earned_ids and (not cfg.get("mode") or cfg.get("mode")==mode)
     ]
     for boss_def in json.loads((ROOT/"config/bosses.json").read_text(encoding="utf-8"))["bosses"]:
@@ -173,7 +179,7 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
         if badge_id not in earned_ids:
             saved_boss=state.get("boss") or {}
             rel=manifest['assets'].get('modeBossBadges',{}).get(mode,{}).get(badge_id,manifest['assets']['badges'][badge_id]).removeprefix('assets/')
-            locked.append({"id":badge_id,"name":f"{boss_def['name']} Vanquisher","rarity":"legendary","description":f"Defeat {boss_def['name']} to unlock level {boss_def['level']}.","availability":"unavailable" if saved_boss.get("id")==boss_def["id"] and saved_boss.get("status")=="unavailable" else "available","art":f"../graphics/assets/{rel}"})
+            locked.append({"id":badge_id,"name":f"{boss_def['name']} Vanquisher","rarity":"legendary","description":f"Defeat {boss_def['name']} to unlock level {boss_def['level']}.","availability":"unavailable" if saved_boss.get("id")==boss_def["id"] and saved_boss.get("status")=="unavailable" else "available","art":_pinned_asset(rel)})
     budget = state.get("budget", {})
     hard_limit = int(budget.get("hardLimit", 12))
     used = int(budget.get("attempted", 0))
@@ -236,7 +242,7 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
         "progress": {
             "level": level,
             "levelTitle": level_titles[level-1] if 0 < level <= len(level_titles) else None,
-            "levelIconUrl": "../graphics/assets/"+json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["modeLevels"][player.get("theme","knight")].get(str(level),"assets/levels/default.png").removeprefix("assets/"),
+            "levelIconUrl": _pinned_asset(json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["modeLevels"][player.get("theme","knight")].get(str(level),"assets/levels/default.png")),
             "xp": int(state.get("xp", 0)),
             "currentThreshold": threshold,
             "nextThreshold": next_threshold,
@@ -244,7 +250,7 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
             "xpToday": int(record.get("xpEarned", 0)),
             "boss": boss_status(state),
         },
-        "map": {**map_data_for_state(state)["map"], "backgroundUrl": "../graphics/assets/"+json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["maps"][player.get("theme","knight")].removeprefix("assets/"), "dayNumber": len(records), "xp": int(state.get("xp",0)), "followers": latest_followers, "followerGoal": player.get("followerTarget") or player.get("finalGoal")},
+        "map": {**map_data_for_state(state)["map"], "backgroundUrl": _pinned_asset(json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["maps"][player.get("theme","knight")]), "dayNumber": len(records), "xp": int(state.get("xp",0)), "followers": latest_followers, "followerGoal": player.get("followerTarget") or player.get("finalGoal")},
         "quests": quests,
         "badges": {"earned": earned, "locked": locked},
         "followerTrend": trend,
@@ -315,20 +321,23 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     return data
 
 
-def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.6.0/graphics/assets/") -> str:
+def render_page(payload: dict, *, asset_base_url: str = ASSET_BASE_URL) -> str:
     """Build a self-contained Page document with the current payload injected inline."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):
         for badge in group:
             relative = badge.get("art", "")
             filename = relative.removeprefix("../graphics/assets/")
+            if filename.startswith(asset_base_url.rstrip("/") + "/"):
+                continue
             local_asset = ROOT / "graphics" / "assets" / filename
             if filename and local_asset.is_file():
                 badge["art"] = asset_base_url.rstrip("/") + "/" + filename
             else:
                 badge.pop("art", None)
     if page_data.get("map", {}).get("backgroundUrl"):
-        page_data["map"]["backgroundUrl"] = asset_base_url.rstrip("/") + "/" + page_data["map"]["backgroundUrl"].removeprefix("../graphics/assets/")
+        if not page_data["map"]["backgroundUrl"].startswith(asset_base_url.rstrip("/") + "/"):
+            page_data["map"]["backgroundUrl"] = asset_base_url.rstrip("/") + "/" + page_data["map"]["backgroundUrl"].removeprefix("../graphics/assets/")
     document = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     styles = (ROOT / "dashboard" / "styles.css").read_text(encoding="utf-8")
     script = (ROOT / "dashboard" / "app.js").read_text(encoding="utf-8")

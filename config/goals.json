@@ -1,6 +1,10 @@
 {
-  "assumedMonthlyGrowthRate": 0.05,
-  "assumptionNote": "Planning assumption only; not a forecast. Real 14-day pace replaces it after enough snapshots.",
+  "growthAssumptionsByBaseline": [
+    {"belowFollowers": 1000, "monthlyRateRange": [0.20, 0.35]},
+    {"belowFollowers": 10000, "monthlyRateRange": [0.12, 0.20]},
+    {"belowFollowers": null, "monthlyRateRange": [0.05, 0.10]}
+  ],
+  "assumptionNote": "Assumption only, not a forecast: 20–35%/month below 1K followers, 12–20%/month from 1K to 10K, and 5–10%/month above 10K. Real 14-day pace replaces the estimate after enough snapshots.",
   "levelCount": 5,
   "bossScaling": {"minMultiplier": 0.75, "maxMultiplier": 1.5, "referenceRatio": 3}
 }
