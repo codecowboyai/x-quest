@@ -112,6 +112,7 @@ def badge_state(state):
         "30-day-finisher": (finisher or "30-day-finisher" in badges, f"{min(verified_count,20)}/20 verified quests", 100 if finisher else min(99, round(verified_count/20*100))),
     }
     tiles=[]
+    catalog_order = {badge_id: index for index, badge_id in enumerate(defs)}
     for badge_id, definition in defs.items():
         is_earned = badge_id in earned_ids or evidence.get(badge_id, (False,"",None))[0]
         name = definition["name"]
@@ -130,5 +131,9 @@ def badge_state(state):
             "art": definition.get("art", "badges/default.png"),
         })
     tiles.sort(key=lambda x:(not x["earned"], x["name"].casefold()))
-    closest=next((row for row in tiles if not row["earned"] and row["progress"] and row["progress"]["percent"]>0),None)
+    rarity_rank = {"common": 0, "uncommon": 1, "rare": 2, "epic": 3, "legendary": 4}
+    available = [row for row in tiles if not row["earned"] and row["availability"] == "available" and row["progress"]]
+    available.sort(key=lambda row: (-row["progress"]["percent"], rarity_rank.get(row["rarity"], 99), catalog_order[row["id"]]))
+    unknown = [row for row in tiles if not row["earned"] and row["availability"] == "unknown"]
+    closest = available[0] if available else (unknown[0] if unknown else None)
     return {"earned": [row for row in tiles if row["earned"]], "locked": [row for row in tiles if not row["earned"]], "next": closest}

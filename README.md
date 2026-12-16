@@ -27,37 +27,59 @@ Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's
 4. Review the result. Verified quests earn 20 XP; self-reported quests earn 10. Raw volume earns nothing.
 5. Share only when you ask or a follower change, streak milestone, badge, weekly recap, or finale makes a useful update.
 
-Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Suggestions are roughly 1.25×, 1.5×, and 2× the baseline. You can set a custom goal anytime.
+Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Suggestions are roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. You can set a custom goal anytime.
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
 
 ## Dashboard and badges
 
-`x-quest dashboard --out x-quest/dashboard.html` writes a compact page and reports its path without printing page or image contents. By default, `dashboard` prints HTML to stdout for shell redirection and puts local files in the current directory. The page is under 30 KB, with adjacent CSS and JavaScript plus optimized WebP artwork in `assets/`. Artwork is copied only when missing or changed; without it, CSS colors and built-in icon fallbacks keep the page usable. It shows the current one-quest state, level and streak, 30-day challenge path, follower goal, Author Radar status, and the restored illustrated badge shelf. Stats Lite cannot verify (such as post views, likes, and reply-back rates) remain unknown rather than being shown as zero. Dashboard artwork is borrowed from the project’s `main` branch and its source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
+`x-quest dashboard --out x-quest/dashboard.html` writes one self-contained HTML file with inline CSS, JavaScript, and optimized WebP artwork. It works when opened by itself and is under 250 KB. Stdout mode also prints the complete file. Open or attach the file in the bot; the bot must not read the HTML into its context. The dashboard keeps the quest, run, follower goal, Author Radar, 30-day path, and illustrated badge collection visible. It hides analytics the engine cannot observe. Target handles and links appear only beside the action they support. Dashboard art is borrowed from the project's `main` branch; source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
 
 ## Authors and opportunities
 
-X Quest can help build a private list of up to 15 relevant public authors. Search results are real public accounts supplied by the bot; approve, edit, mute, or skip them. Optional author checks are off by default and use one planned batched read per check. A once-daily connect search looks for fresh topical introductions. No author is followed, messaged, or replied to automatically.
+X Quest can help build a private list of up to 15 relevant public authors. Search results are real public accounts supplied by the bot; approve, edit, mute, or skip them. Optional author checks are off by default and use one planned batched read per check. A once-daily connect search looks for fresh topical introductions. If you want one outside the morning sync, use `x-quest sync --opportunities`. No author is followed, messaged, or replied to automatically.
 
 ## A few moments from the challenge
 
+### Welcome
+
+![X Quest welcome artwork](docs/images/welcome.webp)
+
+### Day 1 start card
+
+Synthetic sample, not a player result.
+
+![Day 1 Press Start card](docs/images/day-1.png)
+
 ### Today's quest in chat
+
+Synthetic sample, not a player result.
 
 ![Knight-style X Quest daily quest card](docs/images/quest-chat.png)
 
 ### Weekly trophy recap
 
+Synthetic sample, not a player result.
+
 ![Illustrated weekly trophy recap card](docs/images/weekly-trophy.png)
 
 ### Milestone unlocked
 
-![Illustrated milestone trophy card](docs/images/milestone-trophy.png)
+Synthetic sample, not a player result.
+
+![Illustrated milestone card](docs/images/milestone-trophy.png)
+
+### Badge unlock
+
+Synthetic sample, not a player result.
+
+![Illustrated badge unlock card](docs/images/badge-unlock.png)
 
 ## Privacy and control
 
-X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. Export redacts other people's handles, post text, platform IDs, and the read ledger. A share is a draft: the bot never posts without your explicit action.
+X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. The dashboard omits player and other-account IDs, conversation records, candidate excerpts, contacts, skip lists, and the detailed read ledger. Target handles and links appear only in the quest action. Export redacts other people's handles, post text, platform IDs, author data, and opportunity data; it retains only per-day read counts and read kinds. A share is a draft: the bot never posts without your explicit action.
 
-The read cap defaults to 12 tool calls a day, with four held for verification. Plans show which reads are needed before the bot uses them. X Quest stores author-check settings and creates read plans only; enabling an external Grok Bot routine is a separate, unverified step.
+The X Quest read cap defaults to 12 tool calls per day, with four held for verification. Plans show which reads are needed before the bot uses them. X Quest plans reads inside its own daily cap; platform limits are external and reported by the bot when available. X Quest stores author-check settings and creates read plans only; enabling an external Grok Bot routine is a separate, unverified step.
 
 ## Feedback
 

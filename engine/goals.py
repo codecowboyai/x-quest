@@ -12,49 +12,47 @@ def nice_nearest(value):
 
 
 def suggestions(baseline):
-    """Suggest up to three reachable goals without filling toward the hard cap."""
+    """Suggest up to three distinct goals, filling the remaining cap gap evenly."""
     if not isinstance(baseline, int) or baseline < 0 or baseline >= LIMIT:
         return []
     gap = LIMIT - baseline
-    # Four distinct milestones need at least eight followers of headroom to
-    # keep the smallest additive step sizes reasonably even.
-    if gap < 8:
-        return []
-    if baseline < 20:
-        targets = [baseline + 5, baseline + 10, baseline + 15]
-        return [target for target in targets if target <= LIMIT]
-
-    desired = [nice_nearest(baseline * factor) for factor in (1.25, 1.5, 2)]
-    desired = [min(LIMIT, max(baseline + 5, value)) for value in desired]
+    count = min(3, gap)
+    if count == 1:
+        return [LIMIT]
+    if baseline and gap / baseline < 0.25:
+        desired = [baseline + round(gap * .25), baseline + round(gap * .50), LIMIT]
+    else:
+        desired = [nice_nearest(baseline * factor) for factor in (1.25, 1.5, 2)] if baseline else [1, 2, 3]
     result = []
-    for target in desired:
-        if target <= (result[-1] if result else baseline):
-            increment = 5 if baseline < 100 else max(1, 10 ** (len(str(target)) - 2))
-            target = (result[-1] if result else baseline) + increment
-            if baseline >= 100:
-                target = nice_nearest(target)
-        if target > baseline and target not in result and target <= LIMIT:
+    for index, target in enumerate(desired[:count]):
+        target = min(LIMIT, max(baseline + 1, int(target)))
+        remaining_slots = count - index - 1
+        target = min(target, LIMIT - remaining_slots)
+        if target not in result:
             result.append(target)
-
-    # Cap collisions intentionally produce fewer choices; never pad by
-    # inventing targets that are unrelated to the requested multipliers.
-    return sorted(result[:3])
+    if len(result) < count:
+        for step in range(1, gap + 1):
+            target = baseline + step
+            if target not in result:
+                result.append(target)
+                if len(result) == count:
+                    break
+    return sorted(result)
 
 
 def milestones(baseline, goal, count=4):
-    """Return exactly ``count`` even, distinct integer milestones ending at goal."""
+    """Return balanced distinct milestones, using fewer when the gap is tiny."""
     if not isinstance(goal, int) or not isinstance(baseline, int) or goal <= baseline:
         raise ValueError("Goal must be above baseline.")
     if not isinstance(count, int) or count < 1:
         raise ValueError("Milestone count must be positive.")
     gap = goal - baseline
-    if gap < count:
-        raise ValueError("This goal is too close to create distinct milestones.")
+    count = min(count, gap)
 
     # For tiny accounts, multiplicative spacing is undefined or unstable. Use
     # near-equal additive gaps; distributing the remainder keeps steps within
     # one follower of one another.
-    if baseline < 100:
+    if baseline < 100 or gap < count * 3:
         q, r = divmod(gap, count)
         steps = [q + (1 if index < r else 0) for index in range(count)]
         result, current = [], baseline

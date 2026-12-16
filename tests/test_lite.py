@@ -116,7 +116,7 @@ def test_handle_limit_and_timezone(tmp_path, capsys):
 @pytest.mark.parametrize(
     "baseline",
     [0, 1, 5, 9, 10, 11, 20, 50, 76, 80, 100, 999, 1_000, 5_000,
-     45_000, 1_000_000, 5_000_000, 9_000_000, 9_999_999, 10_000_000],
+     45_000, 1_000_000, 5_000_000, 9_000_000, 9_500_000, 9_900_000, 9_999_999, 10_000_000],
 )
 def test_every_suggestion_is_selectable_and_milestones_are_balanced(baseline):
     options = suggestions(baseline)
@@ -127,15 +127,17 @@ def test_every_suggestion_is_selectable_and_milestones_are_balanced(baseline):
     assert all(baseline < goal <= LIMIT for goal in options)
     if baseline < 1_000_000:
         assert all(goal <= max(baseline + 15, math.ceil(baseline * 2.6)) for goal in options)
-    if baseline >= 100:
+    if baseline >= 100 and (LIMIT - baseline) / baseline >= 0.25:
         for target, factor in zip(options, (1.25, 1.5, 2)):
             assert factor * 0.85 <= target / baseline <= factor * 1.15
+    elif baseline >= 100 and len(options) == 3:
+        assert options == sorted(options) and options[-1] == LIMIT
     for goal in options:
         ladder = milestones(baseline, goal)
-        assert len(ladder) == 4
-        assert len(set(ladder)) == 4
+        assert len(ladder) == min(4, goal - baseline)
+        assert len(set(ladder)) == len(ladder)
         assert ladder[-1] == goal
-        if baseline < 100 or goal - baseline <= max(20, baseline // 10):
+        if baseline < 100:
             steps = [b - a for a, b in zip([baseline, *ladder[:-1]], ladder)]
             avg = sum(steps) / len(steps)
             assert max(abs(step - avg) for step in steps) <= 1
@@ -382,7 +384,13 @@ def test_author_cli_plan_approve_manage_and_export_privacy(tmp_path, capsys):
     ) == 0
     assert json.loads(capsys.readouterr().out)["count"] == 1
     assert invoke("authors", "approve", "--all", "--state", state_path(tmp_path)) == 0
-    capsys.readouterr()
+    approved_result = json.loads(capsys.readouterr().out)
+    assert approved_result["suggestions"] == []
+    assert invoke("authors", "list", "--state", state_path(tmp_path)) == 0
+    listing = json.loads(capsys.readouterr().out)
+    assert [row["handle"] for row in listing["approved"]] == ["@builder"]
+    assert listing["suggestions"] == []
+    assert rank_candidates(load(state_path(tmp_path)), [author_row("@builder", 1000, author_id="author-id")]) == []
     assert invoke("authors", "add", "manual_author", "--state", state_path(tmp_path)) == 0
     capsys.readouterr()
     assert invoke("authors", "mute", "@builder", "--state", state_path(tmp_path)) == 0
@@ -481,6 +489,163 @@ def test_author_check_uses_one_planned_batch_dedupes_and_respects_quest_state(tm
     assert not any(row["kind"] == "author-check" for row in final_plan["reads"])
 
 
+
+def test_next_badge_uses_highest_progress_and_cli_dashboard_agree(tmp_path, capsys):
+    from engine.achievements import badge_state
+    from engine.dashboard import _payload
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"date": day, "status": "verified", "quest": None, "xp": 20}
+    state["snapshots"][-1]["followers"] = 100
+    state["snapshots"][-1]["localDate"] = day
+    winner = badge_state(state)["next"]
+    assert winner["id"] == "goal-reached"
+    assert winner["progress"]["percent"] == 80
+    assert _payload(state)["badges"]["next"]["id"] == winner["id"]
+    save(state, state_path(tmp_path))
+    assert invoke("badges", "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["catalog"]["next"]["id"] == winner["id"]
+
+
+def test_target_priority_is_connect_author_topic_followup_fallback():
+    from engine.quests import assign, rank_candidates as rank_quest_candidates
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    now = datetime.now(timezone.utc)
+    candidates = [
+        candidate_row(postId="topic", conversationId="t", authorHandle="@t", source="topic", createdAt=now.isoformat().replace("+00:00", "Z")),
+        candidate_row(postId="author", conversationId="a", authorHandle="@a", source="author", createdAt=now.isoformat().replace("+00:00", "Z")),
+        candidate_row(postId="connect", conversationId="c", authorHandle="@c", source="connect", createdAt=now.isoformat().replace("+00:00", "Z")),
+    ]
+    assert [row["source"] for row in rank_quest_candidates(state, candidates, "join-conversation", now)] == ["connect", "author", "topic"]
+    state["candidatePool"] = candidates
+    assert assign(state, day, "join-conversation")["target"]["source"] == "connect"
+    state["candidatePool"] = [row for row in candidates if row["source"] != "connect"]
+    assert assign(state, day, "join-conversation")["target"]["source"] == "author"
+    state["candidatePool"] = [row for row in candidates if row["source"] == "topic"]
+    assert assign(state, day, "join-conversation")["target"]["source"] == "topic"
+    state["contacts"] = [{"postId": "prior", "conversationId": "prior-thread", "authorHandle": "@peer", "createdAt": now.isoformat().replace("+00:00", "Z")}]
+    assert assign(state, day, "follow-up")["target"]["conversationId"] == "prior-thread"
+    state["candidatePool"] = []
+    assert assign(state, day, "join-conversation")["target"] is None
+
+
+def test_sync_manual_author_checks_are_limited_to_three_per_day(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    state["authors"] = [{"handle": "@builder", "authorId": "a", "followers": 100, "tier": "peer", "topics": ["AI"], "source": "manual", "approvedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "muted": False}]
+    state["authorCheckDates"] = [f"{day}:manual-{n}" for n in range(1, 4)]
+    save(state, state_path(tmp_path))
+    assert invoke("sync", "--check-authors", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert not any(row["kind"] == "author-check" for row in plan["reads"])
+
+
+def test_opportunity_for_same_author_has_seven_day_cooldown():
+    from engine.author_commands import _author_in_cooldown
+    now = datetime.now(timezone.utc)
+    assert _author_in_cooldown({"lastOpportunityAt": (now - timedelta(days=6)).isoformat().replace("+00:00", "Z")}, now)
+    assert not _author_in_cooldown({"lastOpportunityAt": (now - timedelta(days=7)).isoformat().replace("+00:00", "Z")}, now)
+
+
+def test_export_keeps_daily_read_counts_and_kinds_without_ledger():
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    state["readUsage"] = {day: {"used": 3, "kinds": {"profile": 1, "posts": 2}, "pendingPlanned": 2, "pendingKinds": {"conversation": 1, "search": 1}}}
+    state["readLedger"] = [{"date": day, "readId": "secret-read", "planId": "secret-plan", "kind": "posts", "usedAt": "2026-12-16T10:00:00Z"}]
+    exported = cli.exportable(state)
+    serialized = json.dumps(exported)
+    assert "secret-read" not in serialized and "secret-plan" not in serialized and "readLedger" not in exported
+    assert exported["readUsage"][day] == state["readUsage"][day]
+
+
+
+def test_status_read_usage_is_identical_after_export_import(tmp_path, capsys):
+    original = tmp_path / "original.json"
+    imported = tmp_path / "restored.json"
+    state = new_state("@sample", 80, "manual", goal=125)
+    _day = state["challenge"]["startedOn"]
+    state["readUsage"] = {_day: {"used": 3, "kinds": {"profile": 1, "posts": 2}, "pendingPlanned": 2, "pendingKinds": {"conversation": 1, "search": 1}}}
+    save(state, original)
+    assert invoke("status", "--state", str(original)) == 0
+    before = json.loads(capsys.readouterr().out)["readBudget"]
+    export_file = tmp_path / "profile-export.json"
+    assert invoke("export", "--out", str(export_file), "--state", str(original)) == 0
+    capsys.readouterr()
+    assert invoke("import", "--file", str(export_file), "--state", str(imported)) == 0
+    capsys.readouterr()
+    assert invoke("status", "--state", str(imported)) == 0
+    after = json.loads(capsys.readouterr().out)["readBudget"]
+    assert before == after == {"used": 3, "verificationReserve": 2, "pendingPlanned": 2, "cap": 12}
+
+
+def test_sync_opportunities_flag_plans_connect_search_outside_morning(tmp_path, capsys, monkeypatch):
+    from datetime import datetime as RealDateTime
+    class Afternoon(RealDateTime):
+        @classmethod
+        def now(cls, tz=None):
+            value = RealDateTime(2026, 12, 16, 19, 0, tzinfo=timezone.utc)
+            return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+    state = start(tmp_path, timezone="UTC")
+    capsys.readouterr()
+    day = cli._day(state)
+    state["quest"]["type"] = "join-conversation"
+    state["quest"]["targetType"] = "join-conversation"
+    state["quest"]["date"] = day
+    state["daily"][day]["quest"] = state["quest"]
+    state["daily"][day]["questType"] = "join-conversation"
+    save(state, state_path(tmp_path))
+    monkeypatch.setattr(cli, "datetime", Afternoon)
+    assert invoke("sync", "--opportunities", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert any(row["kind"] == "connect-search" for row in plan["reads"])
+    assert not any(row["kind"] == "search" for row in plan["reads"])
+    state = load(state_path(tmp_path));state["connectSearchDates"] = [day];save(state, state_path(tmp_path))
+    assert invoke("sync", "--opportunities", "--state", state_path(tmp_path)) == 0
+    repeat = json.loads(capsys.readouterr().out)
+    assert not any(row["kind"] == "connect-search" for row in repeat["reads"])
+
+
+def test_day1_and_badge_card_metadata_and_long_numbers_fit(tmp_path):
+    from PIL import Image
+    state = new_state("@samplehandle123", 9_999_999, "manual", goal=10_000_000)
+    cli._ensure_today(state)
+    day = state["challenge"]["startedOn"]
+    start_card = draft(state, "moment", day, "start")
+    assert start_card["baseline"] == 9_999_999 and start_card["goal"] == 10_000_000
+    assert "9999999" in start_card["alt"] and "10000000" in start_card["alt"]
+    output = tmp_path / "start.png";render_card(start_card, output, "moment")
+    with Image.open(output) as im: assert im.size == (1200, 675)
+    state["badges"] = ["trailhead"];state["badgeEarned"] = {"trailhead": day}
+    badge = draft(state, "moment", day, "badge")
+    assert badge["name"] == "Trailhead" and badge["rarity"] == "common"
+    assert badge["criteria"] and badge["earnedDate"] == day and "Trailhead" in badge["alt"]
+    badge_output = tmp_path / "badge.png";render_card(badge, badge_output, "moment")
+    with Image.open(badge_output) as im: assert im.size == (1200, 675)
+
+
+def test_set_angle_survives_candidate_refresh(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    state["quest"]["type"] = "join-conversation"
+    state["daily"][day]["quest"] = state["quest"]
+    state["daily"][day]["questType"] = "join-conversation"
+    save(state, state_path(tmp_path))
+    assert invoke("quest", "set-angle", "Ask what they tried first.", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    read = next(row for row in plan["reads"] if row["kind"] in {"search", "connect-search"})
+    file = tmp_path / "candidates.json"
+    file.write_text(json.dumps([candidate_row(source="topic")]))
+    assert invoke("quest", "candidates", "--plan-id", plan["planId"], "--used", read["readId"], "--file", str(file), "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["quest"]["angle"] == "Ask what they tried first."
+    assert invoke("quest", "today", "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["quest"]["angle"] == "Ask what they tried first."
+
+
 def test_live_lite_docs_have_no_removed_system_instructions():
     excluded = {
         "docs/LITE-DECISIONS.md",
@@ -513,7 +678,7 @@ def test_live_lite_docs_have_no_removed_system_instructions():
 
 @pytest.mark.parametrize(
     "baseline",
-    [0, 1, 5, 9, 10, 76, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000],
+    [0, 1, 5, 9, 10, 11, 50, 76, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000, 9_500_000, 9_900_000],
 )
 def test_cli_can_set_every_suggested_goal(tmp_path, baseline):
     start(tmp_path, followers=baseline)
@@ -524,14 +689,11 @@ def test_cli_can_set_every_suggested_goal(tmp_path, baseline):
     assert load(state_path(tmp_path))["player"]["goal"] == suggestions(baseline)[-1]
 
 
-def test_goal_suggestions_refuse_baseline_without_four_milestone_headroom(tmp_path, capsys):
-    assert suggestions(9_999_999) == []
-    assert cli.main([
-        "start", "--handle", "@sample", "--followers", "9999999",
-        "--baseline-source", "manual", "--timezone", "UTC", "--topics", "AI",
-        "--minutes", "15", "--goal", "suggested", "--state", state_path(tmp_path),
-    ]) == 1
-    assert "No valid follower goal" in capsys.readouterr().err
+def test_one_follower_below_goal_cap_can_select_the_cap(tmp_path):
+    assert suggestions(9_999_999) == [LIMIT]
+    state = start(tmp_path, followers=9_999_999, goal=LIMIT)
+    assert state["player"]["goal"] == LIMIT
+    assert milestones(9_999_999, LIMIT) == [LIMIT]
 
 
 def test_start_at_goal_cap_refuses_without_internal_error(tmp_path, capsys):
@@ -1099,55 +1261,56 @@ def test_observation_schema_rejects_malformed_timestamp(tmp_path, capsys):
         validator.validate(row)
 
 
-def test_dashboard_html_is_compact_main_style_and_uses_relative_assets():
+def test_dashboard_html_is_self_contained_privacy_limited_and_under_budget():
     state = new_state("@sample", 80, "manual", goal=125)
     cli._ensure_today(state)
     page = render(state)
-    assert len(page.encode()) < 30 * 1024
+    assert len(page.encode()) < 250_000
     assert "One good move beats ten noisy ones." in page
-    assert "YOUR RUN" in page
-    assert "Badge collection" in page
-    assert "Author Radar" in page
-    assert "Synthetic sample data" not in page
-    assert '<script src="dashboard.js" defer></script>' in page
-    assert '<link rel="stylesheet" href="dashboard.css">' in page
-    css = (ROOT / "engine/data/dashboard/styles.css").read_text()
-    app = (ROOT / "engine/data/dashboard/app.js").read_text()
-    assert "prefers-reduced-motion" in css and re.search(
-        r"@media\s*\(max-width:\s*560px\)", css
-    )
-    state["quest"]["target"] = {"postId": "123456", "conversationId": "123456"}
+    assert "YOUR RUN" in page and "Badge collection" in page and "Author Radar" in page
+    assert "dashboard.css" not in page and "dashboard.js" not in page and "assets/" not in page
+    assert "data:image/webp;base64," in page
+    assert "1,000/day" not in page and "free built-in reads" not in page
+    assert "platform limits are external" in page
+    assert "Projected goal date" not in page and "What’s working" not in page
+    assert "Your people" not in page and "Best time to post" not in page
+    assert "Followers over time" not in page and "More stats" not in page
+    state["quest"]["target"] = {"postId": "123456", "conversationId": "private-conversation", "authorId": "private-author", "authorHandle": "@publicauthor", "source": "connect", "excerpt": "private excerpt"}
     page = render(state)
-    links = re.findall(r'href="([^"]+)"', page)
-    assert links == ["dashboard.css", "#top"]
-    assert "https://x.com/i/web/status/" in app
-    assert "data:" not in page
-    assert 'levelIconUrl":"assets/levels/knight/level-' in page
-    assert '"baseline":80,"target":125' in page
-    assert "Baseline ${" in app
+    assert "private-conversation" not in page and "private-author" not in page and "private excerpt" not in page
+    assert 'https://x.com/i/status/123456' in page
+    assert page.count("123456") == 1
+    assert "readLedger" not in page and "contacts" not in page and "skipList" not in page
 
 
-
-def test_full_dashboard_with_share_preview_stays_under_30k(tmp_path):
+def test_dashboard_writer_and_stdout_make_only_a_single_self_contained_file(tmp_path, monkeypatch, capsys):
     from engine.dashboard import write
-
     state = new_state("@sample", 80, "manual", goal=125)
-    state["challenge"]["day"] = 30
-    state["daily"][state["challenge"]["startedOn"]] = {
-        "status": "verified", "quest": {"status": "verified", "title": "A quest", "xp": 20}, "xp": 20,
-    }
-    state["badges"] = ["trailhead", "back-for-more", "steady-hand", "connect"]
-    state["badgeEarned"] = {key: state["challenge"]["startedOn"] for key in state["badges"]}
-    card = tmp_path / "badge-card.png"
-    render_card({"event": "badge", "badgeId": "trailhead", "week": 1}, card, "moment")
-    state["latestShare"] = {"text": "Badge unlocked", "createdOn": state["challenge"]["startedOn"], "imagePath": str(card)}
-    path = write(state, tmp_path / "dashboard.html")
-    page = path.read_text()
-    assert len(page.encode()) < 30 * 1024
-    assert "data:" not in page
-    assert '"imageUrl":"assets/share-preview.webp"' in page
-    preview = tmp_path / "assets" / "share-preview.webp"
-    assert preview.is_file() and preview.stat().st_size <= 40 * 1024
+    output = tmp_path / "clean" / "dashboard.html"
+    write(state, output)
+    assert output.is_file() and list(output.parent.iterdir()) == [output]
+    page = output.read_text()
+    assert page.startswith("<!doctype html>") and len(page.encode()) < 250_000
+    assert "Synthetic sample data" not in page
+    monkeypatch.chdir(tmp_path)
+    state_file = tmp_path / "game-state.json"
+    save(state, state_file)
+    assert invoke("dashboard", "--state", str(state_file)) == 0
+    stdout = capsys.readouterr().out
+    assert stdout.startswith("<!doctype html>") and "dashboard.css" not in stdout
+    assert set(tmp_path.iterdir()) <= {output.parent, state_file, Path(str(state_file) + ".bak")}
+
+
+def test_dashboard_escapes_player_content_and_uses_only_inline_art():
+    state = new_state("@safe", 80, "manual", goal=125, topics=["AI"])
+    state["player"]["handle"] = "</script><img src=x>"
+    state["quest"] = {"title": "One useful move", "brief": "", "status": "assigned", "angle": "</script><script>alert(1)</script>", "reason": "private reason"}
+    page = render(state)
+    assert "</script><img src=x>" not in page
+    assert "</script><script>alert(1)</script>" not in page
+    assert not re.search(r'<img[^>]+src="https?://', page)
+    assert "dashboard.css" not in page and "dashboard.js" not in page and "assets/" not in page
+    assert page.count("data:image/webp;base64,") >= 15
 
 
 def test_badge_capabilities_remain_unknown_until_observed():
@@ -1257,72 +1420,38 @@ def test_verified_fallback_with_null_target_still_awards_xp_and_trailhead():
     assert "connect" not in state["badges"]
 
 
-def test_dashboard_writer_copies_only_changed_relative_assets_and_has_fallbacks(tmp_path):
+def test_dashboard_output_needs_no_adjacent_files_and_keeps_art_inline(tmp_path):
     from engine.dashboard import write
-
     state = new_state("@sample", 80, "manual", goal=125)
-    output = tmp_path / "x-quest" / "dashboard.html"
+    output = tmp_path / "standalone" / "dashboard.html"
     write(state, output)
+    assert [path.name for path in output.parent.iterdir()] == ["dashboard.html"]
     page = output.read_text()
-    assets = output.parent / "assets"
-    assert len(page.encode()) <= 30 * 1024
-    assert "data:" not in page
-    assert (assets / "backgrounds/knight-map.webp").is_file()
-    assert (assets / "badges/trailhead.webp").is_file()
-    assert (assets / "levels/knight/level-1.webp").is_file()
-    css = (output.parent / "dashboard.css").read_text()
-    app = (output.parent / "dashboard.js").read_text()
-    assert not re.search(r"url\(\s*['\"]?https?://", css)
-    assert re.search(r"url\(['\"]?backgrounds/[^)]+\.webp", css)
-    assert "image.onerror" in app and "icon.remove()" in app
-    assert ".mission-card" in css and "background:" in css
-    for path in assets.rglob("*.webp"):
-        assert path.stat().st_size <= 40 * 1024
-    assert sum(path.stat().st_size for path in assets.rglob("*.webp")) <= 150 * 1024
-    # Page references and CSS image paths are relative, not network requests.
-    external = re.findall(r"https?://[^\"'` )]+", page + css + app)
-    assert external
-    assert all(url.startswith("https://x.com/i/web/status/") or url.startswith("http://www.w3.org/2000/svg") for url in external)
-    mtimes = {p: p.stat().st_mtime_ns for p in assets.rglob("*") if p.is_file()}
-    write(state, output)
-    assert mtimes == {p: p.stat().st_mtime_ns for p in assets.rglob("*") if p.is_file()}
-    # Removing image files leaves CSS color/panel and JS onerror fallbacks.
-    for path in assets.rglob("*.webp"):
-        path.unlink()
-    assert output.is_file() and ".mission-card" in css and "image.onerror" in app
+    assert len(page.encode()) < 250_000
+    assert "data:image/webp;base64," in page
+    assert "dashboard.css" not in page and "dashboard.js" not in page and "assets/" not in page
+    assert "backgrounds/knight-map.webp" not in page
 
 
-def test_demo_cli_writes_dashboard_and_state_without_null_target_crash(tmp_path, capsys):
+def test_demo_cli_writes_one_self_contained_dashboard_and_state(tmp_path, capsys):
     destination = tmp_path / "demo"
     assert invoke("demo", "--out", str(destination)) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["synthetic"] is True
     assert (destination / "dashboard.html").is_file()
     assert (destination / "game-state.json").is_file()
-    assert (destination / "assets" / "badges" / "trailhead.webp").is_file()
-    assert len((destination / "dashboard.html").read_bytes()) <= 30 * 1024
+    assert set(path.name for path in destination.iterdir()) == {"dashboard.html", "game-state.json"}
+    page = (destination / "dashboard.html").read_text()
+    assert "Synthetic sample data" in page
+    assert len(page.encode()) < 250_000
+    assert "assets/" not in page and "dashboard.css" not in page and "dashboard.js" not in page
     assert invoke("status", "--state", str(destination / "game-state.json")) == 0
     capsys.readouterr()
     assert invoke("badges", "--state", str(destination / "game-state.json")) == 0
     capsys.readouterr()
     dashboard_path = destination / "dashboard.html"
     assert invoke("dashboard", "--state", str(destination / "game-state.json"), "--out", str(dashboard_path)) == 0
-    result = json.loads(capsys.readouterr().out)
-    assert Path(result["path"]) == dashboard_path
-
-
-def test_dashboard_stdout_redirect_workflow_keeps_page_and_assets_out_of_cli_context(tmp_path, monkeypatch, capsys):
-    state_path_value = tmp_path / "demo" / "game-state.json"
-    state_path_value.parent.mkdir()
-    save(new_state("@sample", 80, "manual", goal=125), state_path_value)
-    monkeypatch.chdir(tmp_path)
-    assert invoke("dashboard", "--state", str(state_path_value)) == 0
-    page = capsys.readouterr().out
-    (tmp_path / "dashboard.html").write_text(page)
-    assert page.startswith("<!doctype html>")
-    assert (tmp_path / "assets" / "badges" / "trailhead.webp").is_file()
-    assert (tmp_path / "dashboard.css").is_file() and (tmp_path / "dashboard.js").is_file()
-    assert len(page.encode()) <= 30 * 1024
+    assert json.loads(capsys.readouterr().out)["bytes"] < 250_000
 
 
 def test_dashboard_escapes_player_content_and_uses_private_local_assets():
@@ -1334,7 +1463,8 @@ def test_dashboard_escapes_player_content_and_uses_private_local_assets():
     assert "</script><script>alert(1)</script>" not in page
     assert not re.search(r'<img[^>]+src="https?://', page)
     assert not re.search(r'url\(\s*["\']?https?://', page)
-    assert "data:" not in page
+    assert "data:image/webp;base64," in page
+    assert "dashboard.css" not in page and "dashboard.js" not in page and "assets/" not in page
 
 
 def test_borrowed_art_inventory_and_assets_are_integrity_checked():
@@ -1794,9 +1924,9 @@ def test_docs_commands_parse_and_dashboard_packaged_under_limit(tmp_path):
         if re.search(r"\b(?:N|PATH|FILE|HANDLE|TYPE|MESSAGE)\b", command):
             continue
         cli.parser().parse_args(shlex.split(command)[1:])
-    assert len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 30 * 1024
+    assert len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 250_000
     images = list((ROOT / "docs/images").glob("*.png"))
-    assert len(images) == 3
+    assert len(images) == 5
     from PIL import Image
 
     for image in images:

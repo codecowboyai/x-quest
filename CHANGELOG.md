@@ -1,14 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.8.1
 
-- Restored the main-branch dashboard layout and illustrated badge/level art on Lite, adapted to its one-quest, 30-day state and Author Radar.
-- Added the restored achievement catalog, evidence-based locked/earned/progress states, and migration of legacy Lite badge IDs while retaining earned dates.
-- Moved dashboard artwork to adjacent WebP files with CSS fallbacks, a 30 KB HTML limit, and write-only-if-changed asset syncing.
+- Restored the illustrated dashboard layout for the one-quest, 30-day challenge, with the quest, run, goal, Author Radar, map, and badge collection in view.
+- Added the restored achievement catalog, evidence-based locked/earned/progress states, and migration of legacy X Quest badge IDs while retaining earned dates.
+- Made the dashboard a single self-contained HTML file with inline CSS, JavaScript, and optimized borrowed WebP art; stdout and file output both work without side files.
 - Made badge calculations tolerate missing or null quest and target history, and added null-target demo regressions.
 
 
-## v0.8.1
+- Hid dashboard analytics the local engine cannot observe and removed platform-limit and free-read claims.
+- Limited dashboard data to the quest action and safe summaries; exports now retain only per-day read counts and read kinds.
+- Kept all distinct follower-goal suggestions settable at the cap and made short milestone ladders use only the distinct steps available.
+- Removed approved authors from pending suggestions and added a seven-day author opportunity cooldown.
+- Ranked the next badge by observed progress, rarity, then catalog order; the dashboard and CLI share the same result.
+- Added verified badge details and existing borrowed art to badge, milestone, weekly, and Day 1 share cards.
+- Preserved a suggested angle across candidate refreshes and added `sync --opportunities` for one optional connect search outside the morning window.
+- Preserved daily X Quest read counts and kinds through export/import, with `verificationReserve` and `pendingPlanned` labels.
 
 - Added a local welcome title card and one-per-challenge Day 1 “Press Start” share card using the supplied X Quest artwork.
 - Added privacy-limited author discovery, approval and management, tier-aware suggestions, opt-in batched checks, and planned connect-intent search.
@@ -16,11 +23,11 @@
 
 - Added feedback drafts for bugs, ideas, praise, and questions. Drafts work before onboarding, can include only explicitly consented, allowlisted diagnostics, and never post automatically.
 - Added a natural-language routing map and short X Quest help menu to the skill, including read-only and confirmation rules.
-- Fixed Lite state export/import privacy and round trips, quest transition guards, minimal sync plans, high-follower goal suggestions, and synthetic demo consistency.
+- Fixed X Quest state export/import privacy and round trips, quest transition guards, minimal sync plans, high-follower goal suggestions, and synthetic demo consistency.
 - Improved share tags, observed facts, human-readable dates, follower comparisons, and weekly/milestone card layouts.
 - Moved bundled config, schemas, dashboard markup, and fonts into the `engine` package so the wheel installs only the project package.
 - Added workspace-local state resolution with environment override and legacy fallback; made onboarding options explicit.
-- Removed pre-Lite skill references and routines, stale graphics fixtures/docs, and obsolete contribution guidance.
+- Removed obsolete skill references and routines, stale graphics fixtures/docs, and obsolete contribution guidance.
 
 ## v0.8.0-lite
 

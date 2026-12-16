@@ -7,6 +7,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
+def _author_in_cooldown(author, now=None):
+    value = (author or {}).get("lastOpportunityAt")
+    if not value:
+        return False
+    try:
+        selected = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return False
+    now = now or datetime.now(timezone.utc)
+    return now - selected < timedelta(days=7)
+
+
 def run(a, state, path):
     from .cli import _day, _json, _read_use
     from .state import now_utc, save
@@ -14,10 +26,12 @@ def run(a, state, path):
         from .authors import normalize as normalize_author
 
         if a.action == "list":
+            approved_handles = {row.get("handle", "").lower() for row in state.get("authors", [])}
+            suggestions = [row for row in state.get("authorCandidates", []) if row.get("handle", "").lower() not in approved_handles]
             _json(
                 {
                     "approved": state.get("authors", []),
-                    "suggestions": state.get("authorCandidates", []),
+                    "suggestions": suggestions,
                     "authorSettings": state.get("authorSettings", {}),
                 }
             )
@@ -71,8 +85,10 @@ def run(a, state, path):
                         "muted": False,
                     }
                 )
+            approved_handles = {row.get("handle", "").lower() for row in approved}
+            state["authorCandidates"] = [row for row in candidates if row.get("handle", "").lower() not in approved_handles]
             save(state, path)
-            _json({"approved": approved})
+            _json({"approved": approved, "suggestions": state["authorCandidates"]})
             return 0
         if a.action == "add":
             handle = normalize_author(a.handle)
@@ -141,6 +157,8 @@ def run(a, state, path):
                 author = approved.get(handle.lower())
                 if not author or author.get("muted") or not row.get("recentPostId"):
                     continue
+                if _author_in_cooldown(author):
+                    continue
                 recent = datetime.fromisoformat(row["recentPostAt"].replace("Z", "+00:00")) if row.get("recentPostAt") else None
                 if not recent or datetime.now(timezone.utc) - recent > timedelta(hours=6):
                     continue
@@ -189,6 +207,7 @@ def run(a, state, path):
                     state.setdefault("opportunityPool", []).append(result_row)
                     if index == 0:
                         result = result_row
+                        author["lastOpportunityAt"] = now_utc()
                         notifications.append(result_row)
                 state["seenOpportunityIds"] = state["seenOpportunityIds"][-500:]
                 state["opportunityPool"] = state["opportunityPool"][-15:]

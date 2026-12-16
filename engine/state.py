@@ -100,6 +100,7 @@ def validate(state):
         ("shareEvents", list),
         ("readPlans", dict),
         ("readLedger", list),
+        ("readUsage", dict),
     ):
         if not isinstance(state.get(key), kind):
             raise StateError(f"State field {key} is invalid.")
@@ -136,6 +137,7 @@ def validate(state):
             (f"readLedger[{index}].date", row.get("date"))
             for index, row in enumerate(state["readLedger"])
         ),
+        *((f"readUsage.{day}", day) for day in state.get("readUsage", {})),
     ]
     for field, value in date_values:
         try:
@@ -246,6 +248,7 @@ def new_state(
         "readCap": read_cap,
         "readPlans": {},
         "readLedger": [],
+        "readUsage": {},
         "latestShare": None,
         "challengeCount": 1,
         "welcomeShown": True,
@@ -322,6 +325,7 @@ def ensure_quest_fields(state):
     )
     state.setdefault("authors", [])
     state.setdefault("authorCandidates", [])
+    state.setdefault("readUsage", {})
     state.setdefault("opportunityPool", [])
     state.setdefault("seenOpportunityIds", [])
     state.setdefault(

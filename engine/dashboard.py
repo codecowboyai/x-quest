@@ -1,16 +1,17 @@
-"""Render the Lite dashboard as a self-contained HTML document."""
+"""Render the X Quest dashboard as a self-contained HTML document."""
 
 from __future__ import annotations
 
+import base64
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 from .resources import read_bytes, read_text
 from .ranks import title
 
 def _asset_files() -> dict[str, bytes]:
-    """Return the small, existing-art WebP set copied beside a dashboard."""
+    """Return existing optimized WebP artwork packaged with the engine."""
     inventory = json.loads(read_text("graphics", "assets", "inventory.json"))
     result = {}
     for item in inventory:
@@ -26,61 +27,11 @@ def _asset_files() -> dict[str, bytes]:
     return result
 
 
-def sync_assets(directory: str | Path, state: dict | None = None) -> str | None:
-    """Copy static dashboard assets beside a page only when missing or changed."""
-    assets_dir = Path(directory).expanduser() / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-    for relative, content in _asset_files().items():
-        target = assets_dir / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.is_file() or target.read_bytes() != content:
-            target.write_bytes(content)
-    page_dir = assets_dir.parent
-    for name, output_name in (("styles.css", "dashboard.css"), ("app.js", "dashboard.js")):
-        content = read_text("dashboard", name).encode("utf-8")
-        target = page_dir / output_name
-        if not target.is_file() or target.read_bytes() != content:
-            target.write_bytes(content)
-    share_url = None
-    share_path = ((state or {}).get("latestShare") or {}).get("imagePath") if isinstance((state or {}).get("latestShare") or {}, dict) else None
-    preview_path = assets_dir / "share-preview.webp"
-    if share_path:
-        candidates = [Path(share_path).expanduser()]
-        if not candidates[0].is_absolute():
-            candidates.extend([Path.cwd() / candidates[0], Path.cwd() / "output" / candidates[0].name])
-        source_path = next((candidate for candidate in candidates if candidate.is_file()), None)
-        if source_path:
-            try:
-                from PIL import Image
-                from io import BytesIO
-
-                with Image.open(source_path) as source:
-                    preview = source.convert("RGB")
-                    preview.thumbnail((520, 293), Image.Resampling.LANCZOS)
-                    buffer = BytesIO()
-                    preview.save(buffer, format="WEBP", quality=64, method=6)
-                content = buffer.getvalue()
-                art_bytes = sum(len(value) for value in _asset_files().values())
-                if len(content) <= 40 * 1024 and art_bytes + len(content) <= 150 * 1024:
-                    if not preview_path.is_file() or preview_path.read_bytes() != content:
-                        preview_path.write_bytes(content)
-                    share_url = "assets/share-preview.webp"
-            except (OSError, ValueError):
-                pass
-    if share_url is None and preview_path.exists():
-        preview_path.unlink()
-    return share_url
-
-
 def write(state: dict, html_path: str | Path) -> Path:
-    """Write dashboard and relative assets without rewriting unchanged files."""
+    """Write only the self-contained dashboard HTML file."""
     html_path = Path(html_path).expanduser()
     html_path.parent.mkdir(parents=True, exist_ok=True)
-    share_preview = sync_assets(html_path.parent, state)
-    page = render(state, share_preview=share_preview)
-    if len(page.encode("utf-8")) > 30 * 1024:
-        raise ValueError("Dashboard HTML exceeds the 30 KB limit.")
-    html_path.write_text(page, encoding="utf-8")
+    html_path.write_text(render(state), encoding="utf-8")
     return html_path
 
 
@@ -89,18 +40,6 @@ def _safe_json(value) -> str:
         "<", "\\u003c"
     ).replace(">", "\\u003e").replace("&", "\\u0026")
 
-
-def _follower_markers(state: dict) -> dict[str, list[str]]:
-    marks: dict[str, list[str]] = {}
-    for day, row in (state.get("daily") or {}).items():
-        if not isinstance(row, dict):
-            continue
-        status = row.get("status")
-        if status == "verified":
-            marks.setdefault(day, []).append("posted")
-        elif status == "rest":
-            marks.setdefault(day, []).append("rested")
-    return marks
 
 
 def _map_nodes(state: dict, today: date) -> list[dict]:
@@ -125,7 +64,7 @@ def _map_nodes(state: dict, today: date) -> list[dict]:
     return nodes
 
 
-def _payload(state: dict, share_preview: str | None = None) -> dict:
+def _payload(state: dict) -> dict:
     player = state.get("player") or {}
     challenge = state.get("challenge") or {}
     zone_today = datetime.now().astimezone().date()
@@ -161,7 +100,23 @@ def _payload(state: dict, share_preview: str | None = None) -> dict:
         quest["xp"] = 0
     quest["effort"] = quest.get("effort") or player.get("minutes") or "5–10"
     target = quest.get("target") or {}
-    quest["target"] = target
+    # Keep only action-ready public fields. Never serialize platform ids or
+    # candidate excerpts into a local dashboard.
+    safe_target = {}
+    if target.get("source") in {"connect", "author", "approved_author", "topic", "follow_up", "follow-up", "fallback"}:
+        safe_target["source"] = target["source"]
+    handle = target.get("authorHandle")
+    if isinstance(handle, str) and handle.strip():
+        safe_target["authorHandle"] = handle[:64]
+    post_url = target.get("url") or target.get("postUrl")
+    if not post_url and target.get("postId"):
+        post_url = f"https://x.com/i/status/{target['postId']}"
+    if isinstance(post_url, str) and post_url.startswith("https://x.com/"):
+        safe_target["url"] = post_url[:300]
+    quest["target"] = safe_target
+    quest.pop("excerpt", None)
+    quest.pop("evidence", None)
+    quest.pop("angle", None) if not isinstance(quest.get("angle"), str) else None
     mission_types = json.loads(read_text("config", "missions.json"))["types"]
     if status == "assigned" and mission_types.get(quest.get("type"), {}).get("target") and not target:
         quest["status"] = "target-needed"
@@ -187,28 +142,9 @@ def _payload(state: dict, share_preview: str | None = None) -> dict:
     baseline = player.get("followers")
     goal = player.get("goal")
     as_of = snapshots[-1].get("observedAt") if snapshots else None
-    snapshots_7 = [row for row in snapshots if row.get("localDate", "") >= (zone_today - timedelta(days=7)).isoformat()]
-    gain7 = None
-    projected = None
-    if len(snapshots_7) >= 3:
-        gain7 = (snapshots_7[-1].get("followers") - snapshots_7[0].get("followers"))
-        elapsed = max(1, (date.fromisoformat(snapshots_7[-1]["localDate"]) - date.fromisoformat(snapshots_7[0]["localDate"])).days)
-        if goal and gain7 > 0 and followers is not None:
-            days = max(0, round((goal - followers) / (gain7 / elapsed)))
-            projected = (zone_today + timedelta(days=days)).isoformat()
-
     from .achievements import badge_state
 
     badge_catalog = badge_state(state)
-    for tile in badge_catalog["earned"] + badge_catalog["locked"]:
-        art = tile.get("art", "badges/default.png").replace("badges/meme/", "badges/")
-        art_path = Path(art)
-        if art_path.suffix.lower() != ".png":
-            art_path = Path("badges/default.png")
-        tile["art"] = "assets/" + str(art_path.with_suffix(".webp"))
-    for tile in badge_catalog["earned"] + badge_catalog["locked"]:
-        tile["criteria"] = tile.pop("description", "")
-
     authored = [row for row in (state.get("authors") or []) if isinstance(row, dict)]
     tiers = {}
     for row in authored:
@@ -217,24 +153,20 @@ def _payload(state: dict, share_preview: str | None = None) -> dict:
     tier_text = " · ".join(f"{name} {count}" for name, count in sorted(tiers.items()))
     settings = state.get("authorSettings") or {}
     checks_on = bool(settings.get("checks", 0))
-    latest_author = max((row.get("lastCheckedAt") for row in authored if row.get("lastCheckedAt")), default=None)
-    checks = [row.get("usedAt") for row in state.get("readLedger", []) if row.get("kind") == "author-check" and row.get("usedAt")]
-    latest_author = max(checks + ([latest_author] if latest_author else []), default=None)
     schedule = ", ".join(settings.get("times", [])[: settings.get("checks", 0)])
     latest_share = state.get("latestShare") or {}
     share = {"text": latest_share.get("text"), "createdOn": latest_share.get("createdOn"), "alt": "X Quest share card"}
-    if share_preview:
-        share["imageUrl"] = share_preview
-    ledger = state.get("readLedger") or []
-    used_today = sum(1 for row in ledger if row.get("date") == today)
-    remaining_reads = next((row.get("readsLeftToday") for row in reversed(ledger) if row.get("readsLeftToday") is not None), None)
-    remaining_minute = next((row.get("readsLeftMinute") for row in reversed(ledger) if row.get("readsLeftMinute") is not None), None)
-    rate_errors = sum(1 for row in ledger if row.get("date") == today and row.get("status") in {"429", "rate-limit"})
-    trend = []
-    markers = _follower_markers(state)
-    for row in snapshots:
-        trend.append({"localDate": row.get("localDate"), "followers": row.get("followers"), "markers": markers.get(row.get("localDate"), [])})
-    verified = sum(1 for row in daily.values() if row.get("status") == "verified")
+    read_usage = state.get("readUsage") or {}
+    day_usage = read_usage.get(today) or {}
+    used_today = day_usage.get("used")
+    if not isinstance(used_today, int):
+        used_today = sum(1 for row in state.get("readLedger", []) if row.get("date") == today)
+    pending_planned = day_usage.get("pendingPlanned")
+    if not isinstance(pending_planned, int):
+        pending_planned = sum(len(plan.get("reads", [])) - len(plan.get("used", [])) for plan in (state.get("readPlans") or {}).values() if plan.get("date") == today)
+    kinds = day_usage.get("kinds") or {}
+    verification_reserve = max(0, 4 - int(kinds.get("posts", 0)) - int(kinds.get("conversation", 0)))
+    remaining_reads = remaining_minute = rate_errors = None
     current_streak = state.get("streak") or {}
     day_num = max(1, min(30, int(challenge.get("day", 1))))
     finale = day_num >= 30
@@ -244,29 +176,50 @@ def _payload(state: dict, share_preview: str | None = None) -> dict:
         "schemaVersion": 1,
         "asOf": datetime.now().astimezone().isoformat(),
         "localDate": today,
-        "player": {"handle": player.get("handle") or "Player", "theme": "knight", "strategy": "rookie", "topics": player.get("topics", [])[:8]},
-        "progress": {"level": level, "levelTitle": title(level), "xp": xp, "xpToday": xp_today, "currentThreshold": current_threshold, "nextThreshold": next_threshold, "streak": {"current": current_streak.get("current", 0), "best": current_streak.get("best", 0), "status": current_streak.get("status", "open")}, "levelIconUrl": f"assets/levels/knight/level-{min(level,5)}.webp"},
+        "player": {"handle": player.get("handle") or "Player", "theme": "knight"},
+        "progress": {"level": level, "levelTitle": title(level), "xp": xp, "xpToday": xp_today, "currentThreshold": current_threshold, "nextThreshold": next_threshold, "streak": {"current": current_streak.get("current", 0), "best": current_streak.get("best", 0), "status": current_streak.get("status", "open")}, "levelIconUrl": _data_uri(_asset_files().get(f"levels/knight/level-{min(level,5)}.webp"))},
         "quests": [quest],
-        "badges": badge_catalog,
-        "stats": {"asOf": as_of, "followers": followers, "baseline": baseline, "target": goal, "milestones": challenge.get("milestones", []), "gain7d": gain7, "projectedDate": projected, "goalReached": followers is not None and goal is not None and followers >= goal, "replyBackRate7d": None, "trend": trend, "activity": {"today": None, "last7Days": None, "sinceStart": None, "heatmap": []}, "working": {"views7d": None, "likes7d": None, "avgViewsReply": None, "avgViewsOriginal": None, "topPosts": []}, "people": [], "bestTimeReady": False, "bestTime": None},
-        "sync": {"coverage": "verified" if state.get("lastSync") else "unavailable", "lastSuccessfulAt": state.get("lastSync"), "usedReads": used_today, "remainingReads": None, "hardLimit": int(player.get("readCap", state.get("readCap", 12)) or 12)},
-        "usage": {"asOf": state.get("lastSync"), "todayCount": used_today, "dailyBudget": int(player.get("readCap", state.get("readCap", 12)) or 12), "readsLeftToday": remaining_reads, "readsLeftMinute": remaining_minute, "rateLimitErrorsToday": rate_errors, "cost": "$0 (free built-in reads)"},
+        "badges": _inline_badge_art(badge_catalog),
+        "stats": {"asOf": as_of, "followers": followers, "baseline": baseline, "target": goal, "milestones": challenge.get("milestones", []), "goalReached": followers is not None and goal is not None and followers >= goal},
+        "sync": {"coverage": "verified" if state.get("lastSync") else "unavailable", "lastSuccessfulAt": state.get("lastSync"), "usedReads": used_today, "pendingPlanned": pending_planned, "verificationReserve": verification_reserve, "remainingReads": None, "hardLimit": int(player.get("readCap", state.get("readCap", 12)) or 12)},
+        "usage": {"asOf": state.get("lastSync"), "todayCount": used_today, "dailyBudget": int(player.get("readCap", state.get("readCap", 12)) or 12), "readsLeftToday": remaining_reads, "readsLeftMinute": remaining_minute, "rateLimitErrorsToday": rate_errors},
         "latestReport": "One quest, verified only when the planned sync confirms it." if status not in {"verified", "rest", "missed"} else {"verified": "Today's quest is verified. Progress is based on the action, not raw volume.", "rest": "A planned rest day is recorded.", "missed": "A quest day was missed. Your next step starts when you're ready."}.get(status, ""),
-        "activityStats": {"coverage": "unavailable", "originalPosts": None, "repliesSent": None, "repliesReceived": None},
-        "authorRadar": {"count": len(authored), "tiers": tier_text or None, "enabled": checks_on, "schedule": schedule or None, "last": latest_author, "opportunity": "A fresh connect post is ready for your next quest." if state.get("opportunityPool") else None},
-        "map": {"dayNumber": day_num, "nodes": _map_nodes(state, zone_today), "path": [[140,145],[800,330],[320,520],[760,710],[360,900],[850,1085],[520,1250]], "backgroundUrl": "assets/backgrounds/knight-map.webp"},
+        "authorRadar": {"count": len(authored), "tiers": tier_text or None, "enabled": checks_on, "schedule": schedule or None},
+        "map": {"dayNumber": day_num, "nodes": _map_nodes(state, zone_today), "path": [[140,145],[800,330],[320,520],[760,710],[360,900],[850,1085],[520,1250]], "backgroundUrl": _data_uri(_asset_files().get("backgrounds/knight-map.webp"))},
         "shareDraft": share if isinstance(share.get("text"), str) else None,
         "synthetic": bool(state.get("demoSynthetic")),
     }
 
 
-def render(state: dict, *, share_preview: str | None = None) -> str:
-    """Render a compact dashboard page with only its small data payload inline."""
-    payload = _payload(state, share_preview=share_preview)
+def _data_uri(content: bytes | None) -> str | None:
+    return "data:image/webp;base64," + base64.b64encode(content).decode("ascii") if content else None
+
+
+def _inline_badge_art(catalog):
+    assets = _asset_files()
+    for tile in catalog["earned"] + catalog["locked"]:
+        key = str(tile.get("art", "badges/default.png")).replace("badges/meme/", "badges/")
+        path = Path(key)
+        if path.suffix.lower() != ".png":
+            path = Path("badges/default.png")
+        tile["art"] = _data_uri(assets.get(str(path.with_suffix(".webp"))))
+        tile["criteria"] = tile.pop("description", "")
+    return catalog
+
+
+def render(state: dict) -> str:
+    """Render one complete HTML page, with CSS, JavaScript and art inlined."""
+    payload = _payload(state)
     template = read_text("dashboard", "index.html")
-    out = template.replace("/* XQ_STYLES */", '<link rel="stylesheet" href="dashboard.css">')
+    css = read_text("dashboard", "styles.css")
+    js = read_text("dashboard", "app.js")
+    assets = _asset_files()
+    for name, content in assets.items():
+        if name.startswith("backgrounds/"):
+            css = css.replace(f'url("{name}")', f'url("{_data_uri(content)}")')
+    out = template.replace("/* XQ_STYLES */", "<style>" + css + "</style>")
     out = out.replace("/* XQ_DATA */", "window.X_QUEST_DATA=" + _safe_json(payload) + ";")
-    out = out.replace("/* XQ_APP */", '<script src="dashboard.js" defer></script>')
+    out = out.replace("/* XQ_APP */", "<script>" + js + "</script>")
     if payload["synthetic"]:
         out = out.replace('<header class="topbar"', '<div class="synthetic-note">Synthetic sample data · not a player result</div><header class="topbar"')
     return out

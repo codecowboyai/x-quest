@@ -277,6 +277,7 @@ def draft(state, kind, day, event=None):
             name = definitions().get(
                 badge_id, {"name": pending[-1].replace("-", " ").title()}
             )["name"]
+            badge_definition = definitions().get(badge_id, {})
         elif event == "milestone":
             targets = state["challenge"]["milestones"]
             current = current_snapshot["followers"] if current_snapshot else None
@@ -325,6 +326,10 @@ def draft(state, kind, day, event=None):
         }
         if event == "badge":
             result["badgeId"] = badge_id
+            result["rarity"] = badge_definition.get("rarity", "common")
+            result["criteria"] = badge_definition.get("description", "")
+            result["earnedDate"] = (state.get("badgeEarned") or {}).get(badge_id) or day
+            result["alt"] = f"X Quest badge unlocked: {name}, {result['rarity']} rarity. {result['criteria']} Earned {result['earnedDate']}."
         if event == "milestone":
             goal = state["player"]["goal"]
             source = current_snapshot.get("source", "snapshot")
@@ -335,8 +340,11 @@ def draft(state, kind, day, event=None):
                     "followers": current,
                     "goal": goal,
                     "progressPct": min(100, round(100 * current / goal)),
+                    "badgeId": ("trailhead", "back-for-more", "steady-hand", "default")[min(ix - 1, 3)],
+                    "rank": rank,
                 }
             )
+            result["alt"] = f"X Quest milestone card: {target:,} followers reached; {current:,} of {goal:,} toward the goal; rank {rank}."
             result["facts"].extend(
                 [
                     _fact("milestoneValue", target, "milestones", observed_at),
@@ -404,9 +412,11 @@ def render_card(data, out, kind):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     badge_event = kind in {"moment", "finale"} and data.get("event") == "badge"
-    if badge_event:
+    milestone_event = kind in {"moment", "finale"} and data.get("event") == "milestone"
+    if badge_event or kind == "weekly" or milestone_event or kind == "start" or (kind == "moment" and data.get("event") == "start"):
+        background_name = "knight-report.png" if badge_event else "knight-share.png" if kind == "weekly" else "knight-quest.png"
         bg = Image.open(
-            BytesIO(read_bytes("graphics", "assets", "backgrounds", "knight-report.png"))
+            BytesIO(read_bytes("graphics", "assets", "backgrounds", background_name))
         ).convert("RGBA").convert("RGB")
         scale = max(1200 / bg.width, 675 / bg.height)
         bg = bg.resize(
@@ -428,47 +438,16 @@ def render_card(data, out, kind):
         fill=None if badge_event else panel, outline=accent, width=5
     )
     if quest_style:
-        draw.polygon(
-            [(980, 110), (1090, 155), (1080, 295), (980, 370), (880, 295), (870, 155)],
-            fill=(32, 74, 91),
-            outline=(213, 229, 239),
-            width=6,
-        )
-        draw.line((925, 240, 970, 285, 1040, 190), fill=(94, 228, 211), width=16)
-    elif not badge_event:
-        # Original trophy sticker: layered rosette, cup, sparkles, and ribbon.
-        draw.ellipse(
-            (880, 100, 1085, 305), fill=(255, 198, 87), outline=(255, 237, 184), width=8
-        )
-        draw.ellipse(
-            (904, 124, 1061, 281), fill=(242, 96, 122), outline=(255, 250, 239), width=4
-        )
-        draw.polygon(
-            [
-                (982, 151),
-                (1000, 197),
-                (1050, 200),
-                (1012, 231),
-                (1025, 278),
-                (982, 252),
-                (940, 278),
-                (953, 231),
-                (915, 200),
-                (964, 197),
-            ],
-            fill=(255, 250, 239),
-        )
-        draw.polygon(
-            [(930, 300), (980, 320), (1034, 300), (1024, 376), (982, 356), (940, 376)],
-            fill=(87, 216, 198),
-        )
-        for x, y in ((858, 138), (1104, 148), (1092, 327), (862, 331)):
-            draw.line((x - 10, y, x + 10, y), fill=(255, 237, 184), width=5)
-            draw.line((x, y - 10, x, y + 10), fill=(255, 237, 184), width=5)
-    if badge_event:
+        art = Image.open(BytesIO(read_bytes("graphics", "assets", "levels", "knight", "level-1.png"))).convert("RGBA")
+        art.thumbnail((230, 230), Image.Resampling.LANCZOS)
+        image.paste(art, (920, 120), art)
+    if badge_event or milestone_event or kind == "weekly":
+        badge_id = data.get("badgeId") or "default"
+        if kind == "weekly":
+            badge_id = ("trailhead", "back-for-more", "steady-hand", "default")[max(0, min(int(data.get("week", 1)) - 1, 3))]
         try:
             art = Image.open(
-                BytesIO(read_bytes("graphics", "assets", "badges", str(data.get("badgeId") or "default") + ".png"))
+                BytesIO(read_bytes("graphics", "assets", "badges", str(badge_id) + ".png"))
             ).convert("RGBA")
         except (FileNotFoundError, OSError):
             art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", "default.png"))).convert("RGBA")
@@ -484,9 +463,10 @@ def render_card(data, out, kind):
             "RESPAWN"
             if data.get("respawn")
             else (
-                "BADGE UNLOCKED"
-                if kind in {"moment", "finale"}
-                else f"WEEK {data.get('week',1)}/4"
+                "MILESTONE REACHED" if data.get("event") == "milestone" else
+                "BADGE UNLOCKED" if data.get("event") == "badge" else
+                "CHALLENGE MOMENT" if kind in {"moment", "finale"} else
+                f"WEEK {data.get('week',1)}/4"
             )
         )
         )
@@ -522,7 +502,7 @@ def render_card(data, out, kind):
         draw.text((82, 320), handle, font=fitted(handle, 650, 36), fill=(255, 250, 239))
         baseline = data.get("baseline")
         goal = data.get("goal")
-        numbers = f"{baseline:,} to {goal:,} followers"
+        numbers = f"{baseline:,} -> {goal:,} followers"
         draw.text((82, 385), numbers, font=fitted(numbers, 680, 32), fill=(197, 222, 238))
         draw.text((82, 456), "TODAY'S QUEST", font=_font("regular", 18), fill=(94, 228, 211))
         quest_title = str(data.get("questTitle") or "Today's quest")
@@ -531,9 +511,6 @@ def render_card(data, out, kind):
             draw.text((82, 488 + line_index * 37), line, font=_font("regular", 28), fill=(255, 250, 239))
         draw.rounded_rectangle((75, 573, 420, 626), radius=20, fill=(22, 111, 140), outline=(94, 228, 211), width=3)
         draw.text((111, 582), "ONE QUEST A DAY", font=_font("display", 27), fill=(255, 250, 239))
-        # Original flame marker; no third-party or platform artwork.
-        draw.polygon([(1071, 430), (1040, 487), (1049, 523), (1079, 544), (1111, 523), (1116, 488), (1093, 500), (1100, 464)], fill=(255, 172, 70), outline=(255, 230, 170))
-        draw.polygon([(1080, 498), (1064, 523), (1080, 533), (1095, 521)], fill=(255, 238, 195))
     if kind == "weekly":
         followers = data.get("followersStartEnd")
         follower_label = (
@@ -638,34 +615,13 @@ def render_card(data, out, kind):
         and not (kind in {"moment", "finale"} and data.get("event") == "milestone")
     ):
         draw.text((82, 566), str(rank), font=small_font, fill=(255, 198, 87))
-    if kind == "weekly":
-        streak = next(
-            (
-                fact.get("value")
-                for fact in data.get("facts", [])
-                if fact.get("name") == "streak"
-            ),
-            None,
-        )
-        if isinstance(streak, int):
-            draw.ellipse((1070, 416, 1142, 488), fill=(255, 198, 87))
-            draw.polygon(
-                [
-                    (1105, 476),
-                    (1084, 454),
-                    (1099, 430),
-                    (1104, 445),
-                    (1122, 424),
-                    (1131, 453),
-                ],
-                fill=(242, 96, 72),
-            )
-            draw.text(
-                (1052, 502),
-                f"{streak} DAY STREAK",
-                font=_font("regular", 15),
-                fill=(255, 237, 184),
-            )
+    if badge_event:
+        rarity = str(data.get("rarity") or "common").upper()
+        earned_date = str(data.get("earnedDate") or "—")
+        criteria = str(data.get("criteria") or "A verified milestone in your X Quest run.")
+        draw.text((82, 465), f"{rarity} BADGE · EARNED {earned_date}", font=_font("regular", 18), fill=(255, 198, 87))
+        for index, line in enumerate(_wrap(draw, criteria, _font("regular", 19), 760)[:2]):
+            draw.text((82, 500 + index * 25), line, font=_font("regular", 19), fill=(224, 225, 239))
     draw.text(
         (800, 574), "30-DAY CHALLENGE", font=_font("regular", 21), fill=(182, 179, 203)
     )

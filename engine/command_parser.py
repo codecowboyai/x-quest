@@ -2,7 +2,7 @@
 
 import argparse
 
-COMMANDS = "welcome, start, profile show|set, authors list|candidates|approve|add|remove|mute|unmute|check, quest today|candidates|set-angle|swap|reject|done|undo, ingest, sync, status, rest-day, goal show|set, badges, share daily|weekly|moment --event start, challenge new, dashboard, export, import, reset --confirm, feedback draft --kind bug|idea|praise|question --message TEXT, demo, help"
+COMMANDS = "welcome, start, profile show|set, authors list|candidates|approve|add|remove|mute|unmute|check, quest today|candidates|set-angle|swap|reject|done|undo, ingest, sync [--opportunities], status, rest-day, goal show|set, badges, share daily|weekly|moment --event start, challenge new, dashboard, export, import, reset --confirm, feedback draft --kind bug|idea|praise|question --message TEXT, demo, help"
 
 
 class Parser(argparse.ArgumentParser):
@@ -68,6 +68,7 @@ def parser():
     sync.add_argument("--read-cap", type=int)
     sync.add_argument("--authors", action="store_true", help="plan an author discovery read")
     sync.add_argument("--check-authors", action="store_true", help="plan one immediate author check")
+    sync.add_argument("--opportunities", action="store_true", help="plan one connect-intent search outside the morning window")
     subs.add_parser("status")
     subs.add_parser("badges")
     subs.add_parser("rest-day")

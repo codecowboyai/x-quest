@@ -619,6 +619,66 @@
       "items": {
         "type": "string"
       }
+    },
+    "readUsage": {
+      "type": "object",
+      "patternProperties": {
+        "^\\d{4}-\\d{2}-\\d{2}$": {
+          "type": "object",
+          "required": [
+            "used",
+            "kinds"
+          ],
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "kinds": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "profile",
+                  "posts",
+                  "search",
+                  "conversation",
+                  "connect-search",
+                  "author-search",
+                  "author-check"
+                ]
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "pendingPlanned": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pendingKinds": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "profile",
+                  "posts",
+                  "search",
+                  "conversation",
+                  "connect-search",
+                  "author-search",
+                  "author-check"
+                ]
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": true,

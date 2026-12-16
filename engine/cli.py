@@ -176,6 +176,15 @@ def _read_use(state, plan_id, used, kinds=None):
             raise ValueError(f"Read ID {rid} was not available in this plan.")
         if kinds and planned[rid]["kind"] not in kinds:
             raise ValueError(f"Read ID {rid} is not valid for this command.")
+    day = _day(state)
+    usage_all = state.setdefault("readUsage", {})
+    if day not in usage_all:
+        legacy = [row for row in state.get("readLedger", []) if row.get("date") == day]
+        initial_kinds = {}
+        for row in legacy:
+            kind = row.get("kind", "other")
+            initial_kinds[kind] = initial_kinds.get(kind, 0) + 1
+        usage_all[day] = {"used": len(legacy), "kinds": initial_kinds}
     for rid in ids:
         read = planned[rid]
         plan["used"].append(rid)
@@ -189,7 +198,39 @@ def _read_use(state, plan_id, used, kinds=None):
                 "usedAt": now_utc(),
             }
         )
+        day_usage = state.setdefault("readUsage", {}).setdefault(_day(state), {"used": 0, "kinds": {}})
+        day_usage["used"] = int(day_usage.get("used", 0)) + 1
+        kinds_used = day_usage.setdefault("kinds", {})
+        kinds_used[read["kind"]] = int(kinds_used.get(read["kind"], 0)) + 1
+        pending_kinds = day_usage.setdefault("pendingKinds", {})
+        if pending_kinds.get(read["kind"], 0):
+            pending_kinds[read["kind"]] -= 1
+            if pending_kinds[read["kind"]] <= 0:
+                pending_kinds.pop(read["kind"], None)
+        day_usage["pendingPlanned"] = max(0, int(day_usage.get("pendingPlanned", 0)) - 1)
     return ids
+
+
+def _used_reads(state, day):
+    row = (state.get("readUsage") or {}).get(day)
+    ledger_count = sum(r.get("date") == day for r in state.get("readLedger", []))
+    return max(int(row.get("used", 0)), ledger_count) if isinstance(row, dict) and isinstance(row.get("used"), int) else ledger_count
+
+
+def _pending_planned(state, day):
+    active = sum(len(plan.get("reads", [])) - len(plan.get("used", [])) for plan in state.get("readPlans", {}).values() if plan.get("date") == day)
+    return active or int((((state.get("readUsage") or {}).get(day) or {}).get("pendingPlanned", 0)))
+
+
+def _verification_reserve(state, day):
+    kinds = dict(((state.get("readUsage") or {}).get(day) or {}).get("kinds", {}))
+    if not kinds:
+        for row in state.get("readLedger", []):
+            if row.get("date") == day:
+                kind = row.get("kind", "other")
+                kinds[kind] = int(kinds.get(kind, 0)) + 1
+    used = int(kinds.get("posts", 0)) + int(kinds.get("conversation", 0))
+    return max(0, 4 - used)
 
 
 def _next_plan_id(state, day):
@@ -328,6 +369,9 @@ def run(a):
                     "usedAt": now_utc(),
                 }
             )
+            usage = state.setdefault("readUsage", {}).setdefault(_day(state), {"used": 0, "kinds": {}})
+            usage["used"] += 1
+            usage["kinds"]["profile"] = usage["kinds"].get("profile", 0) + 1
         day = _ensure_today(state)
         save(state, path)
         _json(
@@ -610,7 +654,10 @@ def run(a):
                 for row in rows
                 if reject_reason(state, row, kind)
             ])
+            existing_angle = quest.get("angle")
             state["quest"] = assign(state, day, kind)
+            if existing_angle:
+                state["quest"]["angle"] = existing_angle
             state["daily"][day]["quest"] = state["quest"]
             save(state, path)
             _json({"quest": state["quest"], "rejections": rejections})
@@ -695,12 +742,9 @@ def run(a):
         state["readPlans"] = (
             {}
         )  # The next sync releases any reads unused from the last plan.
-        used = sum(r["date"] == day for r in state["readLedger"])
-        reserved = sum(
-            len(x["reads"]) - len(x["used"])
-            for x in state["readPlans"].values()
-            if x["date"] == day
-        )
+        state.setdefault("readUsage", {}).setdefault(day, {"used": 0, "kinds": {}}).update({"pendingPlanned": 0, "pendingKinds": {}})
+        used = _used_reads(state, day)
+        reserved = _pending_planned(state, day)
         available = max(0, cap - used - reserved)
         reads = []
         if available == 0:
@@ -710,7 +754,7 @@ def run(a):
                 {
                     "planId": plan_id,
                     "reads": [],
-                    "remaining": {"used": used, "reserved": 0, "cap": cap},
+                    "remaining": {"used": used, "verificationReserve": _verification_reserve(state, day), "pendingPlanned": 0, "cap": cap},
                     "message": "Daily read cap reached; no reads planned.",
                 }
             )
@@ -786,7 +830,7 @@ def run(a):
         connect_morning = 5 <= local_now.hour < 12
         plan_connect = (
             needs_search
-            and connect_morning
+            and (connect_morning or a.opportunities)
             and not connect_already_searched
             and optional_count < optional_capacity
         )
@@ -795,7 +839,7 @@ def run(a):
                 {
                     "readId": "r-connect-search",
                     "kind": "connect-search",
-                    "purpose": "morning connect-intent search for today's topics",
+                    "purpose": "connect-intent search for today's topics",
                 }
             )
             optional_count += 1
@@ -881,6 +925,12 @@ def run(a):
         plan_id = _next_plan_id(state, day)
         if reads:
             state["readPlans"][plan_id] = {"date": day, "reads": reads, "used": []}
+            usage = state.setdefault("readUsage", {}).setdefault(day, {"used": 0, "kinds": {}})
+            usage["pendingPlanned"] = len(reads)
+            usage["pendingKinds"] = {}
+            for read in reads:
+                kind = read["kind"]
+                usage["pendingKinds"][kind] = usage["pendingKinds"].get(kind, 0) + 1
         save(state, path)
         finale = _finale(state, path)
         save(state, path)
@@ -889,7 +939,7 @@ def run(a):
                 {
                     "planId": plan_id,
                     "reads": [],
-                    "remaining": {"used": used, "reserved": reserved, "cap": cap},
+                    "remaining": {"used": used, "verificationReserve": _verification_reserve(state, day), "pendingPlanned": 0, "cap": cap},
                     "message": "No X reads are needed for the current quest and sync state.",
                     "finale": finale,
                 }
@@ -901,7 +951,8 @@ def run(a):
                 "reads": reads,
                 "remaining": {
                     "used": used,
-                    "reserved": reserved + len(reads),
+                    "verificationReserve": _verification_reserve(state, day),
+                    "pendingPlanned": reserved + len(reads),
                     "cap": cap,
                 },
                 "finale": finale,
@@ -1066,12 +1117,8 @@ def run(a):
         return 0
     if a.command == "status":
         day = _ensure_today(state)
-        used = sum(r["date"] == day for r in state["readLedger"])
-        reserved = sum(
-            len(x["reads"]) - len(x["used"])
-            for x in state["readPlans"].values()
-            if x["date"] == day
-        )
+        used = _used_reads(state, day)
+        reserved = _pending_planned(state, day)
         finale = _finale(state, path)
         _json(
             {
@@ -1088,12 +1135,13 @@ def run(a):
                 "rank": _rank(state),
                 "readBudget": {
                     "used": used,
-                    "reserved": reserved,
+                    "verificationReserve": _verification_reserve(state, day),
+                    "pendingPlanned": reserved,
                     "cap": state["player"]["readCap"],
                 },
                 "beyondChallenge": state["player"]["goal"]
                 > state["player"]["followers"] * 2,
-                "lastSync": state["lastSync"] or "never",
+                "lastSync": state["lastSync"],
                 "finale": finale,
             }
         )
@@ -1210,12 +1258,7 @@ def run(a):
             write_dashboard(state, output)
             result = {"status": "rendered", "path": str(output), "bytes": output.stat().st_size}
         else:
-            from .dashboard import sync_assets
-
-            share_preview = sync_assets(Path.cwd(), state)
-            html = render_dashboard(state, share_preview=share_preview)
-            if len(html.encode("utf-8")) > 30 * 1024:
-                raise ValueError("Dashboard HTML exceeds the 30 KB limit.")
+            html = render_dashboard(state)
             print(html)
             result = None
         save(state, path)
@@ -1237,6 +1280,44 @@ def exportable(state):
     # quest's verification record; other people's identifiers remain redacted.
     value["repliedConversations"] = []
     value["candidatePool"] = []
+    allowed_read_kinds = {"profile", "posts", "search", "conversation", "connect-search", "author-search", "author-check"}
+    day_counts = {}
+    for day, raw in (value.get("readUsage") or {}).items():
+        if not isinstance(raw, dict):
+            continue
+        counts = raw.get("kinds") if isinstance(raw.get("kinds"), dict) else {}
+        pending = raw.get("pendingKinds") if isinstance(raw.get("pendingKinds"), dict) else {}
+        day_counts[day] = {
+            "used": max(0, int(raw.get("used", 0))) if isinstance(raw.get("used", 0), int) else 0,
+            "kinds": {kind: max(0, int(count)) for kind, count in counts.items() if kind in allowed_read_kinds and isinstance(count, int)},
+            "pendingPlanned": max(0, int(raw.get("pendingPlanned", 0))) if isinstance(raw.get("pendingPlanned", 0), int) else 0,
+            "pendingKinds": {kind: max(0, int(count)) for kind, count in pending.items() if kind in allowed_read_kinds and isinstance(count, int)},
+        }
+    legacy_counts = {}
+    for row in value.get("readLedger", []):
+        day, kind = row.get("date"), row.get("kind", "other")
+        if not day:
+            continue
+        entry = legacy_counts.setdefault(day, {"used": 0, "kinds": {}})
+        entry["used"] += 1
+        entry["kinds"][kind] = entry["kinds"].get(kind, 0) + 1
+    for day, entry in legacy_counts.items():
+        current = day_counts.setdefault(day, {"used": 0, "kinds": {}})
+        current["used"] = max(int(current.get("used", 0)), entry["used"])
+        for kind, count in entry["kinds"].items():
+            current.setdefault("kinds", {})[kind] = max(int(current["kinds"].get(kind, 0)), count)
+    for plan in value.get("readPlans", {}).values():
+        day = plan.get("date")
+        if not day:
+            continue
+        pending = [read for read in plan.get("reads", []) if read.get("readId") not in plan.get("used", [])]
+        entry = day_counts.setdefault(day, {"used": 0, "kinds": {}})
+        entry["pendingPlanned"] = len(pending)
+        entry["pendingKinds"] = {}
+        for read in pending:
+            kind = read.get("kind", "other")
+            entry["pendingKinds"][kind] = entry["pendingKinds"].get(kind, 0) + 1
+    value["readUsage"] = day_counts
     value.pop("readPlans", None)
     value.pop("readLedger", None)
     value["targetHistory"] = []
@@ -1269,10 +1350,10 @@ def exportable(state):
     return value
 
 
-def render_dashboard(state, *, share_preview=None):
+def render_dashboard(state):
     from .dashboard import render
 
-    return render(state, share_preview=share_preview)
+    return render(state)
 
 
 def write_dashboard(state, output):
