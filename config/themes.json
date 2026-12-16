@@ -1,4 +1,0 @@
-{
-  "knight": {"name": "Knight", "bg": "#0b1424", "panel": "#14263b", "accent": "#30d9e8", "text": "#f4f7fb", "muted": "#aab9ca", "success": "#71e0b0"},
-  "pirate": {"name": "Pirate", "bg": "#f0e1bd", "panel": "#fff2d5", "accent": "#aa7a25", "text": "#292116", "muted": "#695d49", "success": "#3c8864"}
-}

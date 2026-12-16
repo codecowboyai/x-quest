@@ -1,271 +1,443 @@
-"""Privacy-first deterministic daily and weekly share drafts."""
+"""Deterministic, privacy-limited progress text and original trophy cards."""
+
 from __future__ import annotations
-
-from datetime import date, datetime, timedelta
-import hashlib
-import json
-import re
+from datetime import date, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
-
-ROOT = Path(__file__).resolve().parents[1]
-URL_RE = re.compile(r"https?://\S+", re.I)
-HASHTAG_RE = re.compile(r"#[A-Za-z0-9_]{1,50}\Z")
+import hashlib
 
 
-def _config():
-    data = json.loads((ROOT / "config/share.json").read_text(encoding="utf-8"))
-    import jsonschema
-    schema = json.loads((ROOT / "skill/schema/share.schema.json").read_text(encoding="utf-8"))
-    jsonschema.Draft202012Validator(schema).validate(data)
-    return data
+def _chars(text):
+    import re
+
+    parts = re.split(r"https?://\S+", text)
+    return sum(len(x) for x in parts) + 23 * (len(parts) - 1)
 
 
-def x_character_count(text: str) -> int:
-    """Approximate X's weighted count, treating every URL as 23 characters."""
-    count = 0
-    for part in URL_RE.split(text):
-        count += sum(2 if ord(char) >= 0x1100 and (ord(char) <= 0x11FF or ord(char) >= 0x2E80) else 1 for char in part)
-    count += 23 * len(URL_RE.findall(text))
-    return count
+def _fit(text, tags):
+    suffix = " ".join(tags)
+    full = (text + " " + suffix).strip()
+    if _chars(full) <= 280:
+        return full
+    while text and _chars((text + " " + suffix).strip()) > 280:
+        text = text[:-1]
+    return (text.rstrip() + "… " + suffix).strip()
 
 
-def _snapshots(state, start=None, end=None):
-    rows = []
-    for row in state.get("snapshots", []):
-        if not isinstance(row.get("followers"), int) or not row.get("localDate") or row.get("coverage", "verified") != "verified":
-            continue
-        day = date.fromisoformat(row["localDate"])
-        start = date.fromisoformat(start) if isinstance(start, str) else start
-        end = date.fromisoformat(end) if isinstance(end, str) else end
-        if start and day < start or end and day > end:
-            continue
-        rows.append(row)
-    return sorted(rows, key=lambda row: (row["localDate"], row.get("observedAt", "")))
-
-
-def _fact(name, value, source, observed_at):
-    return {"name": name, "value": value, "source": source, "observedAt": observed_at}
-
-
-def _hashtags(state, override=None):
-    config = _config()
-    values = override if override is not None else state.get("settings", {}).get("share", {}).get("hashtags", config["defaultHashtags"])
-    if len(values) > int(config["maxHashtags"]) or len(set(values)) != len(values) or any(not HASHTAG_RE.fullmatch(value) for value in values):
-        raise ValueError("Choose up to two hashtags, each beginning with # and using letters, numbers, or underscores.")
-    return list(values)
-
-
-def _day_data(state, day):
-    snaps = _snapshots(state, end=day)
-    current = next((row for row in reversed(snaps) if row["localDate"] == day), None)
-    previous = next((row for row in reversed(snaps) if current and row["localDate"] < current["localDate"]), None)
-    record = (state.get("dailyRecords") or {}).get(day) or {}
-    facts = []
-    delta = None
-    if current:
-        facts.append(_fact("followers", current["followers"], "snapshots", current.get("observedAt")))
-        if previous:
-            delta = current["followers"] - previous["followers"]
-            facts.append(_fact("followerChange", delta, "snapshots", current.get("observedAt")))
-            facts.append(_fact("followerChangeSince", previous["localDate"], "snapshots", previous.get("observedAt")))
-    observed = current.get("observedAt") if current else None
-    from .scoring import _streak
-    streak = _streak(state, day).get("current")
-    record_observed = record.get("lastObservedAt") or max((row.get("observedAt", "") for row in record.get("postMetrics", [])), default="") or observed
-    if isinstance(streak, int) and record_observed:
-        facts.append(_fact("streak", streak, "dailyRecords/streak", record_observed))
-    level = state.get("level") if day == datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat() else None
-    if isinstance(level, int) and observed:
-        facts.append(_fact("level", level, "state.level", observed))
-    if record.get("coverage") == "verified" and isinstance(record.get("xpEarned"), int):
-        if record_observed:
-            facts.append(_fact("xp", record["xpEarned"], f"dailyRecords.{day}.xpEarned", record_observed))
-    missions = record.get("missions")
-    if isinstance(missions, list) and record.get("coverage") == "verified":
-        done = sum(row.get("status") == "verified" for row in missions)
-        if record_observed:
-            facts.append(_fact("missionsDone", done, f"dailyRecords.{day}.missions", record_observed))
-    milestones = []
-    for key, event in (state.get("awardLedger") or {}).items():
-        if event.get("localDay") == day and event.get("kind") in {"boss-win", "badge"}:
-            label = event.get("bossId") or event.get("id") or event.get("kind")
-            milestones.append(str(label))
-    for badge in state.get("achievements", []):
-        if badge.get("earnedAt") == day and badge.get("id"):
-            milestones.append(badge["id"])
-    milestones = sorted(set(milestones))
-    if milestones:
-        baseline_at = state.get("player", {}).get("baselineAt") or ""
-        milestone_observed = observed or record_observed or (baseline_at if baseline_at[:10] == day else None)
-        if milestone_observed:
-            facts.append(_fact("milestone", milestones[0], "awardLedger/achievements", milestone_observed))
-    return facts, current, previous, record, delta, milestones
-
-
-def _week_data(state, start, end):
-    rows = _snapshots(state, start=start, end=end)
-    first, last = (rows[0], rows[-1]) if rows else (None, None)
-    facts = []
-    if len(rows) >= 2:
-        facts.append(_fact("followersStart", first["followers"], "snapshots", first.get("observedAt")))
-        facts.append(_fact("followersEnd", last["followers"], "snapshots", last.get("observedAt")))
-        facts.append(_fact("followerChange", last["followers"]-first["followers"], "snapshots", last.get("observedAt")))
-    verified_days = []
-    for day, record in (state.get("dailyRecords") or {}).items():
-        if start.isoformat() <= day <= end.isoformat() and record.get("coverage") == "verified" and isinstance(record.get("xpEarned"), int):
-            verified_days.append((day, record["xpEarned"], record))
-    best = max(verified_days, key=lambda item: (item[1], item[0])) if verified_days else None
-    observed = last.get("observedAt") if last else None
-    best_observed=(best[2].get("lastObservedAt") or max((row.get("observedAt","") for row in best[2].get("postMetrics",[])),default="")) if best else ""
-    if best and best_observed:
-        facts.append(_fact("bestDay", {"date": best[0], "xp": best[1]}, f"dailyRecords.{best[0]}", best_observed))
-    streak = state.get("streak", {}).get("current")
-    if isinstance(streak, int) and observed:
-        facts.append(_fact("streak", streak, "state.streak", observed))
-    level = state.get("level")
-    if isinstance(level, int) and observed:
-        facts.append(_fact("level", level, "state.level", observed))
-    boss = state.get("boss") or {}
-    if boss.get("status") in {"active", "won", "lost"} and observed:
-        facts.append(_fact("bossProgress", {"status": boss["status"], "hp": boss.get("hp"), "maxHp": boss.get("maxHp")}, "state.boss", observed))
-    badges = sorted({row.get("id") for row in state.get("achievements", []) if row.get("id") and start.isoformat() <= str(row.get("earnedAt", "")) <= end.isoformat()})
-    badge_observed=next((record.get("lastObservedAt") or max((item.get("observedAt","") for item in record.get("postMetrics",[])),default="") for day,_,record in verified_days if any(badge.get("earnedAt")==day for badge in state.get("achievements",[]))),"")
-    if badges and badge_observed:
-        facts.append(_fact("badges", badges[:5], "achievements", badge_observed))
-    return facts, rows, best, badges
-
-
-def _choose_template(state, scope, period, mode, outcome, selection_day):
-    config = _config()
-    today=date.fromisoformat(selection_day)
-    cutoff = today - timedelta(days=int(config["recentDays"]))
-    recent_ids = {row.get("templateId") for row in state.get("shareHistory", []) if row.get("templateId") and row.get("createdOn") and cutoff <= date.fromisoformat(row["createdOn"]) <= today}
-    candidates = [row for row in config["templates"] if row["mode"] == mode and row["outcome"] == outcome and row["id"] not in recent_ids]
-    if not candidates:
-        raise ValueError("No unused share wording is available in this mode and outcome for the 14-day repeat window.")
-    seed = f"{state.get('player',{}).get('handle','')}|{scope}|{period}|{outcome}"
-    index = int(hashlib.sha256(seed.encode()).hexdigest(), 16) % len(candidates)
-    return candidates[index]
-
-
-def _summary(scope, facts, period=None, today=None):
-    by_name = {row["name"]: row["value"] for row in facts}
-    chunks = []
-    if scope == "daily":
-        change, followers = by_name.get("followerChange"), by_name.get("followers")
-        if change is not None:
-            prior=by_name.get("followerChangeSince")
-            daily_change=(period is None or period==today) and (not prior or prior==((date.fromisoformat(period or today or date.today().isoformat()))-timedelta(days=1)).isoformat())
-            label="today" if daily_change else f"since {prior}" if prior else f"on {period}" if period else "in this period"
-            chunks.append((f"down {abs(change):,} followers {label}" if change<0 else f"{change:+,} followers {label}"))
-        if followers is not None:
-            chunks.append(f"{followers:,} total")
-        if "streak" in by_name: chunks.append(f"{by_name['streak']} day streak")
-        if "level" in by_name: chunks.append(f"level {by_name['level']}")
-        if "missionsDone" in by_name: chunks.append(f"{by_name['missionsDone']} missions done")
-        if "xp" in by_name: chunks.append(f"{by_name['xp']} XP")
-        if "milestone" in by_name: chunks.append(f"milestone: {by_name['milestone']}")
-    else:
-        start, end = by_name.get("followersStart"), by_name.get("followersEnd")
-        if start is not None and end is not None: chunks.append(f"{start:,} → {end:,} followers")
-        best = by_name.get("bestDay")
-        if best: chunks.append(f"best day {best['date']} ({best['xp']} XP)")
-        if "streak" in by_name: chunks.append(f"{by_name['streak']} day streak")
-        if "level" in by_name: chunks.append(f"level {by_name['level']}")
-        boss = by_name.get("bossProgress")
-        if boss:
-            hp=f" ({boss['hp']}/{boss['maxHp']} HP)" if isinstance(boss.get("hp"),int) and isinstance(boss.get("maxHp"),int) else ""
-            chunks.append(f"boss {boss['status']}{hp}")
-        badges = by_name.get("badges")
-        if badges: chunks.append(f"badges: {', '.join(badges[:2])}")
-    return "; ".join(chunks)
-
-
-def _fit_text(intro, summary, hashtags):
-    suffix = " ".join(hashtags)
-    parts = [intro]
-    if summary: parts.append(summary)
-    text = " ".join(parts + ([suffix] if suffix else []))
-    if x_character_count(text) <= 280:
-        return text
-    chunks = summary.split("; ") if summary else []
-    while chunks:
-        text = " ".join([intro, "; ".join(chunks), suffix]).strip()
-        if x_character_count(text) <= 280:
-            return text
-        chunks.pop()
-    text = " ".join([intro, suffix]).strip()
-    if x_character_count(text) > 280:
-        raise ValueError("Share text exceeds X's 280-character limit after applying the selected hashtags.")
-    return text
-
-
-def build_share(state, scope="daily", *, day=None, week=None, image_path=None, hashtags=None):
-    if scope not in {"daily", "weekly"}:
-        raise ValueError("Share scope must be daily or weekly.")
-    from zoneinfo import ZoneInfo
-    zone = ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))
-    today = datetime.now(zone).date()
-    if scope == "daily":
-        selected = date.fromisoformat(day) if day else today
-        period, start, end = selected.isoformat(), selected, selected
-        facts, current, previous, record, delta, milestones = _day_data(state, selected.isoformat())
-        outcome = "loss" if delta is not None and delta < 0 else "milestone" if milestones else "gain" if delta is not None and delta > 0 else "flat"
-        chart = []
-        alt = f"X Quest daily progress card for {selected.isoformat()}. " + (_summary("daily", facts, period, today.isoformat()) or "No verified numbers available yet.")
-        day_number = len([d for d in state.get("dailyRecords", {}) if d <= period]) or None
-    else:
-        if week:
-            match = re.fullmatch(r"(\d{4})-W(\d{1,2})", week)
-            if not match: raise ValueError("Use ISO week format YYYY-Www, such as 2026-W50.")
-            start = date.fromisocalendar(int(match.group(1)), int(match.group(2)), 1)
+def draft(state, kind, day, event=None):
+    p = state["player"]
+    current = state["daily"].get(day, {})
+    tags = ["#XQuest", "#BuildInPublic"]
+    if kind == "daily":
+        facts = []
+        parts = [f"Day {state['challenge']['day']}/30 of #XQuest"]
+        status = current.get("status", "assigned")
+        parts.append(
+            {
+                "verified": "quest done ✅",
+                "self-reported": "quest done (self-reported)",
+                "done-pending": "quest done; checking",
+                "rest": "rest day",
+                "missed": "quest missed",
+                "assigned": "quest ready",
+            }.get(status, "quest ready")
+        )
+        streak = state["streak"]["current"]
+        if streak in {3, 7, 14, 21, 30}:
+            parts.append(f"streak {streak}")
+        snaps = [
+            snapshot
+            for snapshot in state["snapshots"]
+            if snapshot.get("source") in {"public", "snapshot"}
+        ]
+        now = snaps[-1] if snaps else None
+        prior = snaps[-2] if len(snaps) > 1 else None
+        if now and prior and now["followers"] != prior["followers"]:
+            delta = now["followers"] - prior["followers"]
+            prev = date.fromisoformat(prior["localDate"])
+            today = date.fromisoformat(now["localDate"])
+            compare = (
+                "today"
+                if prev == today - timedelta(days=1)
+                else f"since {prior['localDate']}"
+            )
+            parts.append(f"followers {now['followers']} ({delta:+d} {compare})")
+            facts.append(
+                {
+                    "name": "followers",
+                    "value": now["followers"],
+                    "change": delta,
+                    "comparisonDate": prior["localDate"],
+                    "source": "snapshots",
+                    "observedAt": now["observedAt"],
+                }
+            )
+        elif now:
+            facts.append(
+                {
+                    "name": "followers",
+                    "value": now["followers"],
+                    "source": "snapshots",
+                    "observedAt": now["observedAt"],
+                }
+            )
+        text = _fit(": ".join(parts), tags)
+        allowed = (
+            (len(facts) > 0 and any(f.get("change") for f in facts))
+            or streak in {3, 7, 14, 21, 30}
+            or any(earned == day for earned in state.get("badgeEarned", {}).values())
+        )
+        result = {
+            "type": "daily",
+            "text": text,
+            "alt": "X Quest Lite daily progress text.",
+            "imagePath": None,
+            "hashtags": tags,
+            "facts": facts,
+            "offered": allowed,
+        }
+        return result
+    if kind == "weekly":
+        day_index = state["challenge"]["day"]
+        if day_index not in {7, 14, 21, 28}:
+            raise ValueError(
+                "Weekly trophy cards are offered on Days 7, 14, 21, and 28."
+            )
+        week = (day_index - 1) // 7 + 1
+        start = date.fromisoformat(state["challenge"]["startedOn"]) + timedelta(
+            days=(week - 1) * 7
+        )
+        days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+        rows = [state["daily"].get(d, {}) for d in days]
+        done = [r for r in rows if r.get("status") in {"verified", "self-reported"}]
+        missed = sum(r.get("status") == "missed" for r in rows)
+        snaps = [
+            s
+            for s in state["snapshots"]
+            if s["localDate"] in days and s.get("source") in {"public", "snapshot"}
+        ]
+        followers = [s["followers"] for s in snaps]
+        respawn = missed >= 2 or (len(followers) > 1 and followers[-1] < followers[0])
+        copy = (
+            "Took damage. Respawning."
+            if respawn
+            else "Small quests. Real progress. Keep the streak alive."
+        )
+        best = max(done, key=lambda r: r.get("xp", 0), default=None)
+        best_day = best.get("date") if best else None
+        tags_text = f"Week {week}/4 · {len(done)} quests · streak {state['streak']['current']} · rank {_rank(state)}"
+        if best_day:
+            tags_text += f" · best day {best_day}"
+        if len(followers) >= 2:
+            tags_text += f" · followers {followers[0]} to {followers[-1]}"
+        text = _fit(f"{tags_text}. {copy}", tags)
+        observed = now_utc(state)
+        facts = [
+            {
+                "name": "questsDone",
+                "value": len(done),
+                "source": "daily",
+                "observedAt": best.get("completedAt") if best else observed,
+            },
+            {
+                "name": "streak",
+                "value": state["streak"]["current"],
+                "source": "daily",
+                "observedAt": observed,
+            },
+        ]
+        if best:
+            facts.append(
+                {
+                    "name": "bestDay",
+                    "value": {"date": best_day, "xp": best.get("xp", 0)},
+                    "source": "daily",
+                    "observedAt": best.get("completedAt") or observed,
+                }
+            )
+        if len(snaps) >= 2:
+            facts.extend(
+                [
+                    {
+                        "name": "followersStart",
+                        "value": followers[0],
+                        "source": "snapshots",
+                        "observedAt": snaps[0]["observedAt"],
+                    },
+                    {
+                        "name": "followersEnd",
+                        "value": followers[-1],
+                        "source": "snapshots",
+                        "observedAt": snaps[-1]["observedAt"],
+                    },
+                ]
+            )
+        return {
+            "type": "weekly",
+            "week": week,
+            "text": text,
+            "alt": "X Quest Lite weekly trophy card.",
+            "imagePath": None,
+            "hashtags": tags,
+            "facts": facts,
+            "respawn": respawn,
+            "bestDay": best_day,
+            "rank": _rank(state),
+            "followersStartEnd": (
+                followers[:1] + followers[-1:] if len(followers) >= 2 else None
+            ),
+        }
+    if kind == "moment":
+        if event == "badge":
+            pending = [
+                b for b in state["badges"] if f"badge:{b}" not in state["shareEvents"]
+            ]
+            if not pending:
+                raise ValueError("No unshared badge event is available.")
+            key = f"badge:{pending[-1]}"
+            name = pending[-1].replace("-", " ").title()
+        elif event == "milestone":
+            targets = state["challenge"]["milestones"]
+            current = (
+                state["snapshots"][-1]["followers"] if state["snapshots"] else None
+            )
+            pending = [
+                (i + 1, t)
+                for i, t in enumerate(targets)
+                if current is not None
+                and current >= t
+                and f"challenge:{state.get('challengeCount', 1)}:milestone:{t}"
+                not in state["shareEvents"]
+            ]
+            if not pending:
+                raise ValueError("No unshared milestone event is available.")
+            ix, target = pending[-1]
+            key = f"challenge:{state.get('challengeCount', 1)}:milestone:{target}"
+            name = f"{target} followers"
+        elif event == "streak":
+            n = state["streak"]["current"]
+            key = f"challenge:{state.get('challengeCount', 1)}:streak:{n}"
+            if n not in {3, 7, 14, 21, 30} or key in state["shareEvents"]:
+                raise ValueError("No unshared streak milestone is available.")
+            name = f"{n}-day streak"
         else:
-            start = today - timedelta(days=today.weekday())
-        end = start + timedelta(days=6)
-        period = start.isoformat()
-        facts, chart, best, milestones = _week_data(state, start, end)
-        delta_row = next((row["value"] for row in facts if row["name"] == "followerChange"), None)
-        outcome = "loss" if delta_row is not None and delta_row < 0 else "milestone" if milestones else "gain" if delta_row is not None and delta_row > 0 else "flat"
-        alt = f"X Quest weekly progress card for {start.isoformat()} through {end.isoformat()}. " + (_summary("weekly", facts, period) or "No verified weekly numbers available yet.")
-        day_number = len([d for d in state.get("dailyRecords", {}) if d <= end.isoformat()]) or None
-    player = state.get("player", {})
-    mode = player.get("theme", "knight")
-    selection_day=today.isoformat()
-    template = _choose_template(state, scope, period, mode, outcome, selection_day)
-    tags = _hashtags(state, hashtags)
-    text = _fit_text(template["intro"], _summary(scope, facts, period, today.isoformat()), tags)
-    image_path = str(Path(image_path or Path("/workspace/x-quest/output") / f"share-{scope}-{period}.png"))
-    payload = {"scope": scope, "period": period, "createdOn": selection_day, "start": start.isoformat(), "end": end.isoformat(), "mode": mode, "outcome": outcome, "isToday": scope == "daily" and period == today.isoformat(), "text": text, "alt": alt[:1000], "imagePath": image_path, "hashtags": tags, "facts": facts, "templateId": template["id"], "player": {"handle": player.get("handle", ""), "theme": mode, "level": state.get("level", 1)}, "dayNumber": day_number, "snapshots": chart if scope == "weekly" else _snapshots(state, start=start-timedelta(days=1), end=end)}
-    if scope == "daily":
-        payload["delta"] = delta
-        payload["changeSince"] = previous.get("localDate") if previous else None
-        payload["followers"] = current.get("followers") if current else None
-        payload["streak"] = (state.get("streak") or {}).get("current")
-        payload["missionsDone"] = next((row["value"] for row in facts if row["name"] == "missionsDone"), None)
-        payload["xp"] = next((row["value"] for row in facts if row["name"] == "xp"), None)
-        payload["levelIcon"] = state.get("level", 1) if selected.isoformat()==today.isoformat() else None
-    else:
-        payload["bestDay"] = next((row["value"] for row in facts if row["name"] == "bestDay"), None)
-        payload["badges"] = next((row["value"] for row in facts if row["name"] == "badges"), [])
-        payload["followersStart"] = next((row["value"] for row in facts if row["name"] == "followersStart"), None)
-        payload["followersEnd"] = next((row["value"] for row in facts if row["name"] == "followersEnd"), None)
-        payload["streak"] = next((row["value"] for row in facts if row["name"] == "streak"), None)
-        payload["levelIcon"] = state.get("level", 1)
-        payload["bossProgress"] = next((row["value"] for row in facts if row["name"] == "bossProgress"), None)
-    return payload
+            key = f"challenge:{state.get('challengeCount', 1)}:finale"
+            if state["challenge"]["day"] < 30 or key in state["shareEvents"]:
+                raise ValueError("The finale is available at the end of Day 30.")
+            name = "30-day challenge complete"
+        state["shareEvents"].append(key)
+        return {
+            "type": "moment",
+            "event": event,
+            "name": name,
+            "text": f"Achievement unlocked: {name}",
+            "alt": f"X Quest Lite achievement: {name}.",
+            "imagePath": None,
+            "hashtags": tags,
+            "facts": [
+                {
+                    "name": "event",
+                    "value": event,
+                    "source": "state",
+                    "observedAt": now_utc(state),
+                }
+            ],
+        }
+    raise ValueError("Unknown share type.")
 
 
-def record_share(state, payload, status="drafted"):
-    row = {"scope": payload["scope"], "period": payload["period"], "createdOn": payload.get("createdOn", date.today().isoformat()), "templateId": payload.get("templateId") if status == "drafted" else None, "status": status}
-    history = state.setdefault("shareHistory", [])
-    if status == "not shared":
-        prior=next((item for item in reversed(history) if item.get("scope")==row["scope"] and item.get("period")==row["period"] and item.get("status")=="drafted"),None)
-        if prior:
-            prior.update({"status":"not shared","templateId":None})
+def now_utc(state):
+    return state.get("lastSync") or state["player"].get("baselineAt") or ""
+
+
+def _rank(state):
+    from .ranks import title
+
+    return title(state["level"])
+
+
+def _font(path, size):
+    from PIL import ImageFont
+
+    try:
+        return ImageFont.truetype(str(path), size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _wrap(draw, text, font, width):
+    words = str(text).split()
+    lines = []
+    line = ""
+    for word in words:
+        trial = (line + " " + word).strip()
+        if draw.textbbox((0, 0), trial, font=font)[2] <= width:
+            line = trial
+        elif line:
+            lines.append(line)
+            line = word
         else:
-            history.append(row)
-    else:
-        history.append(row)
-    state["shareHistory"] = history[-100:]
+            small = font
+            while (
+                draw.textbbox((0, 0), word, font=small)[2] > width
+                and getattr(small, "size", 0) > 14
+            ):
+                small = _font(FONT, small.size - 2)
+            lines.append(
+                word if draw.textbbox((0, 0), word, font=small)[2] <= width else "…"
+            )
+            line = ""
+    if line:
+        lines.append(line)
+    return lines
 
+
+FONT = (
+    Path(__file__).resolve().parents[1]
+    / "graphics"
+    / "assets"
+    / "fonts"
+    / "NotoSans.ttf"
+)
+DISPLAY = (
+    Path(__file__).resolve().parents[1]
+    / "graphics"
+    / "assets"
+    / "fonts"
+    / "Bangers-Regular.ttf"
+)
+
+
+def render_card(data, out, kind):
+    from PIL import Image, ImageDraw
+
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    image = Image.new("RGB", (1200, 675), (10, 14, 28))
+    draw = ImageDraw.Draw(image)
+    quest_style = kind == "quest"
+    panel = (18, 39, 56) if quest_style else (31, 24, 52)
+    accent = (94, 228, 211) if quest_style else (255, 198, 87)
+    draw.rounded_rectangle(
+        (28, 28, 1172, 647), radius=38, fill=panel, outline=accent, width=5
+    )
+    if quest_style:
+        draw.polygon(
+            [(980, 110), (1090, 155), (1080, 295), (980, 370), (880, 295), (870, 155)],
+            fill=(32, 74, 91),
+            outline=(213, 229, 239),
+            width=6,
+        )
+        draw.line((925, 240, 970, 285, 1040, 190), fill=(94, 228, 211), width=16)
+    else:
+        # Original trophy sticker: layered rosette, cup, sparkles, and ribbon.
+        draw.ellipse(
+            (880, 100, 1085, 305), fill=(255, 198, 87), outline=(255, 237, 184), width=8
+        )
+        draw.ellipse(
+            (904, 124, 1061, 281), fill=(242, 96, 122), outline=(255, 250, 239), width=4
+        )
+        draw.polygon(
+            [
+                (982, 151),
+                (1000, 197),
+                (1050, 200),
+                (1012, 231),
+                (1025, 278),
+                (982, 252),
+                (940, 278),
+                (953, 231),
+                (915, 200),
+                (964, 197),
+            ],
+            fill=(255, 250, 239),
+        )
+        draw.polygon(
+            [(930, 300), (980, 320), (1034, 300), (1024, 376), (982, 356), (940, 376)],
+            fill=(87, 216, 198),
+        )
+        for x, y in ((858, 138), (1104, 148), (1092, 327), (862, 331)):
+            draw.line((x - 10, y, x + 10, y), fill=(255, 237, 184), width=5)
+            draw.line((x, y - 10, x, y + 10), fill=(255, 237, 184), width=5)
+    title = (
+        "TODAY'S QUEST"
+        if kind == "quest"
+        else (
+            "RESPAWN"
+            if data.get("respawn")
+            else (
+                "ACHIEVEMENT UNLOCKED"
+                if kind in {"moment", "finale"}
+                else f"WEEK {data.get('week',1)}/4"
+            )
+        )
+    )
+    title_font = _font(DISPLAY, 74)
+    body_font = _font(FONT, 30)
+    small_font = _font(FONT, 23)
+    draw.text((76, 76), "X QUEST", font=_font(FONT, 25), fill=(94, 230, 211))
+    title_lines = _wrap(draw, title, title_font, 735)
+    y = 145
+    for line in title_lines[:2]:
+        draw.text(
+            (76, y),
+            line,
+            font=title_font,
+            fill=(255, 250, 239),
+            stroke_width=1,
+            stroke_fill=accent,
+        )
+        y += 82
+    text = data.get("text", "")
+    for line in _wrap(draw, text, body_font, 720)[:5]:
+        draw.text((82, y + 30), line, font=body_font, fill=(224, 225, 239))
+        y += 47
+    display_name = data.get("displayName")
+    if display_name:
+        name_size = 23
+        name_font = _font(FONT, name_size)
+        while (
+            draw.textbbox((0, 0), str(display_name), font=name_font)[2] > 680
+            and name_size > 13
+        ):
+            name_size -= 2
+            name_font = _font(FONT, name_size)
+        if draw.textbbox((0, 0), str(display_name), font=name_font)[2] > 680:
+            name_font = _font(FONT, 13)
+            display_name = "…"
+        draw.text((82, 526), str(display_name), font=name_font, fill=(182, 179, 203))
+    rank = data.get("rank")
+    if rank:
+        draw.text((82, 566), str(rank), font=small_font, fill=(255, 198, 87))
+    if kind == "weekly":
+        streak = next(
+            (
+                fact.get("value")
+                for fact in data.get("facts", [])
+                if fact.get("name") == "streak"
+            ),
+            None,
+        )
+        if isinstance(streak, int):
+            draw.ellipse((1070, 416, 1142, 488), fill=(255, 198, 87))
+            draw.polygon(
+                [
+                    (1105, 476),
+                    (1084, 454),
+                    (1099, 430),
+                    (1104, 445),
+                    (1122, 424),
+                    (1131, 453),
+                ],
+                fill=(242, 96, 72),
+            )
+            draw.text(
+                (1052, 502),
+                f"{streak} DAY STREAK",
+                font=_font(FONT, 15),
+                fill=(255, 237, 184),
+            )
+    draw.text(
+        (800, 574), "30-DAY CHALLENGE", font=_font(FONT, 21), fill=(182, 179, 203)
+    )
+    image.save(out, "PNG", optimize=True)
+    return out
