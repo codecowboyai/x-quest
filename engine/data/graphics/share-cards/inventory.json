@@ -1,0 +1,439 @@
+[
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/backgrounds/knight-quest.png",
+    "sourceSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "sourceSizeBytes": 59541,
+    "sourceDimensions": [
+      1080,
+      1350
+    ],
+    "packagedPath": "share-cards/backgrounds/knight-quest.png",
+    "packagedSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "packagedSizeBytes": 59541,
+    "packagedDimensions": [
+      1080,
+      1350
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/backgrounds/knight-report.png",
+    "sourceSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "sourceSizeBytes": 59541,
+    "sourceDimensions": [
+      1080,
+      1350
+    ],
+    "packagedPath": "share-cards/backgrounds/knight-report.png",
+    "packagedSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "packagedSizeBytes": 59541,
+    "packagedDimensions": [
+      1080,
+      1350
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/backgrounds/knight-share.png",
+    "sourceSha256": "2c9da254f2e3ab2f9caa8b2f5f02ad1750cc985ff0fa9c646bbfb1ff60bf87b7",
+    "sourceSizeBytes": 42808,
+    "sourceDimensions": [
+      1200,
+      675
+    ],
+    "packagedPath": "share-cards/backgrounds/knight-share.png",
+    "packagedSha256": "2c9da254f2e3ab2f9caa8b2f5f02ad1750cc985ff0fa9c646bbfb1ff60bf87b7",
+    "packagedSizeBytes": 42808,
+    "packagedDimensions": [
+      1200,
+      675
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/trailhead.png",
+    "sourceSha256": "b58da9b958bed4ecbbbcfb5cc6d3ffd806602f951d5cedda5215f33a1c616228",
+    "sourceSizeBytes": 177486,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/trailhead.png",
+    "packagedSha256": "b58da9b958bed4ecbbbcfb5cc6d3ffd806602f951d5cedda5215f33a1c616228",
+    "packagedSizeBytes": 177486,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/conversation-starter.png",
+    "sourceSha256": "f8ec65d2de2a2da15cc65500dd4a6759982980b4bdaf28b225b4105f77a2eecf",
+    "sourceSizeBytes": 190620,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/conversation-starter.png",
+    "packagedSha256": "f8ec65d2de2a2da15cc65500dd4a6759982980b4bdaf28b225b4105f77a2eecf",
+    "packagedSizeBytes": 190620,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/back-for-more.png",
+    "sourceSha256": "93983eb2e7707da568b938c28cb91c2a022cc239ac1c7b33ca05a44968c4a690",
+    "sourceSizeBytes": 189738,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/back-for-more.png",
+    "packagedSha256": "93983eb2e7707da568b938c28cb91c2a022cc239ac1c7b33ca05a44968c4a690",
+    "packagedSizeBytes": 189738,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/bridge-builder.png",
+    "sourceSha256": "52644589c2db808af8e07a5c2c601fff3ef92ffa1548c4d05518cf8f6a4751bd",
+    "sourceSizeBytes": 190295,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/bridge-builder.png",
+    "packagedSha256": "52644589c2db808af8e07a5c2c601fff3ef92ffa1548c4d05518cf8f6a4751bd",
+    "packagedSizeBytes": 190295,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/first-breakout.png",
+    "sourceSha256": "960dca4ae1c08d501409261a6593a68d9e2a4479d2450d28f9d8a33d0dac3e4a",
+    "sourceSizeBytes": 183133,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/first-breakout.png",
+    "packagedSha256": "960dca4ae1c08d501409261a6593a68d9e2a4479d2450d28f9d8a33d0dac3e4a",
+    "packagedSizeBytes": 183133,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/steady-hand.png",
+    "sourceSha256": "20eba1fff59b2d6cc051d72a8e2f5def05d01c696f47278398214fe3857cbdc9",
+    "sourceSizeBytes": 172477,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/steady-hand.png",
+    "packagedSha256": "20eba1fff59b2d6cc051d72a8e2f5def05d01c696f47278398214fe3857cbdc9",
+    "packagedSizeBytes": 172477,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/default.png",
+    "sourceSha256": "e33c26a10e2c491f98b1677fa02bf6e0716ec6f365e242013b2078a53c5ed1c0",
+    "sourceSizeBytes": 3859,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/default.png",
+    "packagedSha256": "e33c26a10e2c491f98b1677fa02bf6e0716ec6f365e242013b2078a53c5ed1c0",
+    "packagedSizeBytes": 3859,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/meme/they-replied.png",
+    "sourceSha256": "53c40d6195b9e5f53a517d89105af25260c91cb3d2e9cfabd4cbc576f98ff170",
+    "sourceSizeBytes": 14835,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/meme/they-replied.png",
+    "packagedSha256": "53c40d6195b9e5f53a517d89105af25260c91cb3d2e9cfabd4cbc576f98ff170",
+    "packagedSizeBytes": 14835,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/meme/certified-yapper.png",
+    "sourceSha256": "a17be505458e79ae30d89c5b0b08c02a95d793c1deca206927945332fcf5f371",
+    "sourceSizeBytes": 19064,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/meme/certified-yapper.png",
+    "packagedSha256": "a17be505458e79ae30d89c5b0b08c02a95d793c1deca206927945332fcf5f371",
+    "packagedSizeBytes": 19064,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/meme/touched-grass.png",
+    "sourceSha256": "84db9c1d8eead413b0d8c8a4c311c78fcf012baeb7c0a742ae08f706a07f391c",
+    "sourceSizeBytes": 13231,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/meme/touched-grass.png",
+    "packagedSha256": "84db9c1d8eead413b0d8c8a4c311c78fcf012baeb7c0a742ae08f706a07f391c",
+    "packagedSizeBytes": 13231,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/meme/main-character-briefly.png",
+    "sourceSha256": "ba0eac9f52983ca6f879643c2178c5ebcd4e2f56f3f7c1a48976f479e67e9ccb",
+    "sourceSizeBytes": 9494,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/meme/main-character-briefly.png",
+    "packagedSha256": "ba0eac9f52983ca6f879643c2178c5ebcd4e2f56f3f7c1a48976f479e67e9ccb",
+    "packagedSizeBytes": 9494,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/meme/mom-liked-it.png",
+    "sourceSha256": "941dbb18296b5f22cc6eb211d8b81c162e106b038bbc62a3ccd14cc8813d234c",
+    "sourceSizeBytes": 14139,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/meme/mom-liked-it.png",
+    "packagedSha256": "941dbb18296b5f22cc6eb211d8b81c162e106b038bbc62a3ccd14cc8813d234c",
+    "packagedSizeBytes": 14139,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/badges/meme/ghost-busted.png",
+    "sourceSha256": "3dd8d18bd3b77dad2bccb2716a4c7c8258b867ba31f3802aaeca5e6e7da15fa4",
+    "sourceSizeBytes": 16784,
+    "sourceDimensions": [
+      512,
+      512
+    ],
+    "packagedPath": "share-cards/badges/meme/ghost-busted.png",
+    "packagedSha256": "3dd8d18bd3b77dad2bccb2716a4c7c8258b867ba31f3802aaeca5e6e7da15fa4",
+    "packagedSizeBytes": 16784,
+    "packagedDimensions": [
+      512,
+      512
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/levels/knight/default.png",
+    "sourceSha256": "57fd3b1682d8ae992784bac1ea9ea67d720caba443aef5e2ff04ab58106ad672",
+    "sourceSizeBytes": 2802,
+    "sourceDimensions": [
+      256,
+      256
+    ],
+    "packagedPath": "share-cards/levels/knight/default.png",
+    "packagedSha256": "57fd3b1682d8ae992784bac1ea9ea67d720caba443aef5e2ff04ab58106ad672",
+    "packagedSizeBytes": 2802,
+    "packagedDimensions": [
+      256,
+      256
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/levels/knight/level-1.png",
+    "sourceSha256": "62bd3a78c2881d0a98489ac718ea500e953189291fe90cae0a69e35529afea61",
+    "sourceSizeBytes": 1980,
+    "sourceDimensions": [
+      256,
+      256
+    ],
+    "packagedPath": "share-cards/levels/knight/level-1.png",
+    "packagedSha256": "62bd3a78c2881d0a98489ac718ea500e953189291fe90cae0a69e35529afea61",
+    "packagedSizeBytes": 1980,
+    "packagedDimensions": [
+      256,
+      256
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/levels/knight/level-2.png",
+    "sourceSha256": "ea02b0c7e0dd334771d8bb4b2610e09e8b224162da717d2ad7905c543b573313",
+    "sourceSizeBytes": 2568,
+    "sourceDimensions": [
+      256,
+      256
+    ],
+    "packagedPath": "share-cards/levels/knight/level-2.png",
+    "packagedSha256": "ea02b0c7e0dd334771d8bb4b2610e09e8b224162da717d2ad7905c543b573313",
+    "packagedSizeBytes": 2568,
+    "packagedDimensions": [
+      256,
+      256
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/levels/knight/level-3.png",
+    "sourceSha256": "bf41d374825bdf132b20c7dc693f60bd8618283dd08efd097f8047e81142ac38",
+    "sourceSizeBytes": 2806,
+    "sourceDimensions": [
+      256,
+      256
+    ],
+    "packagedPath": "share-cards/levels/knight/level-3.png",
+    "packagedSha256": "bf41d374825bdf132b20c7dc693f60bd8618283dd08efd097f8047e81142ac38",
+    "packagedSizeBytes": 2806,
+    "packagedDimensions": [
+      256,
+      256
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/levels/knight/level-4.png",
+    "sourceSha256": "5bef73e7bfcc48ea7d7f35728556593151e7d6010d54f025072c8e5d9e3892c8",
+    "sourceSizeBytes": 2228,
+    "sourceDimensions": [
+      256,
+      256
+    ],
+    "packagedPath": "share-cards/levels/knight/level-4.png",
+    "packagedSha256": "5bef73e7bfcc48ea7d7f35728556593151e7d6010d54f025072c8e5d9e3892c8",
+    "packagedSizeBytes": 2228,
+    "packagedDimensions": [
+      256,
+      256
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "1112ca8d195f7d683367e846d2f00dabf8fe7374",
+    "sourcePath": "graphics/assets/levels/knight/level-5.png",
+    "sourceSha256": "ab400a690fb22951d08d793ca2800af330eb6f6ab3ef6e75b12a74184b691ade",
+    "sourceSizeBytes": 2530,
+    "sourceDimensions": [
+      256,
+      256
+    ],
+    "packagedPath": "share-cards/levels/knight/level-5.png",
+    "packagedSha256": "ab400a690fb22951d08d793ca2800af330eb6f6ab3ef6e75b12a74184b691ade",
+    "packagedSizeBytes": 2530,
+    "packagedDimensions": [
+      256,
+      256
+    ],
+    "derivative": "Copied unchanged; composition preserved."
+  },
+  {
+    "sourceBranch": "main",
+    "sourceCommit": "8248acad3bab9730d31c0a1322785012694a927b",
+    "sourcePath": "engine/data/graphics/welcome.webp",
+    "sourceSha256": "49e57739f514b210afd81840fb80fc6d1069e823b91b4788f36d15b4dad52597",
+    "sourceSizeBytes": 317090,
+    "sourceDimensions": [
+      2096,
+      1184
+    ],
+    "packagedPath": "welcome.webp",
+    "packagedSha256": "49e57739f514b210afd81840fb80fc6d1069e823b91b4788f36d15b4dad52597",
+    "packagedSizeBytes": 317090,
+    "packagedDimensions": [
+      2096,
+      1184
+    ],
+    "derivative": "Existing main-branch welcome art, reused unchanged."
+  }
+]

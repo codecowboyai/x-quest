@@ -1,4 +1,5 @@
 import json
+import hashlib
 import math
 import re
 import shlex
@@ -182,7 +183,7 @@ def test_goal_commands_use_the_same_beyond_challenge_threshold(tmp_path, capsys)
     start(tmp_path, followers=5, goal=20)
     capsys.readouterr()
     assert invoke("status", "--state", state_path(tmp_path)) == 0
-    assert json.loads(capsys.readouterr().out)["beyondChallenge"] is False
+    assert json.loads(capsys.readouterr().out)["data"]["goal"] == 20
     assert invoke("goal", "set", "21", "--state", state_path(tmp_path)) == 0
     assert json.loads(capsys.readouterr().out)["beyondChallenge"] is True
 
@@ -257,6 +258,13 @@ def test_targeted_quest_brief_does_not_repeat_its_title():
     quest = assign(state, day, "join-conversation")
     assert quest["target"] is not None
     assert quest["title"] not in quest["brief"]
+
+
+def test_original_idea_win_condition_uses_player_local_time():
+    state = new_state("@sample", 80, "manual", timezone="America/Chicago", topics=["AI"], goal=125)
+    quest = assign(state, state["challenge"]["startedOn"], "original-idea")
+    assert re.search(r"after \d{1,2}:\d{2} (?:AM|PM) CT", quest["winCondition"])
+    assert "2026-" not in quest["winCondition"] and "Z" not in quest["winCondition"]
 
 
 def test_author_suggestions_are_ranked_balanced_and_deduplicated():
@@ -549,6 +557,79 @@ def test_next_badge_uses_highest_progress_and_cli_dashboard_agree(tmp_path, caps
     assert json.loads(capsys.readouterr().out)["catalog"]["next"]["id"] == winner["id"]
 
 
+def test_next_badge_prioritizes_quest_progress_until_goal_is_near():
+    from engine.achievements import badge_state
+
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=160)
+    assert badge_state(state)["next"]["id"] == "trailhead"
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"date": day, "status": "verified", "quest": {"type": "answer-question"}, "xp": 20}
+    state["badges"] = ["trailhead"]
+    assert badge_state(state)["next"]["id"] == "back-for-more"
+    state["challenge"]["day"] = 7
+    for offset in range(7):
+        played = (date.fromisoformat(day) + timedelta(days=offset)).isoformat()
+        state["daily"].setdefault(played, {"date": played, "status": "verified", "quest": {"type": "join-conversation"}, "xp": 20})
+    assert badge_state(state)["next"]["id"] != "goal-reached"
+    state["snapshots"][-1]["followers"] = 95
+    state["player"]["goal"] = 100
+    assert badge_state(state)["next"]["id"] == "goal-reached"
+
+
+def test_status_is_compact_nonduplicated_and_has_human_summary(tmp_path, capsys):
+    start(tmp_path, followers=80, goal=100)
+    capsys.readouterr()
+    assert invoke("status", "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert set(result) == {"type", "summary", "data"}
+    assert result["type"] == "status"
+    data = result["data"]
+    assert {"day", "quest", "xp", "level", "rank", "streak", "followers", "goal", "badgesEarned", "nextBadge", "pendingAuthorSuggestions", "reads"} <= set(data)
+    assert "locked" not in json.dumps(data) and "catalog" not in json.dumps(data)
+    assert all(term in result["summary"] for term in ("Day 1/30", "XP", "Streak", "Followers", "Badges", "Reads left"))
+    assert len(json.dumps(result, separators=(",", ":")).encode()) < 4096
+
+
+def test_dashboard_demo_status_is_under_four_kilobytes(tmp_path, capsys):
+    folder = tmp_path / "demo"
+    assert invoke("demo", "--out", str(folder)) == 0
+    capsys.readouterr()
+    assert invoke("status", "--state", str(folder / "game-state.json")) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert len(json.dumps(result, separators=(",", ":")).encode()) < 4096
+
+
+def test_empty_connect_search_is_recorded_and_repeat_returns_correct_reason(tmp_path, capsys):
+    start(tmp_path, followers=80, goal=100)
+    capsys.readouterr()
+    assert invoke("sync", "--opportunities", "--state", state_path(tmp_path)) == 0
+    planned = json.loads(capsys.readouterr().out)
+    read = next(row for row in planned["reads"] if row["kind"] == "connect-search")
+    empty = tmp_path / "empty-connect.json"
+    empty.write_text("[]")
+    assert invoke("quest", "candidates", "--plan-id", planned["planId"], "--used", read["readId"], "--file", str(empty), "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert cli._day(load(state_path(tmp_path))) in load(state_path(tmp_path))["connectSearchDates"]
+    assert invoke("sync", "--opportunities", "--state", state_path(tmp_path)) == 0
+    repeated = json.loads(capsys.readouterr().out)
+    assert repeated["reason"] == "connect search already used today"
+    assert not any(row["kind"] == "connect-search" for row in repeated["reads"])
+
+
+def test_pending_connect_plan_expires_at_local_day_end(tmp_path, monkeypatch):
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    old_day = state["challenge"]["startedOn"]
+    new_day = (date.fromisoformat(old_day) + timedelta(days=1)).isoformat()
+    state["readPlans"] = {"p-old": {"date": old_day, "reads": [{"readId": "r-connect-search", "kind": "connect-search", "purpose": "opportunity"}], "used": []}}
+    state["readUsage"][old_day] = {"used": 0, "kinds": {}, "pendingPlanned": 1, "pendingKinds": {"connect-search": 1}}
+    monkeypatch.setattr(cli, "_day", lambda _state, _instant=None: new_day)
+    cli._ensure_today(state)
+    from engine.state import read_budget
+    assert "p-old" not in state["readPlans"]
+    assert state["readUsage"][old_day]["pendingPlanned"] == 0
+    assert read_budget(state, new_day)["pendingPlanned"] == 0
+
+
 def test_target_priority_is_connect_author_topic_followup_fallback():
     from engine.quests import assign, rank_candidates as rank_quest_candidates
     state = new_state("@sample", 80, "manual", goal=125)
@@ -637,17 +718,20 @@ def test_status_read_usage_is_identical_after_export_import(tmp_path, capsys):
     state = new_state("@sample", 80, "manual", goal=125)
     _day = state["challenge"]["startedOn"]
     state["readUsage"] = {_day: {"used": 3, "kinds": {"profile": 1, "posts": 2}, "pendingPlanned": 2, "pendingKinds": {"conversation": 1, "search": 1}}}
+    state["readPlans"] = {"p-status": {"date": _day, "reads": [{"readId": "r-conversation", "kind": "conversation", "purpose": "verify"}, {"readId": "r-search", "kind": "search", "purpose": "find target"}], "used": []}}
     save(state, original)
     assert invoke("status", "--state", str(original)) == 0
-    before = json.loads(capsys.readouterr().out)["remaining"]
+    before = json.loads(capsys.readouterr().out)["data"]["reads"]
     export_file = tmp_path / "profile-export.json"
     assert invoke("export", "--out", str(export_file), "--state", str(original)) == 0
     capsys.readouterr()
     assert invoke("import", "--file", str(export_file), "--state", str(imported)) == 0
     capsys.readouterr()
     assert invoke("status", "--state", str(imported)) == 0
-    after = json.loads(capsys.readouterr().out)["remaining"]
-    assert before == after == {"used": 3, "verificationReserveRemaining": 2, "pendingPlanned": 2, "cap": 12}
+    after = json.loads(capsys.readouterr().out)["data"]["reads"]
+    assert before["used"] == after["used"] == 3
+    assert before["pending"] == 2 and after["pending"] == 0
+    assert before["left"] == 7 and after["left"] == 9
 
 
 def test_sync_opportunities_flag_plans_connect_search_outside_morning(tmp_path, capsys, monkeypatch):
@@ -740,7 +824,7 @@ def test_connect_search_screen_and_verification_reserve_budget(tmp_path, capsys)
     assert result["quest"]["target"]["source"] == "connect"
     assert {row["postId"]: row["reason"] for row in result["rejections"]}["bad-spam"] == "spam"
     assert invoke("status", "--state", state_path(tmp_path)) == 0
-    before = json.loads(capsys.readouterr().out)["remaining"]
+    before = json.loads(capsys.readouterr().out)["data"]["reads"]
     assert before["verificationReserveRemaining"] == 4
     assert before["used"] == 1
     assert before["cap"] == 12
@@ -805,8 +889,8 @@ def test_golden_path_connect_verification_dashboard_and_redacted_import(tmp_path
     assert badges["next"]["id"] == "back-for-more"
     assert invoke("status", "--state", state_path(tmp_path)) == 0
     original_status = json.loads(capsys.readouterr().out)
-    assert original_status["remaining"]["verificationReserveRemaining"] == 0
-    assert original_status["quest"]["angle"] == "Ask what they tried first."
+    assert original_status["data"]["reads"]["verificationReserveRemaining"] == 0
+    assert original_status["data"]["quest"]["type"] == "join-conversation"
 
     dashboard_file = tmp_path / "dashboard.html"
     assert invoke("dashboard", "--out", str(dashboard_file), "--state", state_path(tmp_path)) == 0
@@ -831,11 +915,13 @@ def test_golden_path_connect_verification_dashboard_and_redacted_import(tmp_path
     assert invoke("quest", "today", "--state", imported_path) == 0
     today = json.loads(capsys.readouterr().out)
     assert today["targetMessage"] == "Target hidden after import — run candidates for a new one"
-    assert today["status"] == "verified" and today["quest"]["angle"] == original_status["quest"]["angle"]
+    assert today["status"] == "verified" and today["quest"]["type"] == original_status["data"]["quest"]["type"]
     assert invoke("authors", "list", "--state", imported_path) == 0
     assert json.loads(capsys.readouterr().out)["approved"] == []
     assert invoke("status", "--state", imported_path) == 0
-    assert json.loads(capsys.readouterr().out)["remaining"] == original_status["remaining"]
+    imported_reads = json.loads(capsys.readouterr().out)["data"]["reads"]
+    assert imported_reads["used"] == original_status["data"]["reads"]["used"]
+    assert imported_reads["pending"] == 0 and imported_reads["left"] >= original_status["data"]["reads"]["left"]
 
 
 def test_day1_and_badge_card_metadata_and_long_numbers_fit(tmp_path):
@@ -1416,7 +1502,7 @@ def test_ingest_verifies_once_without_volume_xp(tmp_path, capsys):
     state["daily"][day]["quest"] = state["quest"]
     save(state, state_path(tmp_path))
     assert invoke("status", "--state", state_path(tmp_path)) == 0
-    assert json.loads(capsys.readouterr().out)["remaining"]["verificationReserveRemaining"] == 4
+    assert json.loads(capsys.readouterr().out)["data"]["reads"]["verificationReserveRemaining"] == 4
     assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
     capsys.readouterr()
     invoke("sync", "--state", state_path(tmp_path))
@@ -1463,7 +1549,7 @@ def test_ingest_verifies_once_without_volume_xp(tmp_path, capsys):
     capsys.readouterr()
     assert invoke("status", "--state", state_path(tmp_path)) == 0
     status = json.loads(capsys.readouterr().out)
-    assert status["remaining"]["verificationReserveRemaining"] == 0
+    assert status["data"]["reads"]["verificationReserveRemaining"] == 0
     xp = data["xp"]
     assert xp == 20
     assert (
@@ -1792,6 +1878,63 @@ def test_daily_share_never_calls_unknown_followers_flat():
     assert "followers" not in result["text"].lower()
     assert "flat" not in result["text"].lower()
     assert len(result["text"]) <= 280
+
+
+@pytest.mark.parametrize("status", ["done-pending", "verified", "self-reported", "rest", "missed", "assigned"])
+def test_daily_card_stats_fit_and_match_facts_for_all_day_states(tmp_path, status):
+    from PIL import Image, ImageDraw
+    from engine.share import _daily_stat_boxes, _fit_stat_value
+
+    state = new_state("@sample", 9_250_000, "manual", timezone="UTC", topics=["AI"], goal=10_000_000)
+    day = state["challenge"]["startedOn"]
+    state["challenge"]["day"] = 1
+    state["level"] = 2
+    state["xp"] = 120
+    state["streak"] = {"current": 1, "best": 1, "status": "active"}
+    state["snapshots"] = [{"followers": 9_250_000, "observedAt": "2026-12-16T18:00:00Z", "source": "public", "localDate": day}]
+    quest = {"title": "Share a useful AI lesson", "status": status, "type": "original-idea"}
+    state["quest"] = quest
+    state["daily"][day] = {"date": day, "status": status, "quest": quest, "xp": 20 if status == "verified" else 10 if status == "self-reported" else 0 if status in {"rest", "missed"} else None}
+    result = draft(state, "daily", day)
+    expected_xp = 20 if status == "verified" else 10 if status == "self-reported" else 0 if status in {"rest", "missed"} else None
+    assert next(row for row in result["facts"] if row["name"] == "xp")["value"] == expected_xp
+    assert next(row for row in result["facts"] if row["name"] == "rank")["value"] == result["rank"]
+    assert result["rank"] in result["alt"]
+    if status == "done-pending":
+        assert result["xp"] is None and not result["questDone"] and "XP pending" in result["alt"]
+    if status in {"verified", "self-reported"}:
+        assert f"{expected_xp} XP" in result["alt"]
+    boxes = _daily_stat_boxes()
+    for index, (label_a, (left_a, top_a, right_a, bottom_a)) in enumerate(boxes):
+        assert left_a >= 28 and right_a <= 780 and top_a >= 480 and bottom_a <= 620
+        for label_b, (left_b, top_b, right_b, bottom_b) in boxes[index + 1:]:
+            assert right_a <= left_b or right_b <= left_a or bottom_a <= top_b or bottom_b <= top_a
+    draw = ImageDraw.Draw(Image.new("RGB", (1200, 675)))
+    long_values = ("World Builder and Community Guide", "20 XP", "1", "9.25M / 10M")
+    for (_, (left, _, right, _)), text in zip(boxes, long_values):
+        fitted, font = _fit_stat_value(draw, text, right - left - 24, 24)
+        assert draw.textbbox((0, 0), fitted, font=font)[2] <= right - left - 24
+    output = tmp_path / f"daily-{status}.png"
+    render_card(result, output, "daily")
+    with Image.open(output) as image:
+        assert image.size == (1200, 675)
+
+
+def test_share_card_assets_are_pinned_copies_of_existing_main_art():
+    from PIL import Image
+
+    graphics = ROOT / "engine/data/graphics"
+    inventory = json.loads((graphics / "share-cards/inventory.json").read_text())
+    assert len(inventory) == 23
+    for row in inventory:
+        asset = graphics / row["packagedPath"]
+        assert row["sourceBranch"] == "main" and row["sourceCommit"]
+        assert row["sourceSha256"] == row["packagedSha256"]
+        assert row["sourceSizeBytes"] == row["packagedSizeBytes"]
+        assert asset.stat().st_size == row["packagedSizeBytes"]
+        assert hashlib.sha256(asset.read_bytes()).hexdigest() == row["packagedSha256"]
+        with Image.open(asset) as image:
+            assert list(image.size) == row["packagedDimensions"]
 
 
 def test_trophy_cards_are_original_and_deterministic(tmp_path):
@@ -2221,7 +2364,7 @@ def test_docs_commands_parse_and_dashboard_packaged_under_limit(tmp_path):
         cli.parser().parse_args(shlex.split(command)[1:])
     assert len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 250_000
     images = list((ROOT / "docs/images").glob("*.png"))
-    assert len(images) == 5
+    assert len(images) == 6
     from PIL import Image
 
     for image in images:
@@ -2332,7 +2475,9 @@ def test_author_numbers_radar_and_no_read_reason(tmp_path, capsys):
     ]
     save(state, state_path(tmp_path))
     assert invoke("authors", "approve", "--numbers", "2", "--state", state_path(tmp_path)) == 0
-    assert [a["handle"] for a in json.loads(capsys.readouterr().out)["approved"]] == ["@two"]
+    approved_response = json.loads(capsys.readouterr().out)
+    assert [a["handle"] for a in approved_response["approved"]] == ["@two"]
+    assert approved_response["suggestions"] == [{**state["authorCandidates"][0], "number": 1}]
     assert invoke("authors", "radar", "2", "--state", state_path(tmp_path)) == 0
     assert json.loads(capsys.readouterr().out)["authorSettings"]["checks"] == 2
     assert invoke("authors", "radar", "off", "--state", state_path(tmp_path)) == 0

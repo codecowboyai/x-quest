@@ -102,6 +102,10 @@ def _ensure_today(state):
         for r in state["readLedger"]
         if (date.fromisoformat(day) - date.fromisoformat(r["date"])).days < 14
     ]
+    for usage_day, usage in (state.get("readUsage") or {}).items():
+        if usage_day != day and usage.get("pendingPlanned"):
+            usage["pendingPlanned"] = 0
+            usage["pendingKinds"] = {}
     for pid, plan in list(state["readPlans"].items()):
         if plan["date"] != day:
             state["readPlans"].pop(pid, None)
@@ -262,6 +266,12 @@ def _normalize_observation(raw, state):
 
 def _no_read_reason(state, args, day):
     remaining = read_budget(state, day)
+    if getattr(args, "opportunities", False):
+        if day in state.get("connectSearchDates", []):
+            return "connect search already used today"
+        row = state.get("daily", {}).get(day) or {}
+        if row.get("status") != "assigned" or (state.get("quest") or {}).get("status") != "assigned":
+            return "no assigned quest for connect search"
     if remaining["used"] + remaining["pendingPlanned"] >= remaining["cap"]:
         return "budget used"
     if getattr(args, "authors", False):
@@ -293,7 +303,8 @@ def _no_read_reason(state, args, day):
             return f"next check at {format_local_time(next_time, state['player']['timezone'])}{suffix}"
         return "author checks are off"
     if getattr(args, "opportunities", False):
-        return "connect search already used today" if day in state.get("connectSearchDates", []) else "verification reserve or daily budget protected"
+        available = max(0, remaining["cap"] - remaining["used"] - remaining["pendingPlanned"])
+        return "verification reserve protected" if available <= 4 else "connect search not needed"
     return "no reads needed"
 
 
@@ -1067,6 +1078,7 @@ def run(a):
                 "planId": plan_id,
                 "reads": reads,
                 "remaining": budget,
+                **({"reason": _no_read_reason(state, a, day)} if a.opportunities and connect_already_searched else {}),
                 "finale": finale,
             }
         )
@@ -1254,34 +1266,40 @@ def run(a):
         earned = [item.get("name") for item in badges.get("earned", []) if item.get("name")]
         pending_authors = len(state.get("authorCandidates") or [])
         reads_left = max(0, budget["cap"] - budget["used"] - budget["pendingPlanned"])
-        quest_title = (state.get("quest") or {}).get("title") or "No quest assigned"
+        quest = state.get("quest") or {}
+        quest_title = quest.get("title") or "No quest assigned"
+        quest_status = (state.get("daily", {}).get(day) or {}).get("status", quest.get("status", "unknown"))
+        next_badge_data = None
+        if next_badge:
+            next_badge_data = {
+                "id": next_badge.get("id"),
+                "name": next_badge.get("name"),
+                "progress": next_badge.get("progress"),
+            }
         data = {
             "day": state["challenge"]["day"],
             "challengeDays": 30,
-            "quest": state["quest"],
-            "streak": state["streak"],
+            "quest": {"title": quest_title, "status": quest_status, "type": quest.get("type")},
+            "streak": {"current": state["streak"].get("current", 0), "best": state["streak"].get("best", 0), "status": state["streak"].get("status")},
             "followers": followers,
             "goal": state["player"]["goal"],
             "xp": state["xp"],
             "level": state["level"],
             "rank": _rank(state),
-            "remaining": budget,
-            "beyondChallenge": beyond_challenge(state["player"]["goal"], state["player"]["followers"]),
-            "badges": badges,
+            "reads": {"used": budget["used"], "cap": budget["cap"], "pending": budget["pendingPlanned"], "left": reads_left, "verificationReserveRemaining": budget["verificationReserveRemaining"]},
+            "badgesEarned": earned,
+            "nextBadge": next_badge_data,
             "pendingAuthorSuggestions": pending_authors,
-            "readsLeft": reads_left,
-            "lastSync": state["lastSync"],
-            "finale": finale,
         }
         summary = "\n".join([
-            f"Day {data['day']}/30 · {quest_title}",
+            f"Day {data['day']}/30 · {quest_title} · {quest_status}",
             f"XP {data['xp']} · Level {data['level']} · {data['rank']}",
             f"Streak {state['streak'].get('current', 0)} current · {state['streak'].get('best', 0)} best",
             f"Followers {followers if followers is not None else '—'} / {data['goal']}",
-            f"Badges {', '.join(earned) if earned else 'none yet'} · Next {next_badge.get('name', '—')} {((next_badge.get('progress') or {}).get('label') or '')}".rstrip(),
+            f"Badges {', '.join(earned) if earned else 'none yet'} · Next {next_badge_data['name'] if next_badge_data else '—'} {((next_badge_data or {}).get('progress') or {}).get('label', '')}".rstrip(),
             f"Author suggestions waiting {pending_authors} · Reads left {reads_left}/{budget['cap']}",
         ])
-        _json({"type": "status", "summary": summary, "data": data, **data})
+        _json({"type": "status", "summary": summary, "data": data})
         save(state, path)
         return 0
     if a.command == "rest-day":

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.8.3
+
+- Reworked daily share stats into fitted, non-overlapping cards with truthful rank, XP, streak, and follower details.
+- Reduced status responses to a compact summary and single data object, with no repeated top-level fields or badge catalog.
+- Bundled original higher-resolution share-card art from existing main-branch assets and recorded source/package hashes.
+- Prioritized quest-earned badges over follower-goal progress until 90% goal completion or no quest-earned badges remain.
+- Corrected connect-search reasons, local-time original-idea conditions, numbered remaining author suggestions, and expired read reservations.
+- Added per-quest-type X read mapping examples and updated documentation previews from synthetic renderer output.
+
 ## v0.8.2
 
 - Improved first-run ordering, goal suggestions, state-path notices, and welcome output handling.

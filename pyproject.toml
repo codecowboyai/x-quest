@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-quest"
-version = "0.8.2"
+version = "0.8.3"
 description = "X Quest is a 30-day public challenge companion for small X accounts."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -41,6 +41,12 @@ engine = [
   "data/graphics/assets/backgrounds/*.webp",
   "data/graphics/assets/badges/*.webp",
   "data/graphics/assets/levels/knight/*.webp",
+  "data/graphics/share-cards/inventory.json",
+  "data/graphics/share-cards/ASSETS.md",
+  "data/graphics/share-cards/backgrounds/*.png",
+  "data/graphics/share-cards/badges/*.png",
+  "data/graphics/share-cards/badges/meme/*.png",
+  "data/graphics/share-cards/levels/knight/*.png",
   "data/graphics/fonts/*.ttf",
   "data/graphics/fonts/*OFL.txt",
   "data/graphics/*.webp",

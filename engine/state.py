@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 SCHEMA = 7
 LEGACY_STATE = Path("/workspace/x-quest/game-state.json")
 
@@ -93,8 +93,6 @@ def read_budget(state, day):
         for plan in (state.get("readPlans") or {}).values()
         if plan.get("date") == day
     )
-    if not pending:
-        pending = int(row.get("pendingPlanned", 0) or 0)
     status = (state.get("daily", {}).get(day) or {}).get("status")
     reserve = 0 if status in {"verified", "self-reported", "rest", "missed"} else max(
         0, 4 - int(kinds.get("posts", 0)) - int(kinds.get("conversation", 0))

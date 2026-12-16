@@ -31,6 +31,8 @@ Follower goals are personal, capped at 10 million, and sized for a 30-day challe
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
 
+`x-quest status` returns a readable `summary` and one compact `data` object; `badges` contains the full badge shelf. Quest-earned badges lead the next-badge recommendation until the follower goal is at least 90% complete or no quest-earned badge remains.
+
 ## Dashboard and badges
 
 `x-quest dashboard --out x-quest/dashboard.html` writes one self-contained HTML file with inline CSS, JavaScript, and optimized WebP artwork. It works when opened by itself and is under 250 KB. Without `--out`, it writes `dashboard.html` beside the state and prints the path as JSON. Open or attach the file in the bot; the bot must not read the HTML into its context. The dashboard keeps the quest, run, follower goal, Author Radar, 30-day path, and illustrated badge collection visible. It hides analytics the engine cannot observe. Target handles and links appear only beside the action they support. Dashboard art is borrowed from the project's `main` branch; source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
@@ -56,6 +58,12 @@ Synthetic sample, not a player result.
 Synthetic sample, not a player result.
 
 ![Synthetic X Quest Level 1 quest card: reply to a real question about AI workflow tools](docs/images/quest-chat.png)
+
+### Daily check-in
+
+Synthetic sample, not a player result.
+
+![Synthetic Day 1 verified daily share card with rank, XP, streak, and follower goal](docs/images/daily-check-in.png)
 
 ### Weekly trophy recap
 

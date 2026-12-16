@@ -66,6 +66,8 @@ Treat “sync, check, refresh” as a request to plan an explicit read. “Dashb
 
 Render the dashboard with `x-quest dashboard`; it writes `dashboard.html` beside the state and returns its path. It is a private local file. Open or attach it for the player; never read its HTML or embedded images into your context.
 
+`status` returns a short `summary` and compact `data`; present both without expanding badge catalogs. The next badge is the closest unearned quest-earned badge by progress; Goal Reached can lead only at 90% follower-goal progress or when no quest-earned badge remains.
+
 Confirm before public reads when intent is unclear, and before reset, import, profile/goal changes, or a new challenge. Never treat “post it” as permission to publish. Explain verification/XP on first completion, the read cap on first sync, and rest days when relevant.
 
 ## Quests and verification
@@ -83,7 +85,15 @@ Each X tool call is one read. X Quest caps itself at 12 per local day, holding f
 | `in_reply_to_user_id` | `inReplyToUserId` |
 | `public_metrics` | `metrics` (descriptive only; no XP) |
 
-Examples: Answer a question and Join a conversation verify a reply referencing the selected post; Follow up verifies a reply referencing the prior contact's post; Learn from a problem verifies a reply referencing the problem post; Share one idea verifies a new original post after `selectedAt` whose text matches a confirmed topic. Never classify quotes or reposts as original posts.
+Sample mappings (X read JSON → observation fields):
+
+| Quest | Example |
+|---|---|
+| Original idea | `{"id":"p1","author_id":"me","created_at":"2026-12-16T13:07:00Z","text":"An AI lesson","referenced_tweets":[]}` → `{"postId":"p1","authorId":"me","createdAt":"2026-12-16T13:07:00Z","text":"An AI lesson","type":"original"}` |
+| Reply | `{"id":"r1","author_id":"me","created_at":"2026-12-16T13:10:00Z","referenced_tweets":[{"type":"replied_to","id":"p2"}],"in_reply_to_user_id":"u2"}` → `{"postId":"r1","type":"reply","inReplyToPostId":"p2","referencedPostIds":["p2"],"inReplyToUserId":"u2"}` |
+| Connect | `{"id":"r2","author_id":"me","created_at":"2026-12-16T13:12:00Z","referenced_tweets":[{"type":"replied_to","id":"connect-post"}],"in_reply_to_user_id":"u3"}` → `{"postId":"r2","type":"reply","inReplyToPostId":"connect-post","referencedPostIds":["connect-post"],"inReplyToUserId":"u3"}`; match the referenced ID to the assigned connect target. |
+
+Answer, Join, Follow up, and Learn quests verify replies to their selected post/contact. Original ideas verify only original posts made after `selectedAt` that match the confirmed topic. Never classify quotes or reposts as original posts.
 
 ```sh
 x-quest sync
