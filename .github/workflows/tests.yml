@@ -17,6 +17,16 @@ jobs:
       - run: pytest
       - run: python -m engine.cli demo --out /tmp/x-quest-demo
       - run: python -m build --wheel
+      - name: Check wheel top-level packages
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          wheel = next(Path("dist").glob("*.whl"))
+          with ZipFile(wheel) as archive:
+              packages = {name.split("/")[0] for name in archive.namelist() if "/" in name and ".dist-info/" not in name}
+          assert packages == {"engine"}, packages
+          PY
       - run: python -m venv /tmp/x-quest-installed
       - run: /tmp/x-quest-installed/bin/python -m pip install dist/*.whl
       - run: /tmp/x-quest-installed/bin/x-quest help

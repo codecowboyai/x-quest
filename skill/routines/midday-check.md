@@ -1,5 +1,0 @@
-# Optional daytime checks
-
-Daytime checks are off by default. During setup, the player may choose one or two local-time windows and whether each window checks fresh account activity, the approved author watchlist, or both. A fresh account activity check is one read and reuses the morning profile snapshot. An author-watchlist check is one supported batched public query across up to 15 approved handles. Do not fan out to one read per author. If batching is unsupported, defer that part, preserve remaining budget, and state that the list was not checked.
-
-Use the 8-read soft budget and reserve up to two reads for each scheduled morning/evening full sync. Respect cooldown and the 12-read hard cap. Bundle new signals into one message per check only when daytime-digest delivery is selected. In evening-only mode, save them for the evening report. Send nothing when there is no new verified signal. Apply quiet hours and local schedule. The Bot can refresh or notify only if it has the required built-in public-read and scheduling capabilities; do not claim a live check otherwise.

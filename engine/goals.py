@@ -17,20 +17,29 @@ def nice_up(value):
 
 
 def suggestions(baseline):
+    if baseline < 0 or baseline >= LIMIT:
+        return []
     result = []
     for mult in (1.25, 1.5, 2):
-        target = max(baseline + 5, nice_up(baseline * mult))
-        while target in result and target <= LIMIT:
-            target = nice_up(target + 1)
-        if target <= LIMIT:
+        target = min(LIMIT, max(baseline + 5, nice_up(baseline * mult)))
+        if target > baseline and target not in result:
             result.append(target)
-    return result
+    # Near the hard cap, several suggested multiples can collapse to the
+    # same value. Fill remaining slots with distinct steps toward the cap.
+    gap = LIMIT - baseline
+    for fraction in (0.25, 0.5, 0.75, 1):
+        if len(result) == 3:
+            break
+        target = min(LIMIT, max(baseline + 5, round(baseline + gap * fraction)))
+        if target > baseline and target not in result:
+            result.append(target)
+    return sorted(result)
 
 
 def milestones(baseline, goal, count=4):
     if goal <= baseline:
         raise ValueError("Goal must be above baseline.")
-    if goal - baseline <= count:
+    if goal - baseline < 10:
         return list(range(baseline + 1, goal + 1))
     base = max(1, baseline)
     ratio = (goal / base) ** (1 / count)

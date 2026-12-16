@@ -2,13 +2,12 @@
 
 from functools import lru_cache
 import json
-from pathlib import Path
+from .resources import read_text
 
 
 @lru_cache(maxsize=1)
 def config():
-    path = Path(__file__).resolve().parents[1] / "config" / "ranks.json"
-    return json.loads(path.read_text(encoding="utf8"))
+    return json.loads(read_text("config", "ranks.json"))
 
 
 def _roman(number):

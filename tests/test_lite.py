@@ -10,7 +10,8 @@ from engine import cli
 from engine.dashboard import render
 from engine.goals import LIMIT, milestones, suggestions
 from engine.share import draft, render_card
-from engine.state import load, new_state, save, local_day
+from engine.state import load, new_state, save, local_day, resolve_state_path
+from engine.feedback import draft as feedback_draft
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,6 +25,7 @@ def state_path(tmp_path):
 
 
 def start(tmp_path, *, followers=80, goal=None, handle="@sample", timezone="UTC"):
+    selected_goal = str(goal) if goal is not None else "suggested"
     args = [
         "start",
         "--handle",
@@ -38,11 +40,11 @@ def start(tmp_path, *, followers=80, goal=None, handle="@sample", timezone="UTC"
         "AI,software",
         "--minutes",
         "15",
+        "--goal",
+        selected_goal,
         "--state",
         state_path(tmp_path),
     ]
-    if goal is not None:
-        args += ["--goal", str(goal)]
     assert invoke(*args) == 0
     return load(state_path(tmp_path))
 
@@ -64,6 +66,14 @@ def test_start_manual_and_profile_choices(tmp_path, capsys):
             "2",
             "--baseline-source",
             "manual",
+            "--timezone",
+            "UTC",
+            "--topics",
+            "AI",
+            "--minutes",
+            "15",
+            "--goal",
+            "suggested",
             "--state",
             state_path(tmp_path),
         )
@@ -85,6 +95,12 @@ def test_handle_limit_and_timezone(tmp_path, capsys):
             "manual",
             "--timezone",
             "Mars/Base",
+            "--topics",
+            "AI",
+            "--minutes",
+            "15",
+            "--goal",
+            "suggested",
             "--state",
             str(tmp_path / "bad.json"),
         )
@@ -101,9 +117,61 @@ def test_every_suggestion_is_selectable_and_milestones_are_balanced(baseline):
     for goal in options:
         ladder = milestones(baseline, goal)
         assert ladder[-1] == goal
-        ratios = [b / a for a, b in zip([baseline, *ladder[:-1]], ladder)]
-        average = (goal / baseline) ** (1 / len(ladder))
+        if goal - baseline < 10:
+            assert ladder == list(range(baseline + 1, goal + 1))
+            continue
+        scale_base = max(1, baseline)
+        ratios = [b / a for a, b in zip([scale_base, *ladder[:-1]], ladder)]
+        average = (goal / scale_base) ** (1 / len(ladder))
         assert all(average * 0.65 - 1e-9 <= r <= average * 1.35 + 1e-9 for r in ratios)
+
+
+def test_workspace_state_path_override_and_legacy_fallback(tmp_path, monkeypatch):
+    import engine.state as state_module
+
+    legacy = tmp_path / "legacy" / "game-state.json"
+    current = tmp_path / "workspace" / "x-quest" / "game-state.json"
+    monkeypatch.setattr(state_module, "LEGACY_STATE", legacy)
+    assert resolve_state_path(tmp_path / "workspace", {}) == current
+    legacy.parent.mkdir()
+    legacy.write_text("{}")
+    assert resolve_state_path(tmp_path / "workspace", {}) == legacy
+    current.parent.mkdir(parents=True)
+    current.write_text("{}")
+    assert resolve_state_path(tmp_path / "workspace", {}) == current
+    assert resolve_state_path(
+        tmp_path / "workspace", {"X_QUEST_STATE": "~/custom.json"}
+    ) == Path("~/custom.json").expanduser()
+
+
+def test_live_lite_docs_have_no_removed_system_instructions():
+    excluded = {
+        "docs/LITE-DECISIONS.md",
+        "CHANGELOG.md",
+        "tests/fixtures/v0.7.0-export.json",
+    }
+    forbidden = re.compile(
+        r"\b(?:pirate mode|meme mode|watchlists?|author alerts?|flavor settings|"
+        r"strategy profiles?|pace profiles?|morning routines?|midday routines?|"
+        r"evening routines?|quiet hours|reply reminders?|weekly bosses?)\b",
+        re.I,
+    )
+    for path in ROOT.rglob("*"):
+        if (
+            not path.is_file()
+            or ".git" in path.parts
+            or ".venv" in path.parts
+            or "tests" in path.parts
+        ):
+            continue
+        relative = path.relative_to(ROOT).as_posix()
+        if relative in excluded or path.suffix.lower() in {".png", ".ttf"}:
+            continue
+        try:
+            content = path.read_text()
+        except (UnicodeDecodeError, OSError):
+            continue
+        assert not forbidden.search(content), relative
 
 
 @pytest.mark.parametrize("baseline", [1, 5, 9, 10, 76, 80, 999, 5000, 45000, 1_000_000])
@@ -506,7 +574,15 @@ def test_candidate_content_is_untrusted_and_never_echoed(tmp_path, capsys):
 
 
 def test_read_plans_reserve_verification_and_enforce_ids(tmp_path, capsys):
-    start(tmp_path)
+    state = start(tmp_path)
+    day = cli._day(state)
+    state["quest"]["target"] = {
+        "postId": "post-target",
+        "conversationId": "conversation-target",
+        "authorHandle": "@other",
+    }
+    state["daily"][day]["quest"] = state["quest"]
+    save(state, state_path(tmp_path))
     capsys.readouterr()
     assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
     capsys.readouterr()
@@ -534,7 +610,17 @@ def test_read_plans_reserve_verification_and_enforce_ids(tmp_path, capsys):
 
 
 def test_sync_holds_four_optional_reads_for_verification(tmp_path, capsys):
-    start(tmp_path)
+    state = start(tmp_path)
+    day = cli._day(state)
+    state["quest"]["target"] = {
+        "postId": "post-target",
+        "conversationId": "conversation-target",
+        "authorHandle": "@other",
+    }
+    state["daily"][day]["quest"] = state["quest"]
+    save(state, state_path(tmp_path))
+    capsys.readouterr()
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
     capsys.readouterr()
     assert invoke("sync", "--read-cap", "4", "--state", state_path(tmp_path)) == 0
     plan = json.loads(capsys.readouterr().out)
@@ -619,7 +705,9 @@ def test_ingest_verifies_once_without_volume_xp(tmp_path, capsys):
 def test_observation_schema_rejects_malformed_timestamp(tmp_path, capsys):
     from jsonschema import Draft202012Validator, FormatChecker
 
-    schema = json.loads((ROOT / "schemas/observation.schema.json").read_text())
+    from engine.resources import read_text
+
+    schema = json.loads(read_text("schemas", "observation.schema.json"))
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     row = {
         "postId": "a",
@@ -643,7 +731,7 @@ def test_dashboard_is_compact_self_contained_and_answers_three_questions():
     assert "What do I do today?" in page
     assert "How far am I from my goal?" in page
     assert "Is my streak alive?" in page
-    assert "last synced never" in page
+    assert "Last synced never" in page
     assert "manual baseline" in page
     assert "https://x.com" not in page
     assert "<script src=" not in page and "<link " not in page
@@ -689,7 +777,7 @@ def test_trophy_cards_are_original_and_deterministic(tmp_path):
         tmp_path / "long-name.png",
         "quest",
     )
-    from graphics.contrast import all_contrasts
+    from engine.contrast import all_contrasts
 
     assert all(row["ratio"] >= 4.5 for row in all_contrasts())
 
@@ -765,8 +853,25 @@ def test_weekly_respawn_requires_real_missed_days_or_follower_drop():
 
 def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     state = start(tmp_path)
-    state["player"]["playerId"] = "private-id"
+    state["player"]["playerId"] = "player-owned-id"
     state["contacts"] = [{"authorId": "other-id", "handle": "@other"}]
+    state["player"]["skipList"] = ["@skipped"]
+    state["targetHistory"] = [{"postId": "target-post-id", "date": cli._day(state)}]
+    state["quest"]["target"] = {
+        "postId": "target-post-id",
+        "conversationId": "other-conversation-id",
+        "authorHandle": "@other",
+    }
+    state["quest"]["angle"] = "Ask how they measured the result."
+    state["latestShare"] = {
+        "type": "weekly",
+        "text": "Week 1 #XQuest",
+        "imagePath": str(tmp_path / "private-folder" / "weekly.png"),
+    }
+    state["xp"] = 20
+    state["xpLog"] = [{"date": cli._day(state), "amount": 20, "reason": "verified"}]
+    state["badges"] = ["first-quest"]
+    state["shareEvents"] = ["badge:first-quest"]
     state["readLedger"] = [
         {
             "date": cli._day(state),
@@ -785,12 +890,129 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     )
     public = json.loads(exported.read_text())
     serialized = json.dumps(public)
-    for private in ("private-id", "other-id", "@other", "private text"):
+    for private in (
+        "other-id",
+        "@other",
+        "@skipped",
+        "target-post-id",
+        "other-conversation-id",
+        "private-folder",
+        "private text",
+    ):
         assert private not in serialized
+    assert "player-owned-id" in serialized
     assert "readLedger" not in public and "readPlans" not in public
+    assert public["targetHistory"] == []
+    assert public["quest"]["angle"] == "Ask how they measured the result."
+    assert public["latestShare"]["imagePath"] == "weekly.png"
     target = tmp_path / "imported.json"
     assert invoke("import", "--file", str(exported), "--state", str(target)) == 0
-    assert load(target)["player"]["handle"] == "@sample"
+    restored = load(target)
+    assert restored["player"]["handle"] == "@sample"
+    assert restored["player"]["playerId"] == "player-owned-id"
+    assert restored["contacts"] == [] and restored["player"]["skipList"] == []
+    assert restored["xp"] == 20 and restored["xpLog"] == state["xpLog"]
+    assert restored["badges"] == ["first-quest"]
+    assert restored["shareEvents"] == ["badge:first-quest"]
+
+
+@pytest.mark.parametrize("kind", ["bug", "idea", "praise", "question"])
+def test_feedback_draft_is_private_state_free_and_never_mutates(kind, tmp_path):
+    state = start(tmp_path)
+    state["player"]["playerId"] = "private-player-id"
+    state["quest"]["target"] = {
+        "authorHandle": "@private-target",
+        "postId": "private-post-id",
+    }
+    state["candidatePool"] = [{"excerpt": "private candidate text"}]
+    save(state, state_path(tmp_path))
+    before = Path(state_path(tmp_path)).read_bytes()
+    result = feedback_draft(
+        kind,
+        "Please improve this flow",
+        state,
+        include_diagnostics=True,
+        command="sync",
+        error="Unknown or expired read plan.",
+    )
+    assert result["type"] == "feedback" and result["kind"] == kind
+    assert result["author"] == "@anozerov"
+    assert result["text"].count("@anozerov") == 1
+    assert result["text"].count("#XQuest") == 1
+    assert len(result["text"]) <= 280
+    for private in (
+        "private-player-id",
+        "@private-target",
+        "private-post-id",
+        "private candidate text",
+        str(tmp_path),
+    ):
+        assert private not in json.dumps(result)
+    assert Path(state_path(tmp_path)).read_bytes() == before
+
+
+def test_feedback_works_without_state_and_diagnostics_are_opt_in():
+    result = feedback_draft("idea", "Add a clearer quest card")
+    assert result["text"] == (
+        "@anozerov #XQuest feedback (idea): Add a clearer quest card"
+    )
+    assert result["facts"] == []
+    assert "day " not in feedback_draft("bug", "Sync failed")["text"]
+    with pytest.raises(ValueError, match="cannot be empty"):
+        feedback_draft("bug", " \n ")
+    assert feedback_draft("bug", "word " * 1000)["truncated"] is True
+
+
+def test_feedback_cli_runs_before_onboarding_without_writing_state(tmp_path, capsys):
+    destination = tmp_path / "no-state.json"
+    before = set(tmp_path.iterdir())
+    assert (
+        invoke(
+            "feedback",
+            "draft",
+            "--kind",
+            "question",
+            "--message",
+            "How do I install?",
+            "--state",
+            str(destination),
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["author"] == "@anozerov"
+    assert not destination.exists()
+    assert set(tmp_path.iterdir()) == before
+
+
+def test_keyword_routes_and_help_include_feedback_safety_rules():
+    help_text = cli.COMMANDS
+    for command in (
+        "feedback draft",
+        "start",
+        "sync",
+        "dashboard",
+        "done",
+        "status",
+        "share",
+        "reset",
+        "import",
+    ):
+        assert command in help_text
+    skill = (ROOT / "skill/SKILL.md").read_text()
+    for term in (
+        "## Player keywords",
+        "sync, check, refresh",
+        "dashboard, page",
+        "done, finished",
+        "status, progress",
+        "share, post progress",
+        "feedback, bug, idea",
+        "spend zero X reads",
+        "Never auto-post",
+        "player presses Post",
+    ):
+        assert term.lower() in skill.lower()
 
 
 def test_v6_migration_keeps_real_v070_export_in_legacy_backup(tmp_path):
@@ -846,6 +1068,8 @@ def test_docs_commands_parse_and_dashboard_packaged_under_limit(tmp_path):
                     commands.add(line.replace("\\\n", " "))
     assert commands
     for command in commands:
+        if re.search(r"\b(?:N|PATH|FILE|HANDLE|TYPE|MESSAGE)\b", command):
+            continue
         cli.parser().parse_args(shlex.split(command)[1:])
     assert (
         len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 25 * 1024

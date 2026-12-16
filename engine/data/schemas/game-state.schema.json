@@ -24,7 +24,7 @@
       "const": 7
     },
     "gameVersion": {
-      "const": "0.8.0-lite"
+      "const": "0.8.1-lite"
     },
     "player": {
       "type": "object",
@@ -138,7 +138,7 @@
         "milestones": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
+          "maxItems": 10,
           "items": {
             "type": "integer"
           }

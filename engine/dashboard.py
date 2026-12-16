@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import html
 import json
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from .resources import read_text
 
 
 def _rank(level: int) -> str:
@@ -42,7 +42,7 @@ def render(state: dict) -> str:
 
     level = state["level"]
     xp = state["xp"]
-    thresholds = json.loads((ROOT / "config" / "ranks.json").read_text())["thresholds"]
+    thresholds = json.loads(read_text("config", "ranks.json"))["thresholds"]
     floor = (
         thresholds[level - 1] if level <= len(thresholds) else 500 + 200 * (level - 6)
     )
@@ -64,7 +64,16 @@ def render(state: dict) -> str:
         (value for value in milestones if followers is not None and value > followers),
         "goal reached" if followers is not None else "not checked",
     )
-    synced = html.escape(state.get("lastSync") or "never")
+    last_sync = state.get("lastSync")
+    if last_sync:
+        local_sync = datetime.fromisoformat(
+            last_sync.replace("Z", "+00:00")
+        ).astimezone(ZoneInfo(player["timezone"]))
+        synced_text = local_sync.strftime("%b %d, %I:%M %p %Z")
+        synced_text = synced_text.replace(" 0", " ").replace(" 0", " ")
+    else:
+        synced_text = "never"
+    synced = html.escape(synced_text)
     source_label = (
         " · manual baseline" if latest and latest.get("source") == "manual" else ""
     )
@@ -100,6 +109,7 @@ def render(state: dict) -> str:
         .badge { display: inline-block; border: 1px solid #536b83; border-radius: 30px; padding: 4px 12px; margin: 4px; }
         .share { white-space: pre-wrap; }
         .small { font-size: 13px; }
+        .sync-time { white-space: nowrap; }
         button { border: 0; border-radius: 9px; padding: 9px 14px; color: #0b1320; background: #72e3d0; font: inherit; font-weight: 700; }
         @media (max-width: 600px) {
             .wrap { padding: 14px; }
@@ -123,7 +133,8 @@ def render(state: dict) -> str:
           <main class="wrap">
             <header>
               <div class="brand">X QUEST · 30 DAY CHALLENGE</div>
-              <p class="muted">Day {challenge['day']}/30 · last synced {synced}{source_label}</p>
+              {('<p class="muted">Synthetic sample data · not a player result</p>' if state.get('demoSynthetic') else '')}
+              <p class="muted sync-time">Day {challenge['day']}/30 · Last synced {synced}{source_label}</p>
             </header>
             <section class="hero">
               <h1>What do I do today?</h1>

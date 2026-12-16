@@ -7,10 +7,28 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.0-lite"
+VERSION = "0.8.1-lite"
 SCHEMA = 7
-DEFAULT_STATE = Path("/workspace/x-quest/game-state.json")
-ROOT = Path(__file__).resolve().parents[1]
+LEGACY_STATE = Path("/workspace/x-quest/game-state.json")
+
+
+def resolve_state_path(cwd=None, env=None):
+    """Resolve the workspace state path, honoring override and legacy installs."""
+    import os
+
+    env = os.environ if env is None else env
+    if env.get("X_QUEST_STATE"):
+        return Path(env["X_QUEST_STATE"]).expanduser()
+    workspace = Path.cwd() if cwd is None else Path(cwd)
+    current = workspace / "x-quest" / "game-state.json"
+    if current.exists():
+        return current
+    if LEGACY_STATE.exists():
+        return LEGACY_STATE
+    return current
+
+
+DEFAULT_STATE = resolve_state_path()
 
 
 class StateError(ValueError):
@@ -63,9 +81,9 @@ def validate(state):
     try:
         from jsonschema import Draft202012Validator, FormatChecker
 
-        schema = json.loads(
-            (ROOT / "schemas/game-state.schema.json").read_text(encoding="utf8")
-        )
+        from .resources import read_text
+
+        schema = json.loads(read_text("schemas", "game-state.schema.json"))
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(state)
     except ImportError as exc:
         raise StateError("Install jsonschema to validate Lite state.") from exc
@@ -127,7 +145,19 @@ def new_state(
 ):
     from .goals import suggestions, milestones
 
-    selected = goal or suggestions(followers)[0]
+    options = suggestions(followers)
+    if goal is None:
+        if not options:
+            raise StateError(
+                "No valid follower goal exists below the 10,000,000 limit."
+            )
+        selected = options[0]
+    else:
+        selected = goal
+    if selected <= followers or selected > 10_000_000:
+        raise StateError(
+            "Choose a follower goal above baseline and at most 10,000,000."
+        )
     return {
         "schemaVersion": SCHEMA,
         "gameVersion": VERSION,
@@ -201,9 +231,9 @@ def backup(path):
         shutil.copy2(path, dest)
 
 
-def save(state, path=DEFAULT_STATE):
+def save(state, path=None):
     validate(state)
-    path = Path(path)
+    path = resolve_state_path() if path is None else Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     backup(path)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".xquest-")
@@ -219,8 +249,8 @@ def save(state, path=DEFAULT_STATE):
             os.unlink(tmp)
 
 
-def load(path=DEFAULT_STATE):
-    path = Path(path)
+def load(path=None):
+    path = resolve_state_path() if path is None else Path(path)
     if not path.exists():
         raise StateError("No X Quest profile exists. Run `x-quest start` first.")
     try:
@@ -229,6 +259,9 @@ def load(path=DEFAULT_STATE):
         raise StateError("State file is unreadable or malformed.") from exc
     if state.get("schemaVersion") == 6:
         state = migrate_v6(state, path)
+        save(state, path)
+    elif state.get("schemaVersion") == SCHEMA and state.get("gameVersion") != VERSION:
+        state["gameVersion"] = VERSION
         save(state, path)
     return validate(state)
 

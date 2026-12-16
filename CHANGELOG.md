@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.1-lite
+
+- Added feedback drafts for bugs, ideas, praise, and questions. Drafts work before onboarding, can include only explicitly consented, allowlisted diagnostics, and never post automatically.
+- Added a natural-language routing map and short X Quest help menu to the skill, including read-only and confirmation rules.
+- Fixed Lite state export/import privacy and round trips, quest transition guards, minimal sync plans, high-follower goal suggestions, and synthetic demo consistency.
+- Improved share tags, observed facts, human-readable dates, follower comparisons, and weekly/milestone card layouts.
+- Moved bundled config, schemas, dashboard markup, and fonts into the `engine` package so the wheel installs only the project package.
+- Added workspace-local state resolution with environment override and legacy fallback; made onboarding options explicit.
+- Removed pre-Lite skill references and routines, stale graphics fixtures/docs, and obsolete contribution guidance.
+
 ## v0.8.0-lite
 
 ### Kept and simplified

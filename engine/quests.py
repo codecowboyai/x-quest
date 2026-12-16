@@ -3,18 +3,16 @@
 from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import hashlib, json, re
-from pathlib import Path
 from jsonschema import Draft202012Validator, FormatChecker
-
-ROOT = Path(__file__).resolve().parents[1]
+from .resources import read_text
 
 
 def missions():
-    return json.loads((ROOT / "config/missions.json").read_text())
+    return json.loads(read_text("config", "missions.json"))
 
 
 def validate_candidate(row):
-    schema = json.loads((ROOT / "schemas/candidate.schema.json").read_text())
+    schema = json.loads(read_text("schemas", "candidate.schema.json"))
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(row)
     created = datetime.fromisoformat(row["createdAt"].replace("Z", "+00:00"))
     if created.tzinfo is None:
@@ -70,7 +68,7 @@ def reject_reason(state, row, kind, now=None):
             continue
         if used.get("postId") == row["postId"] and today - old <= timedelta(days=14):
             return "recent-target"
-    cfg = json.loads((ROOT / "config/candidate-filters.json").read_text())
+    cfg = json.loads(read_text("config", "candidate-filters.json"))
     text = row["excerpt"].casefold()
     if kind == "answer-question" and not row["isQuestion"]:
         return "not-a-question"

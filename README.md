@@ -1,4 +1,4 @@
-# X Quest Lite
+# X Quest Lite v0.8.1-lite
 
 **X Quest Lite is a 30-day public challenge companion for small X accounts: one specific quest per day, honest verification, a streak, one follower goal, and shareable progress posts.**
 
@@ -13,7 +13,7 @@ python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
 x-quest help
 ```
 
-Install the X Quest Lite skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there.
+Install the X Quest Lite skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there. State defaults to `./x-quest/game-state.json`, or to `$X_QUEST_STATE` when set. An existing `/workspace/x-quest/game-state.json` is used as a compatibility fallback when the workspace-local file does not exist.
 
 ## The daily loop
 
@@ -25,6 +25,8 @@ Install the X Quest Lite skill from [`skill/SKILL.md`](skill/SKILL.md) into the 
 
 Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Suggestions are roughly 1.25×, 1.5×, and 2× the baseline. You can set a custom goal anytime.
 
+`x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
+
 ## A few moments from the challenge
 
 ### Today's quest in chat
@@ -33,17 +35,23 @@ Follower goals are personal, capped at 10 million, and sized for a 30-day challe
 
 ### Weekly trophy recap
 
-![Original meme-trophy weekly recap card](docs/images/weekly-trophy.png)
+![Illustrated weekly trophy recap card](docs/images/weekly-trophy.png)
 
 ### Milestone unlocked
 
-![Original meme-trophy milestone card](docs/images/milestone-trophy.png)
+![Illustrated milestone trophy card](docs/images/milestone-trophy.png)
 
 ## Privacy and control
 
 X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. Export redacts other people's handles, post text, platform IDs, and the read ledger. A share is a draft: the bot never posts without your explicit action.
 
 The read cap defaults to 12 tool calls a day, with four held for verification. Plans show which reads are needed before the bot uses them. The optional daily sync routine is off by default.
+
+## Feedback
+
+Feedback, bugs, and ideas can be posted to [@anozerov](https://x.com/anozerov) with `#XQuest`. Detailed bugs can also be opened as [GitHub issues](https://github.com/codecowboyai/x-quest/issues/new). The bot can draft a feedback post for review; you press Post yourself. X Quest never posts automatically. Normal progress shares do not tag the author.
+
+Share drafts list exactly the hashtags included in their text. Facts identify each reported value's source and observation time.
 
 ## Commands
 

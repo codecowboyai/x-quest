@@ -1,12 +1,11 @@
 """X Quest Lite command line. The engine is offline; the bot supplies read results."""
 
 from __future__ import annotations
-import argparse, json, sys, re, shutil
+import argparse, json, sys, re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .state import (
-    DEFAULT_STATE,
     VERSION,
     SCHEMA,
     StateError,
@@ -15,6 +14,7 @@ from .state import (
     new_state,
     local_day,
     now_utc,
+    resolve_state_path,
 )
 from .goals import suggestions, milestones, LIMIT
 from .quests import (
@@ -26,7 +26,7 @@ from .quests import (
     reject_reason,
 )
 
-COMMANDS = "start, profile show|set, quest today|candidates|set-angle|swap|reject|done|undo, ingest, sync, status, rest-day, goal show|set, badges, share daily|weekly|moment, challenge new, dashboard, export, import, reset --confirm, demo, help"
+COMMANDS = "start, profile show|set, quest today|candidates|set-angle|swap|reject|done|undo, ingest, sync, status, rest-day, goal show|set, badges, share daily|weekly|moment, challenge new, dashboard, export, import, reset --confirm, feedback draft --kind bug|idea|praise|question --message TEXT, demo, help"
 
 
 class Parser(argparse.ArgumentParser):
@@ -273,6 +273,15 @@ def _read_use(state, plan_id, used, kinds=None):
     return ids
 
 
+def _next_plan_id(state, day):
+    sequence = state.setdefault("planSequence", {})
+    for old_day in list(sequence):
+        if (date.fromisoformat(day) - date.fromisoformat(old_day)).days > 14:
+            sequence.pop(old_day, None)
+    sequence[day] = int(sequence.get(day, 0)) + 1
+    return f"p-{day.replace('-', '')}-{sequence[day]:03d}"
+
+
 def _new_badge(state, badge, day):
     if badge not in state["badges"]:
         state["badges"].append(badge)
@@ -330,14 +339,14 @@ def parser():
     s.add_argument("--handle", required=True)
     s.add_argument("--followers", required=True, type=int)
     s.add_argument("--baseline-source", required=True, choices=["public", "manual"])
-    s.add_argument("--timezone", default="UTC")
-    s.add_argument("--topics", default="general")
-    s.add_argument("--minutes", type=int, choices=[5, 15, 30], default=15)
-    s.add_argument("--goal", type=int)
+    s.add_argument("--timezone", required=True)
+    s.add_argument("--topics", required=True)
+    s.add_argument("--minutes", required=True, type=int, choices=[5, 15, 30])
+    s.add_argument("--goal", required=True)
     s.add_argument("--player-id")
     s.add_argument("--lang", default="en")
     s.add_argument("--read-cap", type=int, default=12)
-    s.add_argument("--state", default=str(DEFAULT_STATE))
+    s.add_argument("--state")
     profile = subs.add_parser("profile").add_subparsers(dest="action", required=True)
     profile.add_parser("show")
     q = profile.add_parser("set")
@@ -397,10 +406,21 @@ def parser():
     ex.add_argument("--out", required=True)
     im = subs.add_parser("import")
     im.add_argument("--file", required=True)
+    im.add_argument("--confirm", action="store_true")
     reset = subs.add_parser("reset")
     reset.add_argument("--confirm", action="store_true")
     demo = subs.add_parser("demo")
     demo.add_argument("--out")
+    feedback = subs.add_parser("feedback").add_subparsers(dest="action", required=True)
+    fd = feedback.add_parser("draft")
+    fd.add_argument(
+        "--kind", required=True, choices=["bug", "idea", "praise", "question"]
+    )
+    fd.add_argument("--message", required=True)
+    fd.add_argument("--include-diagnostics", action="store_true")
+    fd.add_argument("--command", dest="diagnostic_command")
+    fd.add_argument("--error")
+    fd.add_argument("--state")
     h = subs.add_parser("help")
     h.set_defaults(_help=True)
     for sub in (
@@ -427,7 +447,7 @@ def parser():
         im,
         reset,
     ):
-        sub.add_argument("--state", default=str(DEFAULT_STATE))
+        sub.add_argument("--state")
     return p
 
 
@@ -435,13 +455,36 @@ def run(a):
     if a.command == "help" or getattr(a, "_help", False):
         print(COMMANDS)
         return 0
-    path = Path(getattr(a, "state", DEFAULT_STATE))
+    path = (
+        Path(a.state).expanduser()
+        if getattr(a, "state", None)
+        else resolve_state_path()
+    )
+    if a.command == "feedback":
+        from .feedback import draft as make_feedback_draft
+
+        feedback_state = None
+        if a.include_diagnostics and path.exists():
+            try:
+                feedback_state = load(path)
+            except (OSError, StateError, ValueError):
+                feedback_state = None
+        result = make_feedback_draft(
+            a.kind,
+            a.message,
+            feedback_state,
+            a.include_diagnostics,
+            a.diagnostic_command,
+            a.error,
+        )
+        _json(result)
+        return 0
     if a.command == "start":
         if path.exists():
             print('{"status":"exists"}')
             return 1
-        if a.followers < 0 or a.followers >= LIMIT:
-            raise ValueError("Follower baseline must be between zero and 9,999,999.")
+        if a.followers < 0 or a.followers > LIMIT:
+            raise ValueError("Follower baseline must be between zero and 10,000,000.")
         if not re.fullmatch(r"@?[A-Za-z0-9_]{1,40}", a.handle):
             raise ValueError("Handle must be an X username with at most 40 characters.")
         if a.read_cap < 4 or a.read_cap > 20:
@@ -455,11 +498,20 @@ def run(a):
         if not re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*", a.lang):
             raise ValueError("Language must be a BCP-47 style tag.")
         options = suggestions(a.followers)
-        if goal is None:
+        if goal == "suggested":
+            if not options:
+                raise ValueError(
+                    "No valid follower goal exists below the 10,000,000 limit."
+                )
             goal = options[0]
+        else:
+            try:
+                goal = int(goal)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Goal must be a number or 'suggested'.") from exc
         if goal <= a.followers or goal > LIMIT:
             raise ValueError("Goal must be above baseline and at most 10,000,000.")
-        if a.goal is None and goal not in options:
+        if a.goal == "suggested" and goal not in options:
             raise ValueError("Choose one of the suggested goals or pass --goal.")
         state = new_state(
             a.handle,
@@ -497,12 +549,18 @@ def run(a):
         )
         return 0
     if a.command == "import":
+        if path.exists() and not a.confirm:
+            raise ValueError(
+                "Import replaces the current profile; review the file and pass --confirm."
+            )
         try:
             incoming = json.loads(Path(a.file).read_text())
         except Exception:
             raise ValueError("Import file is unreadable or malformed.")
         if incoming.get("schemaVersion") != 7:
             raise ValueError("Only Lite schema v7 exports can be imported.")
+        incoming = exportable(incoming)
+        incoming["gameVersion"] = VERSION
         incoming.setdefault("readLedger", [])
         incoming.setdefault("readPlans", {})
         incoming.setdefault("contacts", [])
@@ -539,19 +597,21 @@ def run(a):
         )
         for i in range(6):
             d = (start + timedelta(days=i)).isoformat()
+            quest = assign(state, d, "join-conversation")
+            state["quest"] = quest
             state["daily"][d] = {
                 "date": d,
-                "status": "verified",
+                "status": "assigned",
                 "questType": "join-conversation",
-                "xp": 20,
-                "completedAt": f"{d}T18:00:00Z",
+                "quest": quest,
             }
+            _complete(state, d, "verified")
         state["lastSync"] = now_utc()
-        state["streak"] = {"current": 6, "best": 6, "status": "alive"}
+        state["demoSynthetic"] = True
         _ensure_today(state)
         save(state, destination / "game-state.json")
         (destination / "dashboard.html").write_text(render_dashboard(state))
-        _json({"status": "demo", "folder": str(destination)})
+        _json({"status": "demo", "synthetic": True, "folder": str(destination)})
         return 0
     state = load(path)
     if _purge_expired(state):
@@ -652,6 +712,11 @@ def run(a):
     if a.command == "quest":
         day = _ensure_today(state)
         quest = state["quest"]
+        if (
+            a.action in {"candidates", "set-angle", "swap", "reject"}
+            and quest.get("status") != "assigned"
+        ):
+            raise ValueError("This quest can only be changed while it is assigned.")
         if a.action == "today":
             _json(
                 {
@@ -717,6 +782,7 @@ def run(a):
             state["candidatePool"] = pool
             quest["target"] = None
             quest["reason"] = None
+            quest["angle"] = None
             ranked = rank_candidates(state, pool, quest["type"])
             if ranked:
                 c = ranked[0]
@@ -744,6 +810,8 @@ def run(a):
             state["daily"][day]["completedAt"] = now_utc()
             if a.self_reported:
                 _complete(state, day, "self-reported")
+            else:
+                _update_streak(state, day)
             save(state, path)
             _json({"status": state["daily"][day]["status"], "streak": state["streak"]})
             return 0
@@ -753,14 +821,16 @@ def run(a):
             quest["status"] = "assigned"
             state["daily"][day]["status"] = "assigned"
             state["daily"][day].pop("completedAt", None)
+            _update_streak(state, day)
             save(state, path)
             _json({"status": "assigned"})
             return 0
     if a.command == "sync":
         day = _ensure_today(state)
-        cap = a.read_cap or state["player"]["readCap"]
+        cap = state["player"]["readCap"] if a.read_cap is None else a.read_cap
         if not 4 <= cap <= 20:
             raise ValueError("Read cap must be between 4 and 20.")
+        state["player"]["readCap"] = cap
         state["readCap"] = cap
         state["readPlans"] = (
             {}
@@ -774,7 +844,7 @@ def run(a):
         available = max(0, cap - used - reserved)
         reads = []
         if available == 0:
-            plan_id = now_utc().replace(":", "").replace("-", "")[-12:]
+            plan_id = _next_plan_id(state, day)
             save(state, path)
             _json(
                 {
@@ -785,30 +855,53 @@ def run(a):
                 }
             )
             return 1
-        needs_verify = (
-            any(row.get("status") == "done-pending" for row in state["daily"].values())
-            or (state.get("quest") or {}).get("status") == "done-pending"
-        )
+        quest = state.get("quest") or {}
+        today_record = state.get("daily", {}).get(day, {})
+        pending = today_record.get("status") == "done-pending"
         last_sync = state.get("lastSync")
         stale_activity = not last_sync or (
             datetime.now(timezone.utc)
             - datetime.fromisoformat(last_sync.replace("Z", "+00:00"))
         ) > timedelta(hours=24)
-        verification_capacity = min(available, 4)
-        if needs_verify or stale_activity:
-            purpose = (
-                "verify a pending quest"
-                if needs_verify
-                else "check recent posts for replies"
+        reply_back_pending = (
+            stale_activity
+            and bool(state.get("originalPostIds"))
+            and "first-reply-back" not in state.get("badges", [])
+        )
+        # Verification reads use the protected four-read reserve.
+        if pending:
+            reads.append(
+                {
+                    "readId": "r-own-posts",
+                    "kind": "posts",
+                    "purpose": "verify today's pending quest",
+                }
             )
-            for rid, kind, reason in (
-                ("r-own-posts", "posts", purpose),
-                ("r-conversation", "conversation", "verify a target or reply-back"),
-            ):
-                if len(reads) < verification_capacity:
-                    reads.append({"readId": rid, "kind": kind, "purpose": reason})
-        # Keep four reads unavailable to optional profile/search work so a
-        # later verification plan can still run after ordinary daily reads.
+            if (quest.get("target") or {}).get("conversationId"):
+                reads.append(
+                    {
+                        "readId": "r-conversation",
+                        "kind": "conversation",
+                        "purpose": "verify the selected target conversation",
+                    }
+                )
+        elif reply_back_pending:
+            reads.append(
+                {
+                    "readId": "r-own-posts",
+                    "kind": "posts",
+                    "purpose": "check for a reply-back on your posts",
+                }
+            )
+            reads.append(
+                {
+                    "readId": "r-conversation",
+                    "kind": "conversation",
+                    "purpose": "check a reply-back conversation",
+                }
+            )
+        verification_capacity = min(available, 4)
+        reads = reads[:verification_capacity]
         optional_capacity = max(0, available - 4)
         profile_read_today = any(
             row["date"] == day and row["kind"] == "profile"
@@ -824,14 +917,15 @@ def run(a):
                 }
             )
             optional_count += 1
-        q = state.get("quest") or {}
         needs_search = bool(
-            q
+            quest
             and _day_index(state, day) <= 30
-            and q.get("date") == day
-            and q.get("targetType")
+            and today_record.get("status") == "assigned"
+            and quest.get("status") == "assigned"
+            and quest.get("date") == day
+            and quest.get("targetType")
             in {"answer-question", "join-conversation", "learn-from-problem"}
-            and not q.get("target")
+            and not quest.get("target")
             and not (state.get("poolDate") == day and state.get("candidatePool"))
         )
         if needs_search and optional_count < optional_capacity:
@@ -842,7 +936,7 @@ def run(a):
                     "purpose": "find a target for today's quest",
                 }
             )
-        plan_id = now_utc().replace(":", "").replace("-", "")[-12:]
+        plan_id = _next_plan_id(state, day)
         if reads:
             state["readPlans"][plan_id] = {"date": day, "reads": reads, "used": []}
         save(state, path)
@@ -854,7 +948,7 @@ def run(a):
                     "planId": plan_id,
                     "reads": [],
                     "remaining": {"used": used, "reserved": reserved, "cap": cap},
-                    "message": "No reads planned; budget is full or current state needs no X data.",
+                    "message": "No X reads are needed for the current quest and sync state.",
                     "finale": finale,
                 }
             )
@@ -875,11 +969,9 @@ def run(a):
     if a.command == "ingest":
         items = json.loads(Path(a.file).read_text())
         items = items if isinstance(items, list) else [items]
-        schema = json.loads(
-            (
-                Path(__file__).resolve().parents[1] / "schemas/observation.schema.json"
-            ).read_text()
-        )
+        from .resources import read_text
+
+        schema = json.loads(read_text("schemas", "observation.schema.json"))
         from jsonschema import Draft202012Validator, FormatChecker
 
         validator = Draft202012Validator(schema, format_checker=FormatChecker())
@@ -1146,8 +1238,10 @@ def run(a):
         if a.action in {"weekly", "moment"}:
             from .share import render_card
 
-            output = Path(
-                a.out or (Path("/workspace/x-quest/output") / f"{a.action}-{day}.png")
+            output = (
+                Path(a.out)
+                if a.out
+                else path.parent / "output" / f"{a.action}-{day}.png"
             )
             render_card(result, output, a.action)
             result["imagePath"] = str(output)
@@ -1178,18 +1272,18 @@ def exportable(state):
     value["candidatePool"] = []
     value.pop("readPlans", None)
     value.pop("readLedger", None)
-    value["targetHistory"] = [
-        {"date": r["date"]} for r in value.get("targetHistory", [])
-    ]
-    value["player"]["playerId"] = None
-    value["player"]["playerIdKnown"] = False
+    value["targetHistory"] = []
     value["player"]["skipList"] = []
+    if isinstance(value.get("latestShare"), dict):
+        image_path = value["latestShare"].get("imagePath")
+        value["latestShare"]["imagePath"] = (
+            Path(image_path).name if image_path else None
+        )
 
     def redact_quest(quest):
         if isinstance(quest, dict):
             quest["target"] = None
             quest["reason"] = None
-            quest["angle"] = None
 
     redact_quest(value.get("quest"))
     for daily in [
