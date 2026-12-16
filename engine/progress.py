@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from pathlib import Path
 
-from .state import now_utc
+from .state import local_day, now_utc
 
 
 def _update_streak(state, day):
@@ -107,6 +107,15 @@ def _new_badge(state, badge, day):
         state.setdefault("badgeEarned", {})[badge] = day
 
 
+def _maybe_finish_badge(state):
+    started = date.fromisoformat(state["challenge"]["startedOn"])
+    today = date.fromisoformat(local_day(state))
+    if today > started + timedelta(days=29):
+        verified = sum(row.get("status") == "verified" for row in state.get("daily", {}).values())
+        if verified >= 20:
+            _new_badge(state, "30-day-finisher", (started + timedelta(days=29)).isoformat())
+
+
 def _complete(state, day, status):
     row = state["daily"].get(day)
     if not row:
@@ -134,9 +143,9 @@ def _complete(state, day, status):
         for r in state["daily"].values()
     )
     if status == "verified":
-        _new_badge(state, "first-quest", day)
+        _new_badge(state, "trailhead", day)
     if completed >= 3:
-        _new_badge(state, "three-days", day)
+        _new_badge(state, "back-for-more", day)
     week = [
         r
         for d, r in state["daily"].items()
@@ -144,5 +153,22 @@ def _complete(state, day, status):
         and r.get("status") in {"verified", "self-reported"}
     ]
     if len(week) >= 4:
-        _new_badge(state, "four-in-seven", day)
+        _new_badge(state, "steady-hand", day)
+    if status == "verified":
+        quest = row.get("quest") or {}
+        target = quest.get("target") or {}
+        if target.get("source") == "connect":
+            _new_badge(state, "connect", day)
+        if quest.get("type") == "follow-up":
+            _new_badge(state, "bridge-builder", day)
+        cursor = date.fromisoformat(day)
+        missed = 0
+        for offset in range(1, 31):
+            prior = (cursor - timedelta(days=offset)).isoformat()
+            if (state.get("daily", {}).get(prior) or {}).get("status") != "missed":
+                break
+            missed += 1
+        if missed >= 2:
+            _new_badge(state, "comeback", day)
+        _maybe_finish_badge(state)
     _update_streak(state, day)

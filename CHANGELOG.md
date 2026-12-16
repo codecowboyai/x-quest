@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Restored the main-branch dashboard layout and illustrated badge/level art on Lite, adapted to its one-quest, 30-day state and Author Radar.
+- Added the restored achievement catalog, evidence-based locked/earned/progress states, and migration of legacy Lite badge IDs while retaining earned dates.
+- Bundled and integrity-documented resized, palette-optimized derivatives of existing main-branch artwork; dashboard remains self-contained.
+
+
 ## v0.8.1
 
 - Added a local welcome title card and one-per-challenge Day 1 “Press Start” share card using the supplied X Quest artwork.

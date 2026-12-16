@@ -572,12 +572,12 @@ def test_goal_change_preserves_reached_progress_and_rejects_bad_goal(tmp_path, c
     )
     state["challenge"]["milestoneReachedTargets"] = [100]
     state["challenge"]["milestoneXpAwards"] = ["0"]
-    state["badges"] = ["first-quest"]
+    state["badges"] = ["trailhead"]
     save(state, state_path(tmp_path))
     assert invoke("goal", "set", "300", "--state", state_path(tmp_path)) == 0
     changed = load(state_path(tmp_path))
     assert 100 in changed["challenge"]["milestoneReachedTargets"]
-    assert changed["badges"] == ["first-quest"]
+    assert changed["badges"] == ["trailhead"]
     assert invoke("goal", "set", "80", "--state", state_path(tmp_path)) == 1
     assert "Traceback" not in capsys.readouterr().err
 
@@ -1099,26 +1099,139 @@ def test_observation_schema_rejects_malformed_timestamp(tmp_path, capsys):
         validator.validate(row)
 
 
-def test_dashboard_is_compact_self_contained_and_answers_three_questions():
+def test_dashboard_is_self_contained_main_style_and_under_600k():
     state = new_state("@sample", 80, "manual", goal=125)
     cli._ensure_today(state)
     page = render(state)
-    assert len(page.encode()) < 25 * 1024
-    assert "What do I do today?" in page
-    assert "How far am I from my goal?" in page
-    assert "Is my streak alive?" in page
-    assert "Last synced never" in page
-    assert "manual baseline" in page
-    assert "https://x.com" not in page
+    assert len(page.encode()) < 600 * 1024
+    assert "One good move beats ten noisy ones." in page
+    assert "YOUR RUN" in page
+    assert "Badge collection" in page
+    assert "Author Radar" in page
+    assert "Synthetic sample data" not in page
     assert "<script src=" not in page and "<link " not in page
     assert "prefers-reduced-motion" in page and re.search(
-        r"@media\s*\(max-width:\s*600px\)", page
+        r"@media\s*\(max-width:\s*560px\)", page
     )
     state["quest"]["target"] = {"postId": "123456", "conversationId": "123456"}
     page = render(state)
     links = re.findall(r'href="([^"]+)"', page)
-    assert links == ["https://x.com/i/web/status/123456"]
-    assert "data:image" not in page and "src=" not in page
+    assert links == ["#top"]
+    assert "https://x.com/i/web/status/" in page
+    assert "data:image/png;base64," in page
+    assert 'levelIconUrl":"data:image/png;base64,' in page
+    assert '"baseline":80,"target":125' in page
+    assert "Baseline ${" in page
+
+
+
+def test_full_dashboard_with_share_preview_stays_under_600k(tmp_path):
+    state = new_state("@sample", 80, "manual", goal=125)
+    state["challenge"]["day"] = 30
+    state["daily"][state["challenge"]["startedOn"]] = {
+        "status": "verified", "quest": {"status": "verified", "title": "A quest", "xp": 20}, "xp": 20,
+    }
+    state["badges"] = ["trailhead", "back-for-more", "steady-hand", "connect"]
+    state["badgeEarned"] = {key: state["challenge"]["startedOn"] for key in state["badges"]}
+    card = tmp_path / "badge-card.png"
+    render_card({"event": "badge", "badgeId": "trailhead", "week": 1}, card, "moment")
+    state["latestShare"] = {"text": "Badge unlocked", "createdOn": state["challenge"]["startedOn"], "imagePath": str(card)}
+    page = render(state)
+    assert len(page.encode()) < 600 * 1024
+    assert "data:image/jpeg;base64," in page
+    assert "image/png;base64," in page
+
+
+def test_badge_capabilities_remain_unknown_until_observed():
+    from engine.achievements import badge_state
+
+    state = new_state("@sample", 80, "manual", goal=125)
+    tiles = {row["id"]: row for group in badge_state(state).values() if isinstance(group, list) for row in group}
+    assert tiles["first-breakout"]["availability"] == "unknown"
+    assert tiles["first-breakout"]["progress"] is None
+    assert tiles["ghost-busted"]["availability"] == "unknown"
+    assert tiles["certified-yapper"]["availability"] == "unknown"
+    assert tiles["back-for-more"]["progress"]["percent"] == 0
+
+
+@pytest.mark.parametrize(
+    ("daily_status", "quest_status"),
+    [("assigned", "assigned"), ("done-pending", "done-pending"),
+     ("verified", "verified"), ("rest", "rest"), ("missed", "missed")],
+)
+def test_dashboard_renders_lite_quest_states_without_raw_status_copy(daily_status, quest_status):
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"status": daily_status, "quest": {
+        "title": "A useful move", "brief": "Keep it specific.", "status": quest_status, "xp": 10,
+    }}
+    page = render(state)
+    assert "A useful move" in page or daily_status in {"rest", "missed"}
+    assert 'class="status-note">assigned<' not in page
+    assert "No target selected" not in page
+    assert "source: none" not in page
+    assert 'alt="Level"' not in page
+
+
+
+def test_legacy_badge_ids_migrate_without_losing_earned_dates(tmp_path):
+    state = new_state("@sample", 80, "manual", goal=125)
+    state["badges"] = ["first-quest", "three-days", "four-in-seven"]
+    state["badgeEarned"] = {
+        "first-quest": "2026-12-01",
+        "three-days": "2026-12-03",
+        "four-in-seven": "2026-12-06",
+    }
+    path = Path(state_path(tmp_path))
+    path.write_text(json.dumps(state))
+    migrated = load(path)
+    assert migrated["badges"] == ["trailhead", "back-for-more", "steady-hand"]
+    assert migrated["badgeEarned"] == {
+        "trailhead": "2026-12-01",
+        "back-for-more": "2026-12-03",
+        "steady-hand": "2026-12-06",
+    }
+
+
+
+def test_dashboard_shows_target_needed_only_for_targeted_quest():
+    from engine.dashboard import _payload
+
+    state = new_state("@sample", 80, "manual", goal=125)
+    state["quest"] = {"type": "join-conversation", "title": "Join a conversation", "status": "assigned", "target": None}
+    assert _payload(state)["quests"][0]["status"] == "target-needed"
+    state["quest"] = {"type": "original-idea", "title": "Share one idea", "status": "assigned", "target": None}
+    assert _payload(state)["quests"][0]["status"] == "assigned"
+
+
+def test_dashboard_escapes_player_content_and_uses_private_local_assets():
+    state = new_state("@safe", 80, "manual", goal=125, topics=["AI"])
+    state["player"]["handle"] = "</script><img src=x>"
+    state["quest"] = {"title": "One useful move", "brief": "", "status": "assigned", "angle": "</script><script>alert(1)</script>", "reason": "<b>topic</b>"}
+    page = render(state)
+    assert "</script><img src=x>" not in page
+    assert "</script><script>alert(1)</script>" not in page
+    assert not re.search(r'<img[^>]+src="https?://', page)
+    assert not re.search(r'url\(\s*["\']?https?://', page)
+    assert "data:image/png;base64," in page
+
+
+def test_borrowed_art_inventory_and_assets_are_integrity_checked():
+    import hashlib
+
+    root = ROOT / "engine/data/graphics/assets"
+    inventory = json.loads((root / "inventory.json").read_text())
+    assert inventory
+    listed = set()
+    for item in inventory:
+        assert item["sourceBranch"] == "main"
+        assert item["sourcePath"].startswith("graphics/assets/")
+        artifact = root / item["path"]
+        listed.add(item["path"])
+        assert artifact.is_file()
+        assert hashlib.sha256(artifact.read_bytes()).hexdigest() == item["packagedSha256"]
+        assert "composition preserved" in item["derivative"]
+    assert listed == {str(path.relative_to(root)) for path in root.rglob("*.png")}
 
 
 def test_daily_share_never_calls_unknown_followers_flat():
@@ -1287,7 +1400,7 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     }
     state["xp"] = 20
     state["xpLog"] = [{"date": cli._day(state), "amount": 20, "reason": "verified"}]
-    state["badges"] = ["first-quest"]
+    state["badges"] = ["trailhead"]
     state["shareEvents"] = ["badge:first-quest"]
     state["readLedger"] = [
         {
@@ -1345,7 +1458,7 @@ def test_export_redacts_private_state_and_import_round_trips(tmp_path, capsys):
     assert restored["player"]["playerId"] == "player-owned-id"
     assert restored["contacts"] == [] and restored["player"]["skipList"] == []
     assert restored["xp"] == 20 and restored["xpLog"] == state["xpLog"]
-    assert restored["badges"] == ["first-quest"]
+    assert restored["badges"] == ["trailhead"]
     assert restored["shareEvents"] == ["badge:first-quest"]
     assert restored["welcomeShown"] is True and restored["authors"] == []
     assert restored["quest"]["status"] == "verified"
@@ -1508,7 +1621,7 @@ def test_v6_migration_keeps_real_v070_export_in_legacy_backup(tmp_path):
     state = load(path)
     assert state["schemaVersion"] == 7
     assert state["player"]["followers"] == 76
-    assert "first-quest" in state["badges"]
+    assert "trailhead" in state["badges"]
     assert state["level"] == 2
     assert (tmp_path / "game-state.legacy-v6.json").exists()
     assert Path(str(path) + ".bak").exists()
@@ -1556,7 +1669,7 @@ def test_docs_commands_parse_and_dashboard_packaged_under_limit(tmp_path):
             continue
         cli.parser().parse_args(shlex.split(command)[1:])
     assert (
-        len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 25 * 1024
+        len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 600 * 1024
     )
     images = list((ROOT / "docs/images").glob("*.png"))
     assert len(images) == 3

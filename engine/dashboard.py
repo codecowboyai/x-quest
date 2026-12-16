@@ -1,202 +1,216 @@
-"""Self-contained, request-free X Quest dashboard."""
+"""Render the Lite dashboard as a self-contained HTML document."""
 
 from __future__ import annotations
 
-import html
+import base64
 import json
-from datetime import datetime
-from zoneinfo import ZoneInfo
-from .resources import read_text
+from io import BytesIO
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from .resources import read_bytes, read_text
+from .ranks import title
 
 
-def _rank(level: int) -> str:
-    from .ranks import title
+def _data_uri(path: str) -> str:
+    raw = read_bytes("graphics", "assets", *path.split("/"))
+    return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
 
-    return title(level)
+
+def _safe_json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace(
+        "<", "\\u003c"
+    ).replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def _follower_markers(state: dict) -> dict[str, list[str]]:
+    marks: dict[str, list[str]] = {}
+    for day, row in (state.get("daily") or {}).items():
+        status = row.get("status")
+        if status == "verified":
+            marks.setdefault(day, []).append("posted")
+        elif status == "rest":
+            marks.setdefault(day, []).append("rested")
+    return marks
+
+
+def _map_nodes(state: dict, today: date) -> list[dict]:
+    daily = state.get("daily") or {}
+    day_num = max(1, min(30, int((state.get("challenge") or {}).get("day", 1))))
+    keys = [1, 5, 10, 15, 20, 25, 30]
+    nodes = []
+    for index, day_num_mark in enumerate(keys):
+        completed = any(
+            int((date.fromisoformat(day) - date.fromisoformat((state.get("challenge") or {}).get("startedOn", today.isoformat()))).days) + 1 == day_num_mark
+            and row.get("status") in {"verified", "rest"}
+            for day, row in daily.items()
+        )
+        node_state = "cleared" if completed or day_num_mark < day_num else "current" if day_num_mark == day_num else "future"
+        nodes.append({
+            "x": [140, 800, 320, 760, 360, 850, 520][index],
+            "y": [145, 330, 520, 710, 900, 1085, 1250][index],
+            "state": node_state,
+            "day": day_num_mark,
+            "label": f"Day {day_num_mark}",
+        })
+    return nodes
+
+
+def _payload(state: dict) -> dict:
+    player = state["player"]
+    challenge = state.get("challenge") or {}
+    zone_today = datetime.now().astimezone().date()
+    try:
+        from zoneinfo import ZoneInfo
+
+        zone_today = datetime.now(ZoneInfo(player["timezone"])).date()
+    except (KeyError, ValueError):
+        pass
+    today = zone_today.isoformat()
+    daily = state.get("daily") or {}
+    today_row = daily.get(today) or {}
+    quest = today_row.get("quest") or state.get("quest") or {}
+    status = today_row.get("status") or quest.get("status") or "assigned"
+    if status == "rest":
+        quest = {"title": "A planned rest day", "brief": "Take a breather. Your streak is protected.", "status": "rest", "xp": 0}
+    elif status == "missed":
+        quest = {"title": "Yesterday's quest was missed", "brief": "Your next useful move can start today.", "status": "missed", "xp": 0}
+    elif status in {"done-pending", "verified", "self-reported"}:
+        quest["status"] = status
+    elif not quest:
+        quest = {"title": "Your quest is being prepared", "brief": "Sync to find a fresh conversation and receive today's one useful move.", "status": "target-needed", "xp": 0}
+    quest.setdefault("status", status)
+    if status in {"assigned", "done-pending", "verified"}:
+        quest["xp"] = int(today_row.get("xp") or quest.get("xp") or 20)
+    elif status == "self-reported":
+        quest["xp"] = int(today_row.get("xp") or quest.get("xp") or 10)
+    else:
+        quest["xp"] = 0
+    quest["effort"] = quest.get("effort") or player.get("minutes") or "5–10"
+    target = quest.get("target") or {}
+    quest["target"] = target
+    mission_types = json.loads(read_text("config", "missions.json"))["types"]
+    if status == "assigned" and mission_types.get(quest.get("type"), {}).get("target") and not target:
+        quest["status"] = "target-needed"
+    source = str(target.get("source") or "").lower()
+    quest["whyItFits"] = {
+        "connect": "A fresh connect post gives you a relevant opening for a real conversation.",
+        "author": "This post is from an author you approved for your radar.",
+        "follow-up": "A previous conversation has a natural next question.",
+        "topic": "This conversation matches one of your chosen topics.",
+    }.get(source, "A small, relevant action is easier to build on.")
+    level = max(1, int(state.get("level", 1)))
+    xp = max(0, int(state.get("xp", 0)))
+    thresholds = json.loads(read_text("config", "ranks.json"))["thresholds"]
+    current_threshold = thresholds[level - 1] if level <= len(thresholds) else thresholds[-1] + (level - len(thresholds)) * 200
+    next_threshold = thresholds[level] if level < len(thresholds) else current_threshold + 200
+    xp_today = sum(
+        int(row.get("xp", 0) or 0)
+        for day, row in daily.items()
+        if day == today and row.get("status") == "verified"
+    )
+    snapshots = sorted(state.get("snapshots") or [], key=lambda row: row.get("observedAt") or "")
+    followers = snapshots[-1].get("followers") if snapshots else None
+    baseline = player.get("followers")
+    goal = player.get("goal")
+    as_of = snapshots[-1].get("observedAt") if snapshots else None
+    snapshots_7 = [row for row in snapshots if row.get("localDate", "") >= (zone_today - timedelta(days=7)).isoformat()]
+    gain7 = None
+    projected = None
+    if len(snapshots_7) >= 3:
+        gain7 = (snapshots_7[-1].get("followers") - snapshots_7[0].get("followers"))
+        elapsed = max(1, (date.fromisoformat(snapshots_7[-1]["localDate"]) - date.fromisoformat(snapshots_7[0]["localDate"])).days)
+        if goal and gain7 > 0 and followers is not None:
+            days = max(0, round((goal - followers) / (gain7 / elapsed)))
+            projected = (zone_today + timedelta(days=days)).isoformat()
+
+    from .achievements import badge_state
+
+    badge_catalog = badge_state(state)
+    for tile in badge_catalog["earned"] + badge_catalog["locked"]:
+        art = tile.get("art", "badges/default.png").replace("badges/meme/", "badges/")
+        try:
+            tile["art"] = _data_uri(art)
+        except (FileNotFoundError, OSError):
+            tile["art"] = _data_uri("badges/default.png")
+    for tile in badge_catalog["earned"] + badge_catalog["locked"]:
+        tile["criteria"] = tile.pop("description", "")
+
+    authored = state.get("authors") or []
+    tiers = {}
+    for row in authored:
+        tier = str(row.get("tier") or "standard").title()
+        tiers[tier] = tiers.get(tier, 0) + 1
+    tier_text = " · ".join(f"{name} {count}" for name, count in sorted(tiers.items()))
+    settings = state.get("authorSettings") or {}
+    checks_on = bool(settings.get("checks", 0))
+    latest_author = max((row.get("lastCheckedAt") for row in authored if row.get("lastCheckedAt")), default=None)
+    checks = [row.get("usedAt") for row in state.get("readLedger", []) if row.get("kind") == "author-check" and row.get("usedAt")]
+    latest_author = max(checks + ([latest_author] if latest_author else []), default=None)
+    schedule = ", ".join(settings.get("times", [])[: settings.get("checks", 0)])
+    latest_share = state.get("latestShare") or {}
+    share = {"text": latest_share.get("text"), "createdOn": latest_share.get("createdOn"), "alt": "X Quest share card"}
+    image_path = latest_share.get("imagePath")
+    if image_path:
+        candidate = Path(image_path)
+        if not candidate.is_absolute():
+            candidate = Path.cwd() / "output" / candidate.name
+        try:
+            if candidate.is_file():
+                from PIL import Image
+
+                with Image.open(candidate) as source:
+                    preview = source.convert("RGB")
+                    preview.thumbnail((520, 293), Image.Resampling.LANCZOS)
+                    buffer = BytesIO()
+                    preview.save(buffer, format="JPEG", quality=72, optimize=True)
+                share["imageUrl"] = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+        except OSError:
+            pass
+    ledger = state.get("readLedger") or []
+    used_today = sum(1 for row in ledger if row.get("date") == today)
+    remaining_reads = next((row.get("readsLeftToday") for row in reversed(ledger) if row.get("readsLeftToday") is not None), None)
+    remaining_minute = next((row.get("readsLeftMinute") for row in reversed(ledger) if row.get("readsLeftMinute") is not None), None)
+    rate_errors = sum(1 for row in ledger if row.get("date") == today and row.get("status") in {"429", "rate-limit"})
+    trend = []
+    markers = _follower_markers(state)
+    for row in snapshots:
+        trend.append({"localDate": row.get("localDate"), "followers": row.get("followers"), "markers": markers.get(row.get("localDate"), [])})
+    verified = sum(1 for row in daily.values() if row.get("status") == "verified")
+    current_streak = state.get("streak") or {}
+    day_num = max(1, min(30, int(challenge.get("day", 1))))
+    finale = day_num >= 30
+    if finale:
+        quest = {"title": "Your 30-day finale", "brief": "Your challenge is complete. Take a moment to see how far you came.", "status": "finale", "xp": 0, "effort": "Any pace"}
+    return {
+        "schemaVersion": 1,
+        "asOf": datetime.now().astimezone().isoformat(),
+        "localDate": today,
+        "player": {"handle": player.get("handle") or "Player", "theme": "knight", "strategy": "rookie", "topics": player.get("topics", [])[:8]},
+        "progress": {"level": level, "levelTitle": title(level), "xp": xp, "xpToday": xp_today, "currentThreshold": current_threshold, "nextThreshold": next_threshold, "streak": {"current": current_streak.get("current", 0), "best": current_streak.get("best", 0), "status": current_streak.get("status", "open")}, "levelIconUrl": _data_uri(f"levels/knight/level-{min(level,5)}.png")},
+        "quests": [quest],
+        "badges": badge_catalog,
+        "stats": {"asOf": as_of, "followers": followers, "baseline": baseline, "target": goal, "milestones": challenge.get("milestones", []), "gain7d": gain7, "projectedDate": projected, "goalReached": followers is not None and goal is not None and followers >= goal, "replyBackRate7d": None, "trend": trend, "activity": {"today": None, "last7Days": None, "sinceStart": None, "heatmap": []}, "working": {"views7d": None, "likes7d": None, "avgViewsReply": None, "avgViewsOriginal": None, "topPosts": []}, "people": [], "bestTimeReady": False, "bestTime": None},
+        "sync": {"coverage": "verified" if state.get("lastSync") else "unavailable", "lastSuccessfulAt": state.get("lastSync"), "usedReads": used_today, "remainingReads": None, "hardLimit": int(player.get("readCap", state.get("readCap", 12)) or 12)},
+        "usage": {"asOf": state.get("lastSync"), "todayCount": used_today, "dailyBudget": int(player.get("readCap", state.get("readCap", 12)) or 12), "readsLeftToday": remaining_reads, "readsLeftMinute": remaining_minute, "rateLimitErrorsToday": rate_errors, "cost": "$0 (free built-in reads)"},
+        "latestReport": "One quest, verified only when the planned sync confirms it." if status not in {"verified", "rest", "missed"} else {"verified": "Today's quest is verified. Progress is based on the action, not raw volume.", "rest": "A planned rest day is recorded.", "missed": "A quest day was missed. Your next step starts when you're ready."}.get(status, ""),
+        "activityStats": {"coverage": "unavailable", "originalPosts": None, "repliesSent": None, "repliesReceived": None},
+        "authorRadar": {"count": len(authored), "tiers": tier_text or None, "enabled": checks_on, "schedule": schedule or None, "last": latest_author, "opportunity": "A fresh connect post is ready for your next quest." if state.get("opportunityPool") else None},
+        "map": {"dayNumber": day_num, "nodes": _map_nodes(state, zone_today), "path": [[140,145],[800,330],[320,520],[760,710],[360,900],[850,1085],[520,1250]], "backgroundUrl": None},
+        "shareDraft": share if isinstance(share.get("text"), str) else None,
+        "synthetic": bool(state.get("demoSynthetic")),
+    }
 
 
 def render(state: dict) -> str:
-    challenge = state["challenge"]
-    player = state["player"]
-    quest = state.get("quest") or {}
-    snapshots = state.get("snapshots") or []
-    latest = snapshots[-1] if snapshots else None
-    followers = latest.get("followers") if latest else None
-    goal = player["goal"]
-
-    current_text = html.escape(
-        str(followers) if followers is not None else "not checked"
-    )
-    gap_text = str(max(0, goal - followers)) if followers is not None else "not checked"
-    quest_title = html.escape(quest.get("title") or "No quest assigned")
-    quest_brief = html.escape(quest.get("brief") or "")
-    target = quest.get("target") or {}
-    post_id = target.get("postId")
-    if post_id and str(post_id).isalnum():
-        target_html = (
-            f'<a href="https://x.com/i/web/status/{html.escape(post_id, quote=True)}" '
-            'rel="noreferrer">Open target conversation</a>'
-        )
-    else:
-        target_html = '<span class="muted">No target selected</span>'
-
-    level = state["level"]
-    xp = state["xp"]
-    thresholds = json.loads(read_text("config", "ranks.json"))["thresholds"]
-    floor = (
-        thresholds[level - 1] if level <= len(thresholds) else 500 + 200 * (level - 6)
-    )
-    next_level = thresholds[level] if level < len(thresholds) else floor + 200
-    xp_percent = max(
-        0, min(100, round(100 * (xp - floor) / max(1, next_level - floor)))
-    )
-    follower_percent = (
-        min(100, round(100 * followers / goal)) if followers is not None else 0
-    )
-    follower_aria = (
-        f'aria-valuenow="{follower_percent}" aria-valuemin="0" aria-valuemax="100"'
-        if followers is not None
-        else 'aria-label="Follower progress not checked"'
-    )
-    beyond = goal > player["followers"] * 2
-    milestones = challenge.get("milestones", [])
-    next_milestone = next(
-        (value for value in milestones if followers is not None and value > followers),
-        "goal reached" if followers is not None else "not checked",
-    )
-    last_sync = state.get("lastSync")
-    if last_sync:
-        local_sync = datetime.fromisoformat(
-            last_sync.replace("Z", "+00:00")
-        ).astimezone(ZoneInfo(player["timezone"]))
-        synced_text = local_sync.strftime("%b %d, %I:%M %p %Z")
-        synced_text = synced_text.replace(" 0", " ").replace(" 0", " ")
-    else:
-        synced_text = "never"
-    synced = html.escape(synced_text)
-    source_label = (
-        " · manual baseline" if latest and latest.get("source") == "manual" else ""
-    )
-    streak = state.get("streak") or {}
-    authors = state.get("authors") or []
-    author_settings = state.get("authorSettings") or {"checks": 0, "times": []}
-    local_now = datetime.now(ZoneInfo(player["timezone"]))
-    check_times = author_settings.get("times", [])[: author_settings.get("checks", 0)]
-    upcoming = [value for value in check_times if value > local_now.strftime("%H:%M")]
-    next_check = (upcoming or check_times[:1])
-    author_checks = "off" if not check_times else "next at " + (next_check[0] if next_check else "unscheduled")
-    completed_checks = [
-        row.get("usedAt")
-        for row in state.get("readLedger", [])
-        if row.get("kind") == "author-check" and row.get("usedAt")
-    ]
-    last_author_check = max(
-        completed_checks + [
-            row.get("lastCheckedAt") for row in authors if row.get("lastCheckedAt")
-        ],
-        default=None,
-    )
-    opportunity_source = html.escape(target.get("source") or "none")
-    badges = state.get("badges") or []
-    badge_html = (
-        "".join(
-            f'<span class="badge">{html.escape(name.replace("-", " ").title())}</span>'
-            for name in badges
-        )
-        or '<span class="muted">No badges yet</span>'
-    )
-    share = html.escape(
-        (state.get("latestShare") or {}).get("text") or "No share draft yet."
-    )
-    payload = json.dumps(
-        {"day": challenge["day"], "goal": goal, "followers": followers},
-        separators=(",", ":"),
-        ensure_ascii=False,
-    ).replace("<", "\\u003c")
-
-    css = """
-        * { box-sizing: border-box; }
-        body { margin: 0; background: #0b1320; color: #edf4ff; font: 16px/1.5 system-ui, sans-serif; }
-        .wrap { max-width: 850px; margin: auto; padding: 24px; }
-        .brand { color: #72e3d0; font-weight: 800; letter-spacing: .1em; }
-        .hero, .card { border: 1px solid #32465d; border-radius: 18px; background: #152438; padding: 22px; margin: 16px 0; }
-        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-        .stat { background: #0d1928; border-radius: 14px; padding: 16px; }
-        .muted { color: #bdc9d8; }
-        .bar { height: 10px; background: #283b50; border-radius: 9px; overflow: hidden; }
-        .bar i { display: block; height: 100%; background: #5ad8c7; }
-        .badge { display: inline-block; border: 1px solid #536b83; border-radius: 30px; padding: 4px 12px; margin: 4px; }
-        .share { white-space: pre-wrap; }
-        .small { font-size: 13px; }
-        .sync-time { white-space: nowrap; }
-        button { border: 0; border-radius: 9px; padding: 9px 14px; color: #0b1320; background: #72e3d0; font: inherit; font-weight: 700; }
-        @media (max-width: 600px) {
-            .wrap { padding: 14px; }
-            .grid { grid-template-columns: 1fr; }
-            .hero, .card { padding: 17px; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            * { scroll-behavior: auto !important; transition: none !important; }
-        }
-    """
-    page = f"""<!doctype html>
-        <html lang="en">
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <meta name="color-scheme" content="dark">
-          <title>X Quest</title>
-          <style>{css}</style>
-        </head>
-        <body>
-          <main class="wrap">
-            <header>
-              <div class="brand">X QUEST · 30 DAY CHALLENGE</div>
-              {('<p class="muted">Synthetic sample data · not a player result</p>' if state.get('demoSynthetic') else '')}
-              <p class="muted sync-time">Day {challenge['day']}/30 · Last synced {synced}{source_label}</p>
-            </header>
-            <section class="hero">
-              <h1>What do I do today?</h1>
-              <h2>{quest_title} — {quest_brief}</h2>
-              <p>{target_html}</p>
-              <p class="muted">Suggested angle: {html.escape(quest.get('angle') or 'Choose a useful point in your own words.')}</p>
-              <span class="badge">{html.escape(quest.get('status') or 'assigned')}</span>
-            </section>
-            <section class="grid">
-              <article class="stat">
-                <h2>How far am I from my goal?</h2>
-                <strong>{current_text} / {goal}</strong>
-                <p>{gap_text} to go</p>
-                <div class="bar" role="progressbar" {follower_aria}><i style="width:{follower_percent}%"></i></div>
-                <p class="small muted">Next milestone: {next_milestone}{' · beyond this challenge' if beyond else ''}</p>
-              </article>
-              <article class="stat">
-                <h2>Is my streak alive?</h2>
-                <strong>{streak.get('current', 0)} days · {html.escape(streak.get('status', 'open'))}</strong>
-                <p>Longest: {streak.get('best', 0)} days</p>
-              </article>
-              <article class="stat">
-                <h2>Rank</h2>
-                <strong>{html.escape(_rank(level))} · Level {level}</strong>
-                <p>{xp} / {next_level} XP</p>
-                <div class="bar"><i style="width:{xp_percent}%"></i></div>
-              </article>
-            </section>
-            <section class="card"><h2>Badges</h2>{badge_html}</section>
-            <section class="card">
-              <h2>Authors & opportunities</h2>
-              <p>{len(authors)} approved authors · checks {html.escape(author_checks)}</p>
-              <p class="small muted">Last checked: {html.escape(last_author_check or 'never')}</p>
-              <p class="small muted">Today's quest source: {opportunity_source}</p>
-            </section>
-            <section class="card">
-              <h2>Share</h2>
-              <p class="share">{share}</p>
-              <button type="button" onclick="navigator.clipboard.writeText(document.querySelector('.share').innerText)">Copy</button>
-              <p class="small muted">Image: download it from chat.</p>
-            </section>
-            <script type="application/json" id="quest-data">{payload}</script>
-          </main>
-        </body>
-        </html>"""
-    return page
+    """Render an offline dashboard; all images, code, and state are in the page."""
+    payload = _payload(state)
+    template = read_text("dashboard", "index.html")
+    css = read_text("dashboard", "styles.css")
+    app = read_text("dashboard", "app.js")
+    out = template.replace("/* XQ_STYLES */", css)
+    out = out.replace("/* XQ_DATA */", "window.X_QUEST_DATA=" + _safe_json(payload) + ";")
+    out = out.replace("/* XQ_APP */", app)
+    if payload["synthetic"]:
+        out = out.replace('<header class="topbar"', '<div class="synthetic-note">Synthetic sample data · not a player result</div><header class="topbar"')
+    return out

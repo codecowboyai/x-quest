@@ -271,7 +271,12 @@ def draft(state, kind, day, event=None):
             if not pending:
                 raise ValueError("No unshared badge event is available.")
             key = f"badge:{pending[-1]}"
-            name = pending[-1].replace("-", " ").title()
+            from .achievements import ALIASES, definitions
+
+            badge_id = ALIASES.get(pending[-1], pending[-1])
+            name = definitions().get(
+                badge_id, {"name": pending[-1].replace("-", " ").title()}
+            )["name"]
         elif event == "milestone":
             targets = state["challenge"]["milestones"]
             current = current_snapshot["followers"] if current_snapshot else None
@@ -312,12 +317,14 @@ def draft(state, kind, day, event=None):
             "event": event,
             "name": name,
             "rank": rank,
-            "text": _fit(f"Achievement unlocked: {name}", tags),
+            "text": _fit(f"Badge unlocked: {name}" if event == "badge" else f"Achievement unlocked: {name}", tags),
             "alt": f"X Quest achievement: {name}.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
         }
+        if event == "badge":
+            result["badgeId"] = badge_id
         if event == "milestone":
             goal = state["player"]["goal"]
             source = current_snapshot.get("source", "snapshot")
@@ -396,7 +403,19 @@ def render_card(data, out, kind):
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    image = Image.new("RGB", (1200, 675), (10, 14, 28))
+    badge_event = kind in {"moment", "finale"} and data.get("event") == "badge"
+    if badge_event:
+        bg = Image.open(
+            BytesIO(read_bytes("graphics", "assets", "backgrounds", "knight-report.png"))
+        ).convert("RGBA").convert("RGB")
+        scale = max(1200 / bg.width, 675 / bg.height)
+        bg = bg.resize(
+            (round(bg.width * scale), round(bg.height * scale)), Image.Resampling.LANCZOS
+        )
+        left, top = (bg.width - 1200) // 2, (bg.height - 675) // 2
+        image = bg.crop((left, top, left + 1200, top + 675))
+    else:
+        image = Image.new("RGB", (1200, 675), (10, 14, 28))
     draw = ImageDraw.Draw(image)
     is_start = kind == "start" or (
         kind in {"moment", "finale"} and data.get("event") == "start"
@@ -405,7 +424,8 @@ def render_card(data, out, kind):
     panel = (18, 39, 56) if quest_style else (31, 24, 52)
     accent = (94, 228, 211) if quest_style else (255, 198, 87)
     draw.rounded_rectangle(
-        (28, 28, 1172, 647), radius=38, fill=panel, outline=accent, width=5
+        (28, 28, 1172, 647), radius=38,
+        fill=None if badge_event else panel, outline=accent, width=5
     )
     if quest_style:
         draw.polygon(
@@ -415,7 +435,7 @@ def render_card(data, out, kind):
             width=6,
         )
         draw.line((925, 240, 970, 285, 1040, 190), fill=(94, 228, 211), width=16)
-    else:
+    elif not badge_event:
         # Original trophy sticker: layered rosette, cup, sparkles, and ribbon.
         draw.ellipse(
             (880, 100, 1085, 305), fill=(255, 198, 87), outline=(255, 237, 184), width=8
@@ -445,6 +465,15 @@ def render_card(data, out, kind):
         for x, y in ((858, 138), (1104, 148), (1092, 327), (862, 331)):
             draw.line((x - 10, y, x + 10, y), fill=(255, 237, 184), width=5)
             draw.line((x, y - 10, x, y + 10), fill=(255, 237, 184), width=5)
+    if badge_event:
+        try:
+            art = Image.open(
+                BytesIO(read_bytes("graphics", "assets", "badges", str(data.get("badgeId") or "default") + ".png"))
+            ).convert("RGBA")
+        except (FileNotFoundError, OSError):
+            art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", "default.png"))).convert("RGBA")
+        art.thumbnail((210, 210), Image.Resampling.LANCZOS)
+        image.paste(art, (930, 145), art)
     title = (
         "PRESS START"
         if is_start
@@ -455,7 +484,7 @@ def render_card(data, out, kind):
             "RESPAWN"
             if data.get("respawn")
             else (
-                "ACHIEVEMENT"
+                "BADGE UNLOCKED"
                 if kind in {"moment", "finale"}
                 else f"WEEK {data.get('week',1)}/4"
             )

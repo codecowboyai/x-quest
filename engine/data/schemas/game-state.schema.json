@@ -311,10 +311,23 @@
       "uniqueItems": true,
       "items": {
         "enum": [
-          "first-quest",
-          "three-days",
-          "four-in-seven",
-          "first-reply-back"
+          "trailhead",
+          "conversation-starter",
+          "back-for-more",
+          "bridge-builder",
+          "first-breakout",
+          "steady-hand",
+          "touched-grass",
+          "main-character-briefly",
+          "they-replied",
+          "certified-yapper",
+          "ghost-busted",
+          "mom-liked-it",
+          "connect",
+          "author-radar",
+          "comeback",
+          "goal-reached",
+          "30-day-finisher"
         ]
       }
     },
@@ -368,7 +381,10 @@
                 "handles": {
                   "type": "array",
                   "maxItems": 15,
-                  "items": {"type": "string", "pattern": "^@[A-Za-z0-9_]{1,15}$"}
+                  "items": {
+                    "type": "string",
+                    "pattern": "^@[A-Za-z0-9_]{1,15}$"
+                  }
                 },
                 "query": {
                   "type": "string",

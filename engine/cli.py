@@ -28,7 +28,7 @@ from .quests import (
 )
 from .command_parser import COMMANDS, Parser, parser
 from .progress import (
-    _award, _complete, _finale, _milestone_awards, _new_badge, _rank, _update_streak,
+    _award, _complete, _finale, _maybe_finish_badge, _milestone_awards, _new_badge, _rank, _update_streak,
 )
 
 
@@ -141,6 +141,7 @@ def _ensure_today(state):
         state["quest"] = (state.get("daily", {}).get(last_day) or {}).get("quest")
         if state["quest"] is None:
             state["quest"] = {}
+        _maybe_finish_badge(state)
         _update_streak(state, last_day)
         return day
     record = state["daily"].get(day)
@@ -725,7 +726,7 @@ def run(a):
         reply_back_pending = (
             stale_activity
             and bool(state.get("originalPostIds"))
-            and "first-reply-back" not in state.get("badges", [])
+            and "conversation-starter" not in state.get("badges", [])
         )
         # Verification reads use the protected four-read reserve.
         if pending:
@@ -966,6 +967,8 @@ def run(a):
             )
             state["snapshots"].sort(key=lambda x: x["observedAt"])
             _milestone_awards(state, a.followers, local)
+            if a.followers >= state["player"]["goal"]:
+                _new_badge(state, "goal-reached", local)
         verified = []
         state["lastSync"] = now_utc()
         for item in sorted(accepted, key=lambda row: row["isReplyByOther"]):
@@ -991,9 +994,9 @@ def run(a):
             ):
                 if (
                     item.get("inReplyToPostId") in state["originalPostIds"]
-                    and "first-reply-back" not in state["badges"]
+                    and "conversation-starter" not in state["badges"]
                 ):
-                    _new_badge(state, "first-reply-back", when)
+                    _new_badge(state, "conversation-starter", when)
                 if item.get("authorId") and not any(
                     c.get("authorId") == item["authorId"]
                     and c.get("conversationId") == item["conversationId"]
@@ -1009,6 +1012,10 @@ def run(a):
                             "repliedByPlayer": False,
                         }
                     )
+                if item.get("authorId") in {
+                    author.get("authorId") for author in state.get("authors", [])
+                }:
+                    _new_badge(state, "author-radar", when)
             if (
                 not row
                 or not quest
@@ -1111,20 +1118,20 @@ def run(a):
             )
         row["status"] = "rest"
         row["quest"]["status"] = "rest"
+        _new_badge(state, "touched-grass", day)
         _update_streak(state, day)
         save(state, path)
         _json({"status": "rest", "streak": state["streak"]})
         return 0
     if a.command == "badges":
+        from .achievements import badge_state
+
+        catalog = badge_state(state)
         _json(
             {
                 "earned": state["badges"],
-                "available": [
-                    "first-quest",
-                    "three-days",
-                    "four-in-seven",
-                    "first-reply-back",
-                ],
+                "available": [row["id"] for row in catalog["earned"] + catalog["locked"]],
+                "catalog": catalog,
             }
         )
         return 0

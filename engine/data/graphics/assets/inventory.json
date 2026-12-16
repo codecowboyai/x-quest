@@ -1,0 +1,370 @@
+[
+  {
+    "path": "badges/trailhead.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/trailhead.png",
+    "sourceSha256": "b58da9b958bed4ecbbbcfb5cc6d3ffd806602f951d5cedda5215f33a1c616228",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "baec6eac39ae06e55bbbd433b67dcaf8e9c2d27fc2826ceceb3d718cadabc8c5",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/conversation-starter.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/conversation-starter.png",
+    "sourceSha256": "f8ec65d2de2a2da15cc65500dd4a6759982980b4bdaf28b225b4105f77a2eecf",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "a8aa08a567dc3895e9a646f5f2964c34e89ebcaba0b4088b18f213f1c23d3794",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/back-for-more.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/back-for-more.png",
+    "sourceSha256": "93983eb2e7707da568b938c28cb91c2a022cc239ac1c7b33ca05a44968c4a690",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "042a79f8864dfa26f4dfe0755f35500b598447f5bac291c83aaf757f0d806903",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/bridge-builder.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/bridge-builder.png",
+    "sourceSha256": "52644589c2db808af8e07a5c2c601fff3ef92ffa1548c4d05518cf8f6a4751bd",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "4b2263b354289aefbc35a67a80fe91288916eac30a40de3a8003c3d18e316dcd",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/first-breakout.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/first-breakout.png",
+    "sourceSha256": "960dca4ae1c08d501409261a6593a68d9e2a4479d2450d28f9d8a33d0dac3e4a",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "ff18920356e840698ab8a5b39c1fad7e00cb476012e1688b6101ee599bbc5bcb",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/steady-hand.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/steady-hand.png",
+    "sourceSha256": "20eba1fff59b2d6cc051d72a8e2f5def05d01c696f47278398214fe3857cbdc9",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "5e9f4a8e976d46d3e8884c7b02195a68fa4f4c478933d6b7b59736f1cc7829d1",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/they-replied.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/meme/they-replied.png",
+    "sourceSha256": "53c40d6195b9e5f53a517d89105af25260c91cb3d2e9cfabd4cbc576f98ff170",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "8b462c077815d98660efaa8be277578c13dbbd626c206a88cde69127435e7c18",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/certified-yapper.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/meme/certified-yapper.png",
+    "sourceSha256": "a17be505458e79ae30d89c5b0b08c02a95d793c1deca206927945332fcf5f371",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "99ffcf456bb561414e677bace7ef46dce5fadf08429764e517e41473605330b7",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/touched-grass.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/meme/touched-grass.png",
+    "sourceSha256": "84db9c1d8eead413b0d8c8a4c311c78fcf012baeb7c0a742ae08f706a07f391c",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "ddcc405dad6f18d142320cc06822d3c91fa29a7bdabf59007bcfce1869a5172a",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/main-character-briefly.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/meme/main-character-briefly.png",
+    "sourceSha256": "ba0eac9f52983ca6f879643c2178c5ebcd4e2f56f3f7c1a48976f479e67e9ccb",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "86fa0a79e795796f1fba6481e5e65122e362feef55fefcdaf4b9163df6acc716",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/mom-liked-it.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/meme/mom-liked-it.png",
+    "sourceSha256": "941dbb18296b5f22cc6eb211d8b81c162e106b038bbc62a3ccd14cc8813d234c",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "e8b8aafb2ec8a1dfe223c0d52a24543ec0036a4831f29dc34d90a1d1ce5e684e",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/ghost-busted.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/meme/ghost-busted.png",
+    "sourceSha256": "3dd8d18bd3b77dad2bccb2716a4c7c8258b867ba31f3802aaeca5e6e7da15fa4",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "39fb04d5148b351d14b1475b71b607780e1e754ce17867af9ae5a9d1407ee1ab",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "badges/default.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/badges/default.png",
+    "sourceSha256": "e33c26a10e2c491f98b1677fa02bf6e0716ec6f365e242013b2078a53c5ed1c0",
+    "sourceSize": [
+      512,
+      512
+    ],
+    "packagedSha256": "a89544ffd7b5102236ec237a3eeca09c9fd5faf3d36f937aa5d9dc2b11b6c121",
+    "packagedSize": [
+      112,
+      112
+    ],
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "levels/knight/level-1.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/levels/knight/level-1.png",
+    "sourceSha256": "62bd3a78c2881d0a98489ac718ea500e953189291fe90cae0a69e35529afea61",
+    "sourceSize": [
+      256,
+      256
+    ],
+    "packagedSha256": "102f6f4495bcf41b154c85ae1e9f297993ff5497c28abaad3414e7bf3e5dc95f",
+    "packagedSize": [
+      128,
+      128
+    ],
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+  },
+  {
+    "path": "levels/knight/level-2.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/levels/knight/level-2.png",
+    "sourceSha256": "ea02b0c7e0dd334771d8bb4b2610e09e8b224162da717d2ad7905c543b573313",
+    "sourceSize": [
+      256,
+      256
+    ],
+    "packagedSha256": "e10d57263e888eb53821c67a3ab690b8ebbbccf5c132a2bf6367b034be8291a0",
+    "packagedSize": [
+      128,
+      128
+    ],
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+  },
+  {
+    "path": "levels/knight/level-3.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/levels/knight/level-3.png",
+    "sourceSha256": "bf41d374825bdf132b20c7dc693f60bd8618283dd08efd097f8047e81142ac38",
+    "sourceSize": [
+      256,
+      256
+    ],
+    "packagedSha256": "b3efbfddff648acef1c3f062b52b6e7b09cab8bd91f5a5a5ee920e47a5265009",
+    "packagedSize": [
+      128,
+      128
+    ],
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+  },
+  {
+    "path": "levels/knight/level-4.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/levels/knight/level-4.png",
+    "sourceSha256": "5bef73e7bfcc48ea7d7f35728556593151e7d6010d54f025072c8e5d9e3892c8",
+    "sourceSize": [
+      256,
+      256
+    ],
+    "packagedSha256": "02a857ac892bc5839e4f0d16de4dd5a9b12a263b0afd8a601e5c40c78f29d81e",
+    "packagedSize": [
+      128,
+      128
+    ],
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+  },
+  {
+    "path": "levels/knight/level-5.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/levels/knight/level-5.png",
+    "sourceSha256": "ab400a690fb22951d08d793ca2800af330eb6f6ab3ef6e75b12a74184b691ade",
+    "sourceSize": [
+      256,
+      256
+    ],
+    "packagedSha256": "fa8c1087cb04a33fe8f22e22a3b407a5ce1131ecc8c39b46cac93cb6cdd80466",
+    "packagedSize": [
+      128,
+      128
+    ],
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+  },
+  {
+    "path": "levels/knight/default.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/levels/knight/default.png",
+    "sourceSha256": "57fd3b1682d8ae992784bac1ea9ea67d720caba443aef5e2ff04ab58106ad672",
+    "sourceSize": [
+      256,
+      256
+    ],
+    "packagedSha256": "a697af7f21aa7dd746ef8e4e8764f51c4facdc5611c506c198fa28d707f1a1a5",
+    "packagedSize": [
+      128,
+      128
+    ],
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+  },
+  {
+    "path": "backgrounds/knight-quest.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/backgrounds/knight-quest.png",
+    "sourceSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "sourceSize": [
+      1080,
+      1350
+    ],
+    "packagedSha256": "bb9edd0ecadddef2a81217e3d7ed2aa4c3563d02b3f09326639a4beecb18d5e5",
+    "packagedSize": [
+      576,
+      720
+    ],
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "backgrounds/knight-map.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/backgrounds/knight-map.png",
+    "sourceSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "sourceSize": [
+      1080,
+      1350
+    ],
+    "packagedSha256": "bb9edd0ecadddef2a81217e3d7ed2aa4c3563d02b3f09326639a4beecb18d5e5",
+    "packagedSize": [
+      576,
+      720
+    ],
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "backgrounds/knight-report.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/backgrounds/knight-report.png",
+    "sourceSha256": "a98ff07ca5e415210f84ddfe69ee5c073f45f43ec689d342e942c717412e3989",
+    "sourceSize": [
+      1080,
+      1350
+    ],
+    "packagedSha256": "bb9edd0ecadddef2a81217e3d7ed2aa4c3563d02b3f09326639a4beecb18d5e5",
+    "packagedSize": [
+      576,
+      720
+    ],
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  },
+  {
+    "path": "backgrounds/knight-share.png",
+    "sourceBranch": "main",
+    "sourcePath": "graphics/assets/backgrounds/knight-share.png",
+    "sourceSha256": "2c9da254f2e3ab2f9caa8b2f5f02ad1750cc985ff0fa9c646bbfb1ff60bf87b7",
+    "sourceSize": [
+      1200,
+      675
+    ],
+    "packagedSha256": "087f49cdd16eb6cdb4ab0a8e6ec47394a9c763f34b8eefbc39e500402bc4350f",
+    "packagedSize": [
+      720,
+      405
+    ],
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+  }
+]

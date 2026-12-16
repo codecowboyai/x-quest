@@ -8,7 +8,7 @@
 
 In about 20 seconds: connect your public profile through Grok Bot, choose a realistic follower goal, then get one small action each day. You do the work on X; X Quest checks what it can verify and marks unknown data honestly.
 
-The chat and dashboard answer three questions: **What do I do today? How far am I from my goal? Is my streak alive?** The engine never reads X itself and never posts for you.
+The dashboard brings today’s quest, your run, challenge path, follower goal, and badge collection into one view. It uses the same Knight design language as the main X Quest experience, and keeps unobserved data marked as unknown. The engine never reads X itself and never posts for you.
 
 ## Install
 
@@ -30,6 +30,10 @@ Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's
 Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Suggestions are roughly 1.25×, 1.5×, and 2× the baseline. You can set a custom goal anytime.
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
+
+## Dashboard and badges
+
+`x-quest dashboard` writes one self-contained `dashboard.html` page for offline viewing. It shows the current one-quest state, level and streak, 30-day challenge path, follower goal, Author Radar status, and the restored illustrated badge shelf. Stats Lite cannot verify (such as post views, likes, and reply-back rates) remain unknown rather than being shown as zero. Dashboard artwork is borrowed from the project’s `main` branch and its source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
 
 ## Authors and opportunities
 

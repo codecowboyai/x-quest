@@ -330,6 +330,19 @@ def ensure_quest_fields(state):
     )
     state.setdefault("authorCheckDates", [])
     state.setdefault("connectSearchDates", [])
+    aliases = {
+        "first-quest": "trailhead",
+        "three-days": "back-for-more",
+        "four-in-seven": "steady-hand",
+        "first-reply-back": "conversation-starter",
+    }
+    old_badges = list(state.get("badges", []))
+    if old_badges:
+        state["badges"] = list(dict.fromkeys(aliases.get(value, value) for value in old_badges))
+    earned = state.setdefault("badgeEarned", {})
+    for old, new in aliases.items():
+        if old in earned:
+            earned.setdefault(new, earned.pop(old))
     return state
 
 
