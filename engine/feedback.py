@@ -93,15 +93,20 @@ def draft(
 
     prefix = f"{AUTHOR} {TAG} feedback ({kind}): "
     suffix = f" [{'; '.join(details)}]" if details else ""
+    issue_body = f"[X Quest feedback] {kind}\n\n{body}"
+    if details:
+        issue_body += "\n\nDiagnostics:\n" + "\n".join(f"- {item}" for item in details)
     available = max(1, 280 - len(prefix) - len(suffix))
-    body, truncated = _truncate_words(body, available)
-    text = prefix + body + suffix
+    short_body, truncated = _truncate_words(body, available)
+    text = prefix + short_body + suffix
     if len(text) > 280:
         raise ValueError("Shorten feedback to fit within 280 characters.")
     result = {
         "type": "feedback",
         "kind": kind,
         "text": text,
+        "shortText": text,
+        "issueBody": issue_body,
         "alt": f"Feedback draft ({kind}) for the X Quest author.",
         "imagePath": None,
         "hashtags": [TAG],

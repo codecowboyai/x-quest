@@ -134,6 +134,9 @@ def badge_state(state):
     rarity_rank = {"common": 0, "uncommon": 1, "rare": 2, "epic": 3, "legendary": 4}
     available = [row for row in tiles if not row["earned"] and row["availability"] == "available" and row["progress"]]
     available.sort(key=lambda row: (-row["progress"]["percent"], rarity_rank.get(row["rarity"], 99), catalog_order[row["id"]]))
+    routine_progress = [row for row in available if row["progress"]["percent"] > 0 and row["id"] not in {"goal-reached", "30-day-finisher"}]
+    if routine_progress:
+        available = routine_progress
     unknown = [row for row in tiles if not row["earned"] and row["availability"] == "unknown"]
     closest = available[0] if available else (unknown[0] if unknown else None)
     return {"earned": [row for row in tiles if row["earned"]], "locked": [row for row in tiles if not row["earned"]], "next": closest}

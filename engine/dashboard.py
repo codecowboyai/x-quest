@@ -122,7 +122,7 @@ def _payload(state: dict) -> dict:
     quest.pop("evidence", None)
     quest.pop("angle", None) if not isinstance(quest.get("angle"), str) else None
     mission_types = json.loads(read_text("config", "missions.json"))["types"]
-    if status == "assigned" and mission_types.get(quest.get("type"), {}).get("target") and not target:
+    if status == "assigned" and quest.get("type") != "original-idea" and mission_types.get(quest.get("type"), {}).get("target") and not target:
         quest["status"] = "target-needed"
     source = str(target.get("source") or "").lower()
     quest["whyItFits"] = {
@@ -157,7 +157,9 @@ def _payload(state: dict) -> dict:
     tier_text = " · ".join(f"{name} {count}" for name, count in sorted(tiers.items()))
     settings = state.get("authorSettings") or {}
     checks_on = bool(settings.get("checks", 0))
-    schedule = ", ".join(settings.get("times", [])[: settings.get("checks", 0)])
+    from .authors import format_schedule
+
+    schedule = format_schedule(settings, player.get("timezone", "UTC"))
     latest_share = state.get("latestShare") or {}
     share = {"text": latest_share.get("text"), "createdOn": latest_share.get("createdOn"), "alt": "X Quest share card"}
     budget = read_budget(state, today)
@@ -180,7 +182,7 @@ def _payload(state: dict) -> dict:
         "sync": {"coverage": "verified" if state.get("lastSync") else "unavailable", "lastSuccessfulAt": state.get("lastSync"), "remaining": budget},
         "usage": {"asOf": state.get("lastSync"), "todayCount": used_today, "dailyBudget": budget["cap"], "readsLeftToday": None, "readsLeftMinute": remaining_minute, "rateLimitErrorsToday": rate_errors},
         "latestReport": "One quest, verified only when the planned sync confirms it." if status not in {"verified", "rest", "missed"} else {"verified": "Today's quest is verified. Progress is based on the action, not raw volume.", "rest": "A planned rest day is recorded.", "missed": "A quest day was missed. Your next step starts when you're ready."}.get(status, ""),
-        "authorRadar": {"count": len(authored), "tiers": tier_text or None, "enabled": checks_on, "schedule": schedule or None},
+        "authorRadar": {"count": len(authored), "suggestions": len(state.get("authorCandidates") or []), "tiers": tier_text or None, "enabled": checks_on, "schedule": schedule},
         "map": {"dayNumber": day_num, "nodes": _map_nodes(state, zone_today), "path": [[140,145],[800,330],[320,520],[760,710],[360,900],[850,1085],[520,1250]], "backgroundUrl": _data_uri(_asset_files().get("backgrounds/knight-map.webp"))},
         "shareDraft": share if isinstance(share.get("text"), str) else None,
         "synthetic": bool(state.get("demoSynthetic")),

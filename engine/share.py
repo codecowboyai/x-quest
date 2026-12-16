@@ -60,30 +60,40 @@ def draft(state, kind, day, event=None):
     tags = ["#XQuest", "#BuildInPublic"]
     if kind == "daily":
         observed = now_utc(state)
+        quest = current.get("quest") or state.get("quest") or {}
+        status = current.get("status", "assigned")
+        status_text = {
+            "verified": "✅ Quest done",
+            "self-reported": "Quest done · self-reported",
+            "done-pending": "Quest done · checking",
+            "rest": "Planned rest day",
+            "missed": "Quest missed",
+            "assigned": "Quest ready",
+        }.get(status, "Quest ready")
+        xp = current.get("xp") if isinstance(current.get("xp"), int) else None
+        snapshots = sorted(state.get("snapshots") or [], key=lambda row: row.get("observedAt") or "")
+        followers = snapshots[-1].get("followers") if snapshots else None
+        goal = p.get("goal")
+        follower_text = f"followers {followers:,} → {goal:,}" if followers is not None and goal is not None else None
         facts = [
             _fact("day", state["challenge"]["day"], "challenge", observed),
             _fact("challengeDays", 30, "rules", observed),
+            _fact("questTitle", quest.get("title"), "daily quest", quest.get("selectedAt") or observed),
+            _fact("questStatus", status, "daily", current.get("completedAt") or observed),
+            _fact("xp", xp, "daily", current.get("completedAt") or observed),
+            _fact("streak", state["streak"].get("current"), "daily", observed),
+            _fact("followers", followers, "snapshots", snapshots[-1].get("observedAt") if snapshots else observed),
+            _fact("goal", goal, "player", observed),
         ]
-        parts = [f"Day {state['challenge']['day']}/30 of #XQuest"]
-        status = current.get("status", "assigned")
-        status_text = {
-            "verified": "quest done ✅",
-            "self-reported": "quest done (self-reported)",
-            "done-pending": "quest done; checking",
-            "rest": "rest day",
-            "missed": "quest missed",
-            "assigned": "quest ready",
-        }.get(status, "quest ready")
-        parts.append(status_text)
-        facts.append(
-            _fact(
-                "questStatus", status, "daily", current.get("completedAt") or observed
-            )
-        )
+        parts = [f"Day {state['challenge']['day']}/30 of #XQuest", status_text]
+        if xp is not None:
+            parts.append(f"+{xp} XP")
+        parts.append(f"streak {state['streak'].get('current', 0)}")
+        if follower_text:
+            parts.append(follower_text)
+        quest_title = quest.get("title") or "today's quest"
+        parts.append(quest_title)
         streak = state["streak"]["current"]
-        if streak in {3, 7, 14, 21, 30}:
-            parts.append(f"streak {streak}")
-            facts.append(_fact("streak", streak, "daily", observed))
         snaps = [
             snapshot
             for snapshot in state["snapshots"]
@@ -96,10 +106,6 @@ def draft(state, kind, day, event=None):
              if snapshot.get("localDate", "") < now.get("localDate", "")),
             None,
         ) if now else None
-        if now:
-            facts.append(
-                _fact("followers", now["followers"], now.get("source", "snapshots"), now.get("observedAt"))
-            )
         if now and prior:
             delta = now["followers"] - prior["followers"]
             prev = date.fromisoformat(prior["localDate"])
@@ -110,7 +116,7 @@ def draft(state, kind, day, event=None):
                 else f"since {_human_day(prior['localDate'])}"
             )
             change = f"{delta:+d}" if delta else "no change"
-            parts.append(f"followers {now['followers']} ({change} {compare})")
+            parts.append(f"{change} followers {compare}")
             facts.append(
                 {
                     "name": "followersChange",
@@ -120,9 +126,7 @@ def draft(state, kind, day, event=None):
                     "comparisonDate": _human_day(prior["localDate"]),
                 }
             )
-        elif now:
-            parts.append(f"followers {now['followers']}")
-        text = _fit(": ".join(parts), tags)
+        text = _fit(" · ".join(parts), tags)
         allowed = (
             any(f.get("name") == "followersChange" and f.get("value") for f in facts)
             or streak in {3, 7, 14, 21, 30}
@@ -131,7 +135,17 @@ def draft(state, kind, day, event=None):
         result = {
             "type": "daily",
             "text": text,
-            "alt": "X Quest daily progress text.",
+            "day": state["challenge"]["day"],
+            "questTitle": quest_title,
+            "questStatus": status,
+            "questDone": status in {"verified", "self-reported", "done-pending"},
+            "xp": xp,
+            "streak": state["streak"].get("current", 0),
+            "followers": followers,
+            "goal": goal,
+            "level": state.get("level", 1),
+            "rank": _rank(state),
+            "alt": f"X Quest Day {state['challenge']['day']}/30: {status_text}; {xp if xp is not None else 'XP unknown'} XP; streak {state['streak'].get('current', 0)}; followers {followers if followers is not None else 'not checked'} of {goal}.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -450,7 +464,7 @@ def render_card(data, out, kind):
     is_start = kind == "start" or (
         kind in {"moment", "finale"} and data.get("event") == "start"
     )
-    quest_style = kind in {"quest", "start"} or is_start
+    quest_style = kind in {"quest", "start", "daily"} or is_start
     panel = (18, 39, 56) if quest_style else (31, 24, 52)
     accent = (94, 228, 211) if quest_style else (255, 198, 87)
     draw.rounded_rectangle(
@@ -480,6 +494,8 @@ def render_card(data, out, kind):
         else (
         "TODAY'S QUEST"
         if kind == "quest"
+        else "DAILY CHECK-IN"
+        if kind == "daily"
         else (
             "RESPAWN"
             if data.get("respawn")
@@ -532,7 +548,29 @@ def render_card(data, out, kind):
             draw.text((82, 488 + line_index * 37), line, font=_font("regular", 28), fill=(255, 250, 239))
         draw.rounded_rectangle((75, 573, 420, 626), radius=20, fill=(22, 111, 140), outline=(94, 228, 211), width=3)
         draw.text((111, 582), "ONE QUEST A DAY", font=_font("display", 27), fill=(255, 250, 239))
-    if kind == "weekly":
+    if kind == "daily":
+        draw.text((82, 270), f"DAY {data.get('day', '—')} / 30", font=_font("display", 36), fill=accent)
+        state_text = {
+            "verified": "Quest done · verified",
+            "self-reported": "Quest done · self-reported",
+            "done-pending": "Quest done · checking",
+            "rest": "Planned rest day",
+            "missed": "Quest missed",
+            "assigned": "Quest ready",
+        }.get(data.get("questStatus"), "Quest status unknown")
+        draw.text((82, 326), state_text, font=_font("regular", 27), fill=(255, 250, 239))
+        for index, line in enumerate(_wrap(draw, data.get("questTitle") or "Today's quest", _font("regular", 24), 700)[:2]):
+            draw.text((82, 374 + index * 32), line, font=_font("regular", 24), fill=(197, 222, 238))
+        followers = data.get("followers")
+        goal = data.get("goal")
+        follower_value = f"{followers:,} / {goal:,}" if isinstance(followers, int) and isinstance(goal, int) else "—"
+        values = (("XP", f"{data['xp']} XP" if isinstance(data.get("xp"), int) else "—"), ("STREAK", str(data.get("streak", "—"))), ("FOLLOWERS / GOAL", follower_value))
+        for index, (label, value) in enumerate(values):
+            left = 80 + index * 235
+            draw.rounded_rectangle((left, 500, left + 215, 605), radius=16, fill=(25, 54, 72), outline=accent, width=2)
+            draw.text((left + 14, 515), label, font=_font("regular", 15), fill=accent)
+            draw.text((left + 14, 548), value, font=_font("regular", 24), fill=(255, 250, 239))
+    elif kind == "weekly":
         followers = data.get("followersStartEnd")
         follower_label = (
             f"{followers[0]} to {followers[-1]}" if followers else "not checked"

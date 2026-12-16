@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.2
+
+- Improved first-run ordering, goal suggestions, state-path notices, and welcome output handling.
+- Tightened original-idea assignment and verification using X post references and timestamps.
+- Added author approval by suggestion number, Radar toggles, topic matching, and clear no-read reasons.
+- Added player-friendly help and status cards, complete feedback issue bodies, and daily share cards.
+- Clarified dashboard quest targets, author suggestions, badge priority, and local check-time formatting.
+
 ## v0.8.1
 
 - Restored the illustrated dashboard layout for the one-quest, 30-day challenge, with the quest, run, goal, Author Radar, map, and badge collection in view.

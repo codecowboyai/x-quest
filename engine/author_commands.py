@@ -31,10 +31,18 @@ def run(a, state, path):
             _json(
                 {
                     "approved": state.get("authors", []),
-                    "suggestions": suggestions,
+                    "suggestions": [{**row, "number": index} for index, row in enumerate(suggestions, 1)],
                     "authorSettings": state.get("authorSettings", {}),
                 }
             )
+            return 0
+        if a.action == "radar":
+            from .authors import update_settings
+
+            choice = "1" if a.setting == "on" else "off" if a.setting == "off" else a.setting
+            state["authorSettings"] = update_settings(state.get("authorSettings"), choice)
+            save(state, path)
+            _json({"status": "updated", "authorSettings": state["authorSettings"]})
             return 0
         if a.action == "candidates":
             raw = json.loads(Path(a.file).read_text(encoding="utf8"))
@@ -47,12 +55,24 @@ def run(a, state, path):
             ranked = rank_candidates(state, raw)
             state["authorCandidates"] = ranked
             save(state, path)
-            _json({"suggestions": ranked, "count": len(ranked)})
+            _json({"suggestions": [{**row, "number": index} for index, row in enumerate(ranked, 1)], "count": len(ranked)})
             return 0
         if a.action == "approve":
             candidates = state.get("authorCandidates", [])
             if a.all:
+                if a.handles or a.numbers:
+                    raise ValueError("Choose only one of --all, --handles, or --numbers.")
                 selected = candidates
+            elif a.numbers:
+                if a.handles:
+                    raise ValueError("Choose either --handles or --numbers.")
+                try:
+                    indexes = [int(value.strip()) for value in a.numbers.split(",")]
+                except ValueError as exc:
+                    raise ValueError("Suggestion numbers must be comma-separated positive integers.") from exc
+                if not indexes or len(indexes) != len(set(indexes)) or any(index < 1 or index > len(candidates) for index in indexes):
+                    raise ValueError("One or more suggestion numbers are not in the last shown list.")
+                selected = [candidates[index - 1] for index in indexes]
             elif a.handles:
                 wanted = {normalize_author(x).lower() for x in a.handles.split(",") if x.strip()}
                 selected = [row for row in candidates if row["handle"].lower() in wanted]
@@ -60,7 +80,7 @@ def run(a, state, path):
                 if missing:
                     raise ValueError("One or more handles are not in the suggestion list.")
             else:
-                raise ValueError("Choose --all or --handles.")
+                raise ValueError("Choose --all, --handles, or --numbers.")
             approved = state.setdefault("authors", [])
             for row in selected:
                 if any(

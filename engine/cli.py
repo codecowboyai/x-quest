@@ -1,7 +1,7 @@
 """X Quest command line. The engine is offline; the bot supplies read results."""
 
 from __future__ import annotations
-import json, sys, re
+import json, sys, re, os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -17,6 +17,7 @@ from .state import (
     resolve_state_path,
     ignored_legacy_state,
     read_budget,
+    LEGACY_STATE,
 )
 from .goals import suggestions, milestones, LIMIT, beyond_challenge
 from .quests import (
@@ -221,8 +222,84 @@ def _next_plan_id(state, day):
     return f"p-{day.replace('-', '')}-{sequence[day]:03d}"
 
 
+def _normalize_observation(raw, state):
+    """Map X post/profile fields to transient engine observation fields."""
+    row = dict(raw)
+    if "id" in row and "postId" not in row:
+        references = row.get("referenced_tweets") or []
+        references = [ref for ref in references if isinstance(ref, dict) and ref.get("id")]
+        by_type = {ref.get("type"): str(ref["id"]) for ref in references}
+        reply_to = by_type.get("replied_to")
+        if reply_to or row.get("in_reply_to_user_id"):
+            kind = "reply"
+        elif "retweeted" in by_type:
+            kind = "repost"
+        elif "quoted" in by_type:
+            kind = "quote"
+        else:
+            kind = "original"
+        author_id = row.get("author_id")
+        player_id = (state.get("player") or {}).get("playerId")
+        return {
+            "postId": str(row["id"]),
+            "type": kind,
+            "conversationId": reply_to or str(row["id"]),
+            "inReplyToPostId": reply_to,
+            "inReplyToUserId": row.get("in_reply_to_user_id"),
+            "referencedPostIds": [str(ref["id"]) for ref in references],
+            "createdAt": row.get("created_at"),
+            "isReplyByOther": bool(player_id and author_id and str(author_id) != str(player_id)),
+            "authorId": str(author_id) if author_id is not None else None,
+            "text": row.get("text") or "",
+            "metrics": row.get("public_metrics"),
+        }
+    row.setdefault("inReplyToUserId", None)
+    row.setdefault("referencedPostIds", [])
+    row.setdefault("text", "")
+    row.setdefault("conversationId", row.get("inReplyToPostId") or row.get("postId", ""))
+    return row
+
+
+def _no_read_reason(state, args, day):
+    remaining = read_budget(state, day)
+    if remaining["used"] + remaining["pendingPlanned"] >= remaining["cap"]:
+        return "budget used"
+    if getattr(args, "authors", False):
+        if len(state.get("authors") or []) >= 15:
+            return "authors already approved"
+        if any(row.get("date") == day and row.get("kind") == "author-search" for row in state.get("readLedger", [])):
+            return "author search already used today"
+        return "author discovery is not available for the current quest state"
+    if getattr(args, "check_authors", False):
+        authors_list = [row for row in state.get("authors", []) if not row.get("muted")]
+        if not authors_list:
+            return "no authors approved"
+        from .authors import format_local_time, in_quiet_hours
+
+        zone = ZoneInfo(state["player"]["timezone"])
+        local = datetime.now(zone)
+        if in_quiet_hours(state.get("authorSettings", {}), local.time()):
+            return "outside the configured check window"
+        row = state.get("daily", {}).get(day) or {}
+        if row.get("status") != "assigned" or (state.get("quest") or {}).get("status") != "assigned":
+            return "no assigned quest for an author check"
+        settings = state.get("authorSettings", {})
+        times = settings.get("times", ["09:00", "13:00", "18:00"])
+        count = min(int(settings.get("checks", 0) or 3), len(times), 3)
+        current = local.strftime("%H:%M")
+        next_time = next((value for value in times[:count] if value > current), times[0] if count else None)
+        if next_time:
+            suffix = " tomorrow" if next_time <= current else ""
+            return f"next check at {format_local_time(next_time, state['player']['timezone'])}{suffix}"
+        return "author checks are off"
+    if getattr(args, "opportunities", False):
+        return "connect search already used today" if day in state.get("connectSearchDates", []) else "verification reserve or daily budget protected"
+    return "no reads needed"
+
+
 def run(a):
-    if not getattr(a, "state", None) and ignored_legacy_state():
+    explicit_state = bool(getattr(a, "state", None) or os.environ.get("X_QUEST_STATE"))
+    if not explicit_state and ignored_legacy_state():
         print(
             "x-quest: ignoring an unsupported legacy state; using workspace-local state.",
             file=sys.stderr,
@@ -232,20 +309,45 @@ def run(a):
         if getattr(a, "state", None)
         else resolve_state_path()
     )
+    if not explicit_state and path == LEGACY_STATE and path.exists():
+        fallback_state = load(path)
+        player = fallback_state["player"]
+        started = (fallback_state.get("challenge") or {}).get("startedOn", "unknown")
+        print(
+            f"Using existing fallback state for {player.get('handle', 'player')} "
+            f"(challenge started {started}).",
+            file=sys.stderr,
+        )
+    if a.command == "goal" and a.action == "suggest":
+        if not 0 <= a.followers < LIMIT:
+            raise ValueError("Follower baseline must be between zero and below 10,000,000.")
+        _json({"baseline": a.followers, "suggestions": suggestions(a.followers)})
+        return 0
     if a.command == "help" or getattr(a, "_help", False):
-        if not path.exists():
-            from .welcome import payload as welcome_payload, render as render_welcome
-
-            result = welcome_payload()
-            try:
-                result["imagePath"] = str(
-                    render_welcome(Path.cwd() / "x-quest" / "output" / "welcome.png")
-                )
-            except (OSError, ValueError):
-                result["imagePath"] = None
-            _json({"welcome": result, "help": COMMANDS})
+        if a.raw:
+            print(COMMANDS)
             return 0
-        print(COMMANDS)
+        result = {
+            "type": "help",
+            "title": "X Quest",
+            "message": "Choose a useful quest, do it yourself on X, then sync to review what could be verified.",
+            "actions": [
+                {"say": "quest", "what": "See today's action and win condition."},
+                {"say": "done", "what": "Mark the quest complete for verification."},
+                {"say": "status", "what": "Review XP, streak, goal, badges, and reads."},
+                {"say": "share", "what": "Prepare a share draft or card."},
+                {"say": "dashboard", "what": "Open the local dashboard."},
+                {"say": "sync", "what": "Plan a data check and verify activity."},
+                {"say": "authors", "what": "Review Author Radar and suggestions."},
+                {"say": "feedback", "what": "Report a bug or suggest an improvement."},
+            ],
+            "howToPlay": ["Choose one quest", "Do it yourself on X", "Sync and review"],
+        }
+        if not path.exists():
+            from .welcome import payload as welcome_payload
+
+            result["welcome"] = welcome_payload()
+        _json(result)
         return 0
     if a.command == "welcome":
         from .welcome import payload as welcome_payload, render as render_welcome
@@ -256,20 +358,22 @@ def run(a):
             current["welcomeShown"] = True
             save(current, path)
             result["alreadyShown"] = True
-        output = (
-            Path(a.out).expanduser()
-            if a.out
-            else path.parent / "output" / "welcome.png"
-        )
-        try:
-            result["imagePath"] = str(render_welcome(output))
-        except Exception as exc:
-            if a.out:
+        if a.out:
+            try:
+                result["imagePath"] = str(render_welcome(Path(a.out).expanduser()))
+            except Exception as exc:
                 raise ValueError("Could not write the requested welcome card.") from exc
-            result["imagePath"] = None
         _json(result)
         return 0
     if a.command == "feedback":
+        if a.action is None:
+            _json({
+                "type": "feedback-prompt",
+                "prompt": "Tell me what happened or what you would like X Quest to do. Choose a kind and write your message.",
+                "kinds": ["bug", "idea", "praise", "question"],
+                "required": ["kind", "message"],
+            })
+            return 0
         from .feedback import draft as make_feedback_draft
 
         feedback_state = None
@@ -740,12 +844,14 @@ def run(a):
         if available == 0 and not pending_connect:
             plan_id = _next_plan_id(state, day)
             save(state, path)
+            reason = _no_read_reason(state, a, day)
             _json(
                 {
                     "planId": plan_id,
                     "reads": [],
                     "remaining": {**budget, "pendingPlanned": 0},
                     "message": "Daily read cap reached; no reads planned.",
+                    **({"reason": reason} if a.authors or a.check_authors or a.opportunities else {}),
                 }
             )
             return 1
@@ -817,8 +923,13 @@ def run(a):
             ZoneInfo(state["player"]["timezone"])
         )
         connect_already_searched = day in state.get("connectSearchDates", [])
+        explicit_connect = bool(
+            a.opportunities
+            and today_record.get("status") == "assigned"
+            and quest.get("status") == "assigned"
+        )
         plan_connect = (
-            needs_search
+            (needs_search or explicit_connect)
             and not a.authors
             and not pending_connect
             and not connect_already_searched
@@ -939,12 +1050,14 @@ def run(a):
         save(state, path)
         budget = read_budget(state, day)
         if not reads:
+            reason = _no_read_reason(state, a, day) if a.authors or a.check_authors or a.opportunities else None
             _json(
                 {
                     "planId": plan_id,
                     "reads": [],
                     "remaining": budget,
                     "message": "No X reads are needed for the current quest and sync state.",
+                    **({"reason": reason} if reason else {}),
                     "finale": finale,
                 }
             )
@@ -961,6 +1074,7 @@ def run(a):
     if a.command == "ingest":
         items = json.loads(Path(a.file).read_text())
         items = items if isinstance(items, list) else [items]
+        items = [_normalize_observation(item, state) for item in items]
         from .resources import read_text
 
         schema = json.loads(read_text("schemas", "observation.schema.json"))
@@ -1072,17 +1186,31 @@ def run(a):
                 or row["status"] not in {"done-pending", "self-reported"}
             ):
                 continue
+            selected_at = datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00"))
+            created_at = datetime.fromisoformat(item["createdAt"].replace("Z", "+00:00"))
+            if created_at < selected_at:
+                continue
             target = quest.get("target") or {}
             typ = item["type"]
             match = False
             if quest["type"] == "original-idea":
-                match = typ == "original"
-            elif quest["type"] == "join-conversation" and target and typ == "quote":
+                from .authors import topic_matches
+
+                original_post = (
+                    typ == "original"
+                    and not item.get("referencedPostIds")
+                    and not item.get("inReplyToUserId")
+                )
+                topic = quest.get("topic") or state["player"].get("topics") or []
+                match = original_post and topic_matches(item.get("text"), [topic] if isinstance(topic, str) else topic)
+            elif target and typ == "quote":
                 match = target.get("postId") in item["referencedPostIds"]
             elif typ == "reply":
-                match = not target or item["conversationId"] == target.get(
-                    "conversationId"
-                )
+                target_post = target.get("postId")
+                target_author = target.get("authorId")
+                matched_post = not target_post or target_post == item.get("inReplyToPostId") or target_post in item["referencedPostIds"]
+                matched_author = not target_author or not item.get("inReplyToUserId") or str(item["inReplyToUserId"]) == str(target_author)
+                match = matched_post and matched_author
             if match:
                 if not row.get("xpAwarded"):
                     row["status"] = "verified"
@@ -1118,25 +1246,42 @@ def run(a):
         day = _ensure_today(state)
         budget = read_budget(state, day)
         finale = _finale(state, path)
-        _json(
-            {
-                "day": state["challenge"]["day"],
-                "challengeDays": 30,
-                "quest": state["quest"],
-                "streak": state["streak"],
-                "followers": (
-                    state["snapshots"][-1]["followers"] if state["snapshots"] else None
-                ),
-                "goal": state["player"]["goal"],
-                "xp": state["xp"],
-                "level": state["level"],
-                "rank": _rank(state),
-                "remaining": budget,
-                "beyondChallenge": beyond_challenge(state["player"]["goal"], state["player"]["followers"]),
-                "lastSync": state["lastSync"],
-                "finale": finale,
-            }
-        )
+        from .achievements import badge_state
+
+        badges = badge_state(state)
+        followers = state["snapshots"][-1]["followers"] if state["snapshots"] else None
+        next_badge = badges.get("next") or {}
+        earned = [item.get("name") for item in badges.get("earned", []) if item.get("name")]
+        pending_authors = len(state.get("authorCandidates") or [])
+        reads_left = max(0, budget["cap"] - budget["used"] - budget["pendingPlanned"])
+        quest_title = (state.get("quest") or {}).get("title") or "No quest assigned"
+        data = {
+            "day": state["challenge"]["day"],
+            "challengeDays": 30,
+            "quest": state["quest"],
+            "streak": state["streak"],
+            "followers": followers,
+            "goal": state["player"]["goal"],
+            "xp": state["xp"],
+            "level": state["level"],
+            "rank": _rank(state),
+            "remaining": budget,
+            "beyondChallenge": beyond_challenge(state["player"]["goal"], state["player"]["followers"]),
+            "badges": badges,
+            "pendingAuthorSuggestions": pending_authors,
+            "readsLeft": reads_left,
+            "lastSync": state["lastSync"],
+            "finale": finale,
+        }
+        summary = "\n".join([
+            f"Day {data['day']}/30 · {quest_title}",
+            f"XP {data['xp']} · Level {data['level']} · {data['rank']}",
+            f"Streak {state['streak'].get('current', 0)} current · {state['streak'].get('best', 0)} best",
+            f"Followers {followers if followers is not None else '—'} / {data['goal']}",
+            f"Badges {', '.join(earned) if earned else 'none yet'} · Next {next_badge.get('name', '—')} {((next_badge.get('progress') or {}).get('label') or '')}".rstrip(),
+            f"Author suggestions waiting {pending_authors} · Reads left {reads_left}/{budget['cap']}",
+        ])
+        _json({"type": "status", "summary": summary, "data": data, **data})
         save(state, path)
         return 0
     if a.command == "rest-day":
@@ -1223,7 +1368,7 @@ def run(a):
 
         day = _ensure_today(state)
         result = draft(state, a.action, day, a.event if a.action == "moment" else None)
-        if a.action in {"weekly", "moment"}:
+        if a.action in {"weekly", "moment"} or (a.action == "daily" and a.out):
             from .share import render_card
 
             output = (
@@ -1245,17 +1390,11 @@ def run(a):
         return 0
     if a.command == "dashboard":
         day = _ensure_today(state)
-        if a.out:
-            output = Path(a.out).expanduser()
-            write_dashboard(state, output)
-            result = {"status": "rendered", "path": str(output), "bytes": output.stat().st_size}
-        else:
-            html = render_dashboard(state)
-            print(html)
-            result = None
+        output = Path(a.out).expanduser() if a.out else path.parent / "dashboard.html"
+        write_dashboard(state, output)
+        result = {"status": "rendered", "path": str(output), "bytes": output.stat().st_size}
         save(state, path)
-        if result is not None:
-            _json(result)
+        _json(result)
         return 0
     if a.command == "export":
         public = exportable(state)

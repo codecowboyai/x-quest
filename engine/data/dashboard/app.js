@@ -89,8 +89,8 @@ function renderStats(data){
   const markers=$('goal-markers');markers.replaceChildren();
   (s.milestones||[]).forEach(m=>{if(!span)return;const mark=document.createElement('span');mark.className='goal-mark';mark.style.left=`${Math.max(0,Math.min(100,(Number(m)-Number(s.baseline))/span*100))}%`;markers.append(mark)});
   setText('early-signals-asof',`As of ${data.localDate||'—'}`);
-  const status=data.quests?.[0]?.status||'target-needed';
-  const copy={assigned:'Quest ready. Sync to find a specific conversation.','done-pending':'Marked done · waiting for the planned verification sync.', 'self-reported':'Self-reported · waiting for verification.',verified:'Quest verified. Your progress is recorded.',rest:'Planned rest day. Your streak is protected.',missed:'A quest day was missed. Begin again when ready.',finale:'Your 30-day finale is ready.'};
+  const active=data.quests?.[0]||{},status=active.status||'target-needed';
+  const copy={assigned:active.type==='original-idea'?'Original idea quest. No target is needed.':'Quest ready. Sync to find a specific conversation.','done-pending':'Marked done · waiting for the planned verification sync.', 'self-reported':'Self-reported · waiting for verification.',verified:'Quest verified. Your progress is recorded.',rest:'Planned rest day. Your streak is protected.',missed:'A quest day was missed. Begin again when ready.',finale:'Your 30-day finale is ready.'};
   setText('early-signals-values',copy[status]||'Target needed. Sync to find a fresh conversation.');
 }
 
@@ -101,7 +101,7 @@ function render(data) {
   setText('freshness',data.sync?.lastSuccessfulAt?`Last synced ${relativeAge(data.sync.lastSuccessfulAt)} · say “sync” to refresh`:'Not synced · say “sync” to refresh');
   const orbit=$("level-orbit");
   if(orbit&&/^data:image\/webp;base64,/.test(data.progress?.levelIconUrl||"")){const icon=document.createElement("img");icon.src=data.progress.levelIconUrl;icon.alt=`Level ${safeText(data.progress.level,12)} icon`;icon.width=42;icon.height=42;icon.onerror=()=>{icon.remove();orbit.textContent="✳";};orbit.replaceChildren(icon);}
-  const strategy = "rookie", pace = "casual", quests = Array.isArray(data.quests) ? data.quests.slice(0, 1) : [], active = quests[0] || null, done = !!active && active.status === "verified";
+  const strategy = "rookie", pace = "casual", quests = Array.isArray(data.quests) ? data.quests.slice(0, 1) : [], active = quests[0] || null, done = !!active && ["verified","rest","missed"].includes(active.status);
   setText("handle", data.player?.handle || "Player");
   setText("date-label", data.localDate ? new Date(`${data.localDate}T12:00:00`).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}).toUpperCase()+" · TODAY'S QUEST" : "TODAY'S QUEST");
   setText("level", `LV ${data.progress?.level ?? 1}`);
@@ -116,16 +116,16 @@ function render(data) {
     setText("quest-index",done?"MISSION CLEARED":"FIELD NOTE 01"); setText("mission-kicker",done?"TODAY'S MOVE · COMPLETE":"YOUR DAILY MOVE");
     setText("mission-title",active.title||"One good move beats ten noisy ones."); setText("mission-brief",active.brief||"A useful action, a clear win, then back to your day.");
     const sourceLabels={connect:"Fresh connect post",author:"Approved author",approved_author:"Approved author",topic:"Topic candidate",follow_up:"Prior conversation","follow-up":"Prior conversation",fallback:"Fresh conversation"};
-    setText("mission-why",active.whyItFits||active.reason||"A small, relevant action is easier to build on."); setText("mission-win",active.winCondition||"The planned sync confirms this action.");
-    const target=active.target||{}, source=sourceLabels[String(target.source||"").toLowerCase()]||"", targetText=[source,target.authorHandle?`@${safeText(target.authorHandle.replace(/^@/,""),32)}`:target.url?"A conversation picked for today":active.targetHiddenAfterImport?"Target hidden after import — run candidates for a new one":"Target needed. Sync to find a fresh conversation."].filter(Boolean).join(" · ");
+    setText("mission-why",active.whyItFits||active.reason||"A small, relevant action is easier to build on."); setText("mission-win",active.winCondition||(active.type==="original-idea"?"Publish one original post about your topic after the quest was assigned.":"The planned sync confirms this action."));
+    const target=active.target||{}, source=sourceLabels[String(target.source||"").toLowerCase()]||"", noTargetNeeded=active.type==="original-idea"||["done-pending","verified","self-reported","complete","rest","missed","finale"].includes(active.status), fallback=noTargetNeeded?"No target needed.":active.targetHiddenAfterImport?"Target hidden after import — run candidates for a new one":"Target needed. Sync to find a fresh conversation.", targetText=[source,target.authorHandle?`@${safeText(target.authorHandle.replace(/^@/,""),32)}`:target.url?"A conversation picked for today":fallback].filter(Boolean).join(" · ");
     const targetNode=$("mission-target"); targetNode.replaceChildren();
     if(typeof target.url==="string"&&/^https:\/\/x\.com\//.test(target.url)){const link=document.createElement("a");link.href=target.url;link.rel="noreferrer";link.textContent=targetText;targetNode.append(link);}else targetNode.textContent=targetText;
     if(active.angle){const angle=document.createElement("span");angle.textContent=` · Suggested angle: ${safeText(active.angle,180)}`;targetNode.append(angle);}
     const xp=finite(active.xp)?Number(active.xp):20;
     setText("mission-time",`◷ ${active.effort||"5–10"} min`); setText("mission-xp",done?`✓ ${xp} XP EARNED`:active.status==="done-pending"?`${xp} XP PENDING`:active.status==="rest"||active.status==="missed"?"NO XP":`${xp} XP ON VERIFY`); setText("mission-status",stateLabels[active.status]||"One quest, at your pace.");
   }else{setText("quest-index","NO ACTIVE QUEST");setText("mission-kicker","YOU'RE ALL CAUGHT UP");setText("mission-title","Your next useful move can wait.");setText("mission-brief","Today's quest is complete. Enjoy the rest of your day.");setText("mission-why","Progress comes from useful actions, not staying online all day.");setText("mission-win","Already complete. Nothing else is required today.");setText("mission-target","No target needed.");setText("mission-time","✓ ALL CLEAR");setText("mission-xp","0 XP");setText("mission-status","Quest complete. Close the app with style.");}
-  const author=data.authorRadar||{}; setText("author-count",finite(author.count)&&Number(author.count)?`${fmt(author.count)} authors`:"No authors yet");
-  setText("author-radar-state",author.count?`${fmt(author.count)} approved authors ready for a useful conversation.`:"No authors yet. Ask Grok to find authors in your niche.");
+  const author=data.authorRadar||{},pending=Number(author.suggestions)||0; setText("author-count",finite(author.count)&&Number(author.count)?`${fmt(author.count)} authors`:pending?`${fmt(pending)} suggestions`:"No authors yet");
+  setText("author-radar-state",author.count?`${fmt(author.count)} approved authors ready for a useful conversation.`:pending?`${fmt(pending)} suggestions waiting for approval.`:"No authors yet. Ask Grok to find authors in your niche.");
   setText("author-tiers",author.tiers?`Tier mix · ${safeText(author.tiers,100)}`:"");
   setText("author-checks",author.enabled?`Checks on · ${safeText(author.schedule||"scheduled checks")}`:"Author Radar is off. Turn it on to track fresh posts from your niche.");
   const opportunity=$("author-opportunity");if(opportunity)opportunity.hidden=true;

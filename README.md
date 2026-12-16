@@ -17,7 +17,7 @@ python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
 x-quest help
 ```
 
-Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there. State defaults to `./x-quest/game-state.json`, or to `$X_QUEST_STATE` when set. An existing `/workspace/x-quest/game-state.json` is used as a compatibility fallback when the workspace-local file does not exist.
+Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's skill library. The skill runs `x-quest` in the user's local workspace; state stays there. State defaults to `./x-quest/game-state.json`, or to `$X_QUEST_STATE` when set; the explicit environment path always takes precedence. An existing `/workspace/x-quest/game-state.json` may be used as a compatibility fallback when no explicit path or workspace-local file exists, and the CLI identifies its player and start date before using it.
 
 ## The daily loop
 
@@ -27,13 +27,13 @@ Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's
 4. Review the result. Verified quests earn 20 XP; self-reported quests earn 10. Raw volume earns nothing.
 5. Share only when you ask or a follower change, streak milestone, badge, weekly recap, or finale makes a useful update.
 
-Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Accounts under 20 start with +5, +10, and +15 suggestions; larger accounts use roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. A goal is flagged beyond the starter challenge only when it exceeds both 2× baseline and baseline +15. You can set a custom goal anytime.
+Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Before starting, `x-quest goal suggest --followers N` previews the same three choices used during onboarding. Accounts under 20 start with +5, +10, and +15 suggestions; larger accounts use roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. A goal is flagged beyond the starter challenge only when it exceeds both 2× baseline and baseline +15. You can set a custom goal anytime.
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
 
 ## Dashboard and badges
 
-`x-quest dashboard --out x-quest/dashboard.html` writes one self-contained HTML file with inline CSS, JavaScript, and optimized WebP artwork. It works when opened by itself and is under 250 KB. Stdout mode also prints the complete file. Open or attach the file in the bot; the bot must not read the HTML into its context. The dashboard keeps the quest, run, follower goal, Author Radar, 30-day path, and illustrated badge collection visible. It hides analytics the engine cannot observe. Target handles and links appear only beside the action they support. Dashboard art is borrowed from the project's `main` branch; source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
+`x-quest dashboard --out x-quest/dashboard.html` writes one self-contained HTML file with inline CSS, JavaScript, and optimized WebP artwork. It works when opened by itself and is under 250 KB. Without `--out`, it writes `dashboard.html` beside the state and prints the path as JSON. Open or attach the file in the bot; the bot must not read the HTML into its context. The dashboard keeps the quest, run, follower goal, Author Radar, 30-day path, and illustrated badge collection visible. It hides analytics the engine cannot observe. Target handles and links appear only beside the action they support. Dashboard art is borrowed from the project's `main` branch; source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
 
 ## Authors and opportunities
 

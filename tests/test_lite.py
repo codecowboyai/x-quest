@@ -362,6 +362,8 @@ def test_welcome_mark_shown_and_returning_help_do_not_repeat(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["alreadyShown"] is True
     assert load(state_path(tmp_path))["welcomeShown"] is True
     assert invoke("help", "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["type"] == "help"
+    assert invoke("help", "--raw", "--state", state_path(tmp_path)) == 0
     assert capsys.readouterr().out == cli.COMMANDS + "\n"
 
 
@@ -539,8 +541,8 @@ def test_next_badge_uses_highest_progress_and_cli_dashboard_agree(tmp_path, caps
     state["snapshots"][-1]["followers"] = 100
     state["snapshots"][-1]["localDate"] = day
     winner = badge_state(state)["next"]
-    assert winner["id"] == "goal-reached"
-    assert winner["progress"]["percent"] == 80
+    assert winner["id"] == "back-for-more"
+    assert winner["progress"]["label"] == "1/3 completed days"
     assert _payload(state)["badges"]["next"]["id"] == winner["id"]
     save(state, state_path(tmp_path))
     assert invoke("badges", "--state", state_path(tmp_path)) == 0
@@ -786,10 +788,12 @@ def test_golden_path_connect_verification_dashboard_and_redacted_import(tmp_path
     verify_plan = json.loads(capsys.readouterr().out)
     verify_ids = [row["readId"] for row in verify_plan["reads"] if row["kind"] in {"posts", "conversation"}]
     assert verify_ids and verify_plan["remaining"]["verificationReserveRemaining"] == 4
+    selected_at = datetime.fromisoformat(state["quest"]["selectedAt"].replace("Z", "+00:00"))
+    observation_time = (selected_at + timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
     observations = [{
         "postId": "verified-reply", "type": "reply", "conversationId": "connect-thread",
         "inReplyToPostId": "connect-post", "referencedPostIds": [],
-        "createdAt": f"{day}T12:00:00Z", "isReplyByOther": False, "authorId": "player-own-post",
+        "createdAt": observation_time, "isReplyByOther": False, "authorId": "player-own-post",
     }]
     observation_file = tmp_path / "observations.json";observation_file.write_text(json.dumps(observations))
     assert invoke("ingest", "--plan-id", verify_plan["planId"], "--used", ",".join(verify_ids), "--file", str(observation_file), "--state", state_path(tmp_path)) == 0
@@ -798,7 +802,7 @@ def test_golden_path_connect_verification_dashboard_and_redacted_import(tmp_path
     badges = json.loads(capsys.readouterr().out)["catalog"]
     earned = {row["id"] for row in badges["earned"]}
     assert {"trailhead", "connect"} <= earned
-    assert badges["next"]["id"] == "goal-reached"
+    assert badges["next"]["id"] == "back-for-more"
     assert invoke("status", "--state", state_path(tmp_path)) == 0
     original_status = json.loads(capsys.readouterr().out)
     assert original_status["remaining"]["verificationReserveRemaining"] == 0
@@ -1426,9 +1430,10 @@ def test_ingest_verifies_once_without_volume_xp(tmp_path, capsys):
             "conversationId": f"conv-{post_id}",
             "inReplyToPostId": None,
             "referencedPostIds": [],
-            "createdAt": f"{day}T12:00:00Z",
+            "createdAt": (datetime.fromisoformat(state["quest"]["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
             "isReplyByOther": False,
             "authorId": None,
+            "text": "An AI observation",
         }
         for post_id, activity_type in (
             ("mine", "original"),
@@ -1537,8 +1542,10 @@ def test_dashboard_writer_and_stdout_make_only_a_single_self_contained_file(tmp_
     save(state, state_file)
     assert invoke("dashboard", "--state", str(state_file)) == 0
     stdout = capsys.readouterr().out
-    assert stdout.startswith("<!doctype html>") and "dashboard.css" not in stdout
-    assert set(tmp_path.iterdir()) <= {output.parent, state_file, Path(str(state_file) + ".bak")}
+    result = json.loads(stdout)
+    assert result["path"] == str(tmp_path / "dashboard.html")
+    assert (tmp_path / "dashboard.html").read_text().startswith("<!doctype html>")
+    assert set(tmp_path.iterdir()) <= {output.parent, state_file, Path(str(state_file) + ".bak"), tmp_path / "dashboard.html"}
 
 
 def test_dashboard_escapes_player_content_and_uses_only_inline_art():
@@ -2021,7 +2028,7 @@ def test_daily_share_compares_only_with_an_earlier_local_day():
         "followers": 90, "observedAt": today_stamp, "source": "public", "localDate": today,
     }]
     same_day = draft(state, "daily", today)
-    assert "followers 90" in same_day["text"]
+    assert "followers 90 → 120" in same_day["text"]
     assert "followersChange" not in {fact["name"] for fact in same_day["facts"]}
     assert "+8" not in same_day["text"]
 
@@ -2220,3 +2227,160 @@ def test_docs_commands_parse_and_dashboard_packaged_under_limit(tmp_path):
     for image in images:
         with Image.open(image) as opened:
             assert opened.size == (1200, 675)
+
+
+def test_goal_suggest_and_welcome_without_output_are_prestart_safe(tmp_path, capsys):
+    assert invoke("goal", "suggest", "--followers", "80") == 0
+    suggested = json.loads(capsys.readouterr().out)
+    assert suggested["suggestions"] == suggestions(80)
+    folder = tmp_path / "does-not-exist"
+    assert invoke("welcome") == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["type"] == "welcome" and payload.get("imagePath") is None
+    assert not folder.exists()
+
+
+def test_explicit_environment_state_wins_and_fallback_is_announced(tmp_path, monkeypatch, capsys):
+    import engine.state as state_module
+
+    env_state = tmp_path / "selected.json"
+    fallback = tmp_path / "legacy.json"
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    selected = new_state("@selected", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    save(selected, env_state)
+    other = new_state("@fallback", 40, "manual", timezone="UTC", topics=["AI"], goal=80)
+    save(other, fallback)
+    monkeypatch.setattr(state_module, "LEGACY_STATE", fallback)
+    monkeypatch.setattr(cli, "LEGACY_STATE", fallback)
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv("X_QUEST_STATE", str(env_state))
+    assert invoke("profile", "show") == 0
+    assert json.loads(capsys.readouterr().out)["handle"] == "@selected"
+    assert not (workspace / "x-quest").exists()
+
+    monkeypatch.delenv("X_QUEST_STATE")
+    assert invoke("profile", "show") == 0
+    shown = capsys.readouterr()
+    assert json.loads(shown.out)["handle"] == "@fallback"
+    warning = shown.err
+    assert "@fallback" in warning and other["challenge"]["startedOn"] in warning
+
+
+def test_original_idea_brief_and_old_post_is_not_verified(tmp_path, capsys):
+    state = start(tmp_path, followers=80, goal=125)
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    state["daily"][day]["questType"] = "original-idea"
+    save(state, state_path(tmp_path))
+    assert quest["reason"] and quest["angle"] and quest["winCondition"]
+    assert "after " in quest["winCondition"]
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    read_ids = [row["readId"] for row in plan["reads"]]
+    assert "r-own-posts" in read_ids
+    selected = datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00"))
+    raw = [{
+        "id": "too-early", "author_id": "player", "created_at": (selected - timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "text": "A practical AI lesson from building in public", "referenced_tweets": [],
+        "public_metrics": {"like_count": 2},
+    }]
+    source = tmp_path / "posts.json"
+    source.write_text(json.dumps(raw))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", ",".join(read_ids), "--file", str(source), "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert load(state_path(tmp_path))["daily"][day]["status"] == "done-pending"
+
+
+def test_reply_verification_maps_referenced_tweets_without_conversation_id(tmp_path, capsys):
+    state = start(tmp_path, followers=80, goal=125)
+    day = cli._day(state)
+    state["quest"]["type"] = "join-conversation"
+    state["quest"]["targetType"] = "join-conversation"
+    state["quest"]["target"] = {"postId": "target-post", "authorId": "target-author", "source": "connect"}
+    state["quest"]["selectedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    state["daily"][day]["quest"] = state["quest"]
+    state["daily"][day]["questType"] = "join-conversation"
+    save(state, state_path(tmp_path))
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    ids = [r["readId"] for r in plan["reads"]]
+    created = (datetime.fromisoformat(state["quest"]["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
+    source = tmp_path / "reply.json"
+    source.write_text(json.dumps([{
+        "id": "reply-1", "author_id": "player-id", "created_at": created,
+        "text": "Thanks for sharing", "referenced_tweets": [{"type": "replied_to", "id": "target-post"}],
+        "in_reply_to_user_id": "target-author", "public_metrics": {},
+    }]))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", ",".join(ids), "--file", str(source), "--state", state_path(tmp_path)) == 0
+    assert "reply-1" in json.loads(capsys.readouterr().out)["verified"]
+
+
+def test_author_numbers_radar_and_no_read_reason(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    state["authorCandidates"] = [
+        {"handle": "@one", "authorId": "1", "followers": 10, "tier": "peer", "topics": ["AI"]},
+        {"handle": "@two", "authorId": "2", "followers": 20, "tier": "peer", "topics": ["AI"]},
+    ]
+    save(state, state_path(tmp_path))
+    assert invoke("authors", "approve", "--numbers", "2", "--state", state_path(tmp_path)) == 0
+    assert [a["handle"] for a in json.loads(capsys.readouterr().out)["approved"]] == ["@two"]
+    assert invoke("authors", "radar", "2", "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["authorSettings"]["checks"] == 2
+    assert invoke("authors", "radar", "off", "--state", state_path(tmp_path)) == 0
+    assert json.loads(capsys.readouterr().out)["authorSettings"]["checks"] == 0
+    state = load(state_path(tmp_path))
+    state["daily"][day]["status"] = "verified"
+    state["quest"]["status"] = "verified"
+    state["readLedger"].append({"date": day, "planId": "seed", "readId": "profile-today", "kind": "profile", "purpose": "daily follower snapshot", "usedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")})
+    save(state, state_path(tmp_path))
+    assert invoke("sync", "--check-authors", "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["reads"] == [] and result["reason"]
+
+
+def test_feedback_prompt_full_issue_body_and_daily_card_output(tmp_path, capsys):
+    assert invoke("feedback") == 0
+    assert json.loads(capsys.readouterr().out)["type"] == "feedback-prompt"
+    message = "Please add a clear, optional reminder setting. " + ("Details about the desired behavior. " * 20)
+    result = feedback_draft("idea", message)
+    assert result["issueBody"].endswith(message.rstrip())
+    assert len(result["issueBody"]) > 280 and len(result["shortText"]) <= 280
+    start(tmp_path)
+    capsys.readouterr()
+    card = tmp_path / "daily.png"
+    assert invoke("share", "daily", "--out", str(card), "--state", state_path(tmp_path)) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["imagePath"] == str(card) and card.is_file()
+    from PIL import Image
+    with Image.open(card) as image:
+        assert image.size == (1200, 675)
+
+
+def test_dashboard_original_idea_pending_authors_next_badge_and_local_times():
+    from engine.dashboard import _payload
+    from engine.achievements import badge_state
+    from engine.authors import format_schedule
+
+    state = new_state("@sample", 80, "manual", timezone="America/Chicago", topics=["AI"], goal=160)
+    state["quest"] = assign(state, state["challenge"]["startedOn"], "original-idea")
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"date": day, "status": "verified", "quest": state["quest"], "questType": "original-idea", "xp": 20}
+    state["authorCandidates"] = [{"handle": "@suggested"}, {"handle": "@another"}]
+    state["authorSettings"] = {"checks": 3, "times": ["09:00", "13:00", "18:00"]}
+    payload = _payload(state)
+    assert payload["authorRadar"]["suggestions"] == 2
+    assert payload["badges"]["next"]["id"] == "back-for-more"
+    assert format_schedule(state["authorSettings"], "America/Chicago") == "9 AM, 1 PM, 6 PM CT"
+    page = render(state)
+    assert "suggestions waiting for approval" in page
+    assert 'noTargetNeeded=active.type==="original-idea"' in page
+    assert 'setText("author-radar-state"' in page and "suggestions waiting for approval" in page

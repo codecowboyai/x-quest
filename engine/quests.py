@@ -150,6 +150,7 @@ def assign(state, day, kind=None):
     kind = kind or choose_type(state, day)
     definition = cfg["types"][kind]
     topic = (state["player"].get("topics") or ["your field"])[0]
+    selected_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     row = {
         "date": day,
         "type": kind,
@@ -159,10 +160,15 @@ def assign(state, day, kind=None):
         "target": None,
         "reason": None,
         "angle": None,
-        "selectedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "selectedAt": selected_at,
         "swapUsed": False,
     }
-    if kind == "follow-up":
+    if kind == "original-idea":
+        row["topic"] = topic
+        row["reason"] = f"An original post about {topic} can start a useful conversation from your own experience."
+        row["angle"] = f"Share one specific lesson, observation, or experiment about {topic}."
+        row["winCondition"] = f"Post one original idea about {topic} after {selected_at}. It must not be a reply, quote, or repost."
+    elif kind == "follow-up":
         candidates = sorted(
             (
                 c
@@ -178,7 +184,7 @@ def assign(state, day, kind=None):
             c = candidates[0]
             row["target"] = {
                 k: c[k]
-                for k in ("postId", "conversationId", "authorHandle", "source", "authorTier")
+                for k in ("postId", "conversationId", "authorId", "authorHandle", "source", "authorTier")
                 if k in c
             }
             row["reason"] = "previous conversation with someone who replied back"
@@ -194,7 +200,7 @@ def assign(state, day, kind=None):
             c = ranked[0]
             row["target"] = {
                 k: c[k]
-                for k in ("postId", "conversationId", "authorHandle", "source", "authorTier")
+                for k in ("postId", "conversationId", "authorId", "authorHandle", "source", "authorTier")
                 if k in c
             }
             age = max(

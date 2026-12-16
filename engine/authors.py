@@ -71,6 +71,48 @@ def in_quiet_hours(settings, local_time):
     return current >= start or current < end
 
 
+def format_local_time(value, zone_name):
+    labels = {
+        "America/Chicago": "CT", "America/New_York": "ET",
+        "America/Denver": "MT", "America/Los_Angeles": "PT",
+    }
+    try:
+        hour, minute = (int(part) for part in value.split(":"))
+    except (AttributeError, ValueError):
+        return str(value)
+    suffix = "AM" if hour < 12 else "PM"
+    twelve_hour = hour % 12 or 12
+    clock = f"{twelve_hour}{f':{minute:02d}' if minute else ''} {suffix}"
+    zone = labels.get(zone_name, zone_name.rsplit("/", 1)[-1].replace("_", " "))
+    return f"{clock} {zone}"
+
+
+def format_schedule(settings, zone_name):
+    """Render configured local check times with a compact timezone label."""
+    labels = {
+        "America/Chicago": "CT", "America/New_York": "ET",
+        "America/Denver": "MT", "America/Los_Angeles": "PT",
+    }
+    count = min(int((settings or {}).get("checks", 0) or 0), 3)
+    times = (settings or {}).get("times", [])[:count]
+    zone = labels.get(zone_name, zone_name.rsplit("/", 1)[-1].replace("_", " "))
+    rendered = [format_local_time(value, zone_name).removesuffix(" " + zone) for value in times]
+    if not rendered:
+        return None
+    return ", ".join(rendered) + f" {zone}"
+
+
+def topic_matches(text, topics):
+    """Require at least one tagged topic term to occur in the supplied post."""
+    words = set(re.findall(r"[a-z0-9+#]+", str(text or "").casefold()))
+    ignored = {"a", "an", "and", "about", "for", "from", "in", "of", "on", "the", "to", "with"}
+    for topic in topics or []:
+        terms = [word for word in re.findall(r"[a-z0-9+#]+", str(topic).casefold()) if word not in ignored]
+        if any(term in words or any(len(term) >= 4 and word.startswith(term[:4]) for word in words) for term in terms):
+            return True
+    return False
+
+
 def due_author_check(state, now=None):
     """Return the next scheduled batch window eligible at the current local time."""
     now = now or datetime.now(timezone.utc)
@@ -163,6 +205,8 @@ def rank_candidates(state, rows, now=None):
         if recent and (now - recent > timedelta(days=14) or recent > now + timedelta(minutes=5)):
             continue
         if not row.get("matchedTopics"):
+            continue
+        if not topic_matches(row.get("excerpt"), row.get("matchedTopics")):
             continue
         author_tier = tier(row.get("authorFollowers"), player["followers"])
         metrics = row.get("metrics")
