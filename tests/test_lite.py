@@ -352,6 +352,10 @@ def test_start_card_is_private_fact_complete_and_one_per_challenge(tmp_path, cap
 
     with Image.open(card_path) as image:
         assert image.size == (1200, 675)
+    event_path, direct_path = tmp_path / "event-start.png", tmp_path / "direct-start.png"
+    render_card(result, event_path, "moment")
+    render_card(result, direct_path, "start")
+    assert event_path.read_bytes() == direct_path.read_bytes()
     assert invoke(
         "share", "moment", "--event", "start", "--state", state_path(tmp_path)
     ) == 1

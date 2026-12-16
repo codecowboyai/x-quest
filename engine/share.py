@@ -398,7 +398,10 @@ def render_card(data, out, kind):
     out.parent.mkdir(parents=True, exist_ok=True)
     image = Image.new("RGB", (1200, 675), (10, 14, 28))
     draw = ImageDraw.Draw(image)
-    quest_style = kind in {"quest", "start"}
+    is_start = kind == "start" or (
+        kind in {"moment", "finale"} and data.get("event") == "start"
+    )
+    quest_style = kind in {"quest", "start"} or is_start
     panel = (18, 39, 56) if quest_style else (31, 24, 52)
     accent = (94, 228, 211) if quest_style else (255, 198, 87)
     draw.rounded_rectangle(
@@ -444,7 +447,7 @@ def render_card(data, out, kind):
             draw.line((x, y - 10, x, y + 10), fill=(255, 237, 184), width=5)
     title = (
         "PRESS START"
-        if kind == "start"
+        if is_start
         else (
         "TODAY'S QUEST"
         if kind == "quest"
@@ -475,7 +478,7 @@ def render_card(data, out, kind):
             stroke_fill=accent,
         )
         y += 82
-    if kind == "start":
+    if is_start:
         def fitted(text, width, size, family="regular"):
             current = size
             while current > 15:
@@ -490,7 +493,7 @@ def render_card(data, out, kind):
         draw.text((82, 320), handle, font=fitted(handle, 650, 36), fill=(255, 250, 239))
         baseline = data.get("baseline")
         goal = data.get("goal")
-        numbers = f"{baseline:,} → {goal:,} followers"
+        numbers = f"{baseline:,} to {goal:,} followers"
         draw.text((82, 385), numbers, font=fitted(numbers, 680, 32), fill=(197, 222, 238))
         draw.text((82, 456), "TODAY'S QUEST", font=_font("regular", 18), fill=(94, 228, 211))
         quest_title = str(data.get("questTitle") or "Today's quest")
@@ -500,8 +503,8 @@ def render_card(data, out, kind):
         draw.rounded_rectangle((75, 573, 420, 626), radius=20, fill=(22, 111, 140), outline=(94, 228, 211), width=3)
         draw.text((111, 582), "ONE QUEST A DAY", font=_font("display", 27), fill=(255, 250, 239))
         # Original flame marker; no third-party or platform artwork.
-        draw.polygon([(996, 508), (965, 565), (974, 601), (1004, 622), (1036, 601), (1041, 566), (1018, 578), (1025, 542)], fill=(255, 172, 70), outline=(255, 230, 170))
-        draw.polygon([(1005, 576), (989, 601), (1005, 611), (1020, 599)], fill=(255, 238, 195))
+        draw.polygon([(1071, 430), (1040, 487), (1049, 523), (1079, 544), (1111, 523), (1116, 488), (1093, 500), (1100, 464)], fill=(255, 172, 70), outline=(255, 230, 170))
+        draw.polygon([(1080, 498), (1064, 523), (1080, 533), (1095, 521)], fill=(255, 238, 195))
     if kind == "weekly":
         followers = data.get("followersStartEnd")
         follower_label = (
@@ -580,7 +583,7 @@ def render_card(data, out, kind):
             font=small_font,
             fill=(255, 198, 87),
         )
-    else:
+    elif not is_start:
         text = data.get("name", "") if kind == "moment" else data.get("text", "")
         for line in _wrap(draw, text, body_font, 720)[:5]:
             draw.text((82, y + 30), line, font=body_font, fill=(224, 225, 239))
