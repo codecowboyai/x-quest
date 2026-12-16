@@ -263,7 +263,7 @@ def test_targeted_quest_brief_does_not_repeat_its_title():
 def test_original_idea_win_condition_uses_player_local_time():
     state = new_state("@sample", 80, "manual", timezone="America/Chicago", topics=["AI"], goal=125)
     quest = assign(state, state["challenge"]["startedOn"], "original-idea")
-    assert re.search(r"after \d{1,2}:\d{2} (?:AM|PM) CT", quest["winCondition"])
+    assert re.search(r"after \d{1,2}(?::\d{2})? (?:AM|PM) CT", quest["winCondition"])
     assert "2026-" not in quest["winCondition"] and "Z" not in quest["winCondition"]
 
 

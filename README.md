@@ -13,7 +13,7 @@ The dashboard brings today’s quest, your run, challenge path, follower goal, a
 ## Install
 
 ```sh
-python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
+python -m pip install "git+https://github.com/codecowboyai/x-quest.git@main"
 x-quest help
 ```
 

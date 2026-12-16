@@ -20,10 +20,10 @@ On a first run, follow this order exactly:
 
 The welcome command without `--out` must not create an output folder. Returning players see today's quest.
 
-Install from the `lite` branch until a release tag is published:
+Install X Quest from the `main` branch:
 
 ```sh
-python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
+python -m pip install "git+https://github.com/codecowboyai/x-quest.git@main"
 x-quest help
 ```
 
