@@ -70,7 +70,8 @@ def draft(state, kind, day, event=None):
             "missed": "Quest missed",
             "assigned": "Quest ready",
         }.get(status, "Quest ready")
-        xp = current.get("xp") if isinstance(current.get("xp"), int) else None
+        xp = current.get("xp") if status in {"verified", "self-reported"} and isinstance(current.get("xp"), int) else None
+        xp_fact = xp if xp is not None else 0 if status in {"rest", "missed"} else None
         snapshots = sorted(state.get("snapshots") or [], key=lambda row: row.get("observedAt") or "")
         followers = snapshots[-1].get("followers") if snapshots else None
         goal = p.get("goal")
@@ -80,7 +81,8 @@ def draft(state, kind, day, event=None):
             _fact("challengeDays", 30, "rules", observed),
             _fact("questTitle", quest.get("title"), "daily quest", quest.get("selectedAt") or observed),
             _fact("questStatus", status, "daily", current.get("completedAt") or observed),
-            _fact("xp", xp, "daily", current.get("completedAt") or observed),
+            _fact("xp", xp_fact, "daily", current.get("completedAt") or observed),
+            _fact("rank", _rank(state), "xp", observed),
             _fact("streak", state["streak"].get("current"), "daily", observed),
             _fact("followers", followers, "snapshots", snapshots[-1].get("observedAt") if snapshots else observed),
             _fact("goal", goal, "player", observed),
@@ -127,6 +129,7 @@ def draft(state, kind, day, event=None):
                 }
             )
         text = _fit(" · ".join(parts), tags)
+        xp_alt = f"{xp} XP" if xp is not None else "no XP" if xp_fact == 0 else "XP pending" if status == "done-pending" else "XP unknown"
         allowed = (
             any(f.get("name") == "followersChange" and f.get("value") for f in facts)
             or streak in {3, 7, 14, 21, 30}
@@ -138,14 +141,14 @@ def draft(state, kind, day, event=None):
             "day": state["challenge"]["day"],
             "questTitle": quest_title,
             "questStatus": status,
-            "questDone": status in {"verified", "self-reported", "done-pending"},
+            "questDone": status in {"verified", "self-reported"},
             "xp": xp,
             "streak": state["streak"].get("current", 0),
             "followers": followers,
             "goal": goal,
             "level": state.get("level", 1),
             "rank": _rank(state),
-            "alt": f"X Quest Day {state['challenge']['day']}/30: {status_text}; {xp if xp is not None else 'XP unknown'} XP; streak {state['streak'].get('current', 0)}; followers {followers if followers is not None else 'not checked'} of {goal}.",
+            "alt": f"X Quest Day {state['challenge']['day']}/30: {status_text}; rank {_rank(state)}; {xp_alt}; streak {state['streak'].get('current', 0)}; followers {followers if followers is not None else 'not checked'} of {goal}.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -440,6 +443,62 @@ def _hero_art(art, size=330):
     return art.resize(dimensions, Image.Resampling.LANCZOS)
 
 
+def _daily_stat_boxes():
+    """Return non-overlapping label/value card bounds for the daily card."""
+    return [
+        ("RANK", (80, 500, 240, 605)),
+        ("XP", (250, 500, 410, 605)),
+        ("STREAK", (420, 500, 580, 605)),
+        ("FOLLOWERS / GOAL", (590, 500, 760, 605)),
+    ]
+
+
+def _draw_stat_cards(draw, values, boxes, accent, panel, *, label_size=15, value_size=24):
+    """Draw shared compact stat cards with values fitted to their own bounds."""
+    for (label, value), (box_label, (left, top, right, bottom)) in zip(values, boxes):
+        draw.rounded_rectangle((left, top, right, bottom), radius=16, fill=panel, outline=accent, width=2)
+        draw.text((left + 12, top + 11), box_label, font=_font("regular", label_size), fill=accent)
+        available = right - left - 24
+        fitted, font = _fit_stat_value(draw, value, available, value_size)
+        draw.text((left + 12, top + 48), fitted, font=font, fill=(255, 250, 239))
+
+
+def _fit_stat_font(draw, value, width, size):
+    font = _font("regular", size)
+    while draw.textbbox((0, 0), str(value), font=font)[2] > width and size > 13:
+        size -= 1
+        font = _font("regular", size)
+    return font
+
+
+def _fit_stat_value(draw, value, width, size):
+    text = str(value)
+    font = _fit_stat_font(draw, text, width, size)
+    if draw.textbbox((0, 0), text, font=font)[2] <= width:
+        return text, font
+    words = text.split()
+    while len(words) > 1:
+        words.pop()
+        candidate = " ".join(words).rstrip(" ,:;—-") + "…"
+        if draw.textbbox((0, 0), candidate, font=font)[2] <= width:
+            return candidate, font
+    candidate = text
+    while candidate and draw.textbbox((0, 0), candidate + "…", font=font)[2] > width:
+        candidate = candidate[:-1]
+    return (candidate + "…") if candidate else "—", font
+
+
+def _compact_count(value):
+    if not isinstance(value, int):
+        return "—"
+    if value >= 1_000_000:
+        rendered = f"{value / 1_000_000:.2f}".rstrip("0").rstrip(".")
+        return f"{rendered}M"
+    if value >= 10_000:
+        return f"{value / 1_000:.1f}".rstrip("0").rstrip(".") + "K"
+    return f"{value:,}"
+
+
 def render_card(data, out, kind):
     from PIL import Image, ImageDraw
 
@@ -450,7 +509,7 @@ def render_card(data, out, kind):
     if badge_event or kind == "weekly" or milestone_event or kind == "start" or (kind == "moment" and data.get("event") == "start"):
         background_name = "knight-report.png" if badge_event else "knight-share.png" if kind == "weekly" else "knight-quest.png"
         bg = Image.open(
-            BytesIO(read_bytes("graphics", "assets", "backgrounds", background_name))
+            BytesIO(read_bytes("graphics", "share-cards", "backgrounds", background_name))
         ).convert("RGBA").convert("RGB")
         scale = max(1200 / bg.width, 675 / bg.height)
         bg = bg.resize(
@@ -473,19 +532,22 @@ def render_card(data, out, kind):
     )
     if quest_style:
         level = max(1, min(5, int(data.get("level", 1) or 1)))
-        art = Image.open(BytesIO(read_bytes("graphics", "assets", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
+        art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
         art = _hero_art(art)
         image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     if badge_event or milestone_event or kind == "weekly":
         if kind == "weekly":
             level = max(1, min(5, int(data.get("level", 1) or 1)))
-            art = Image.open(BytesIO(read_bytes("graphics", "assets", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
+            art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
         else:
             badge_id = data.get("badgeId") or "default"
+            badge_id = {"first-quest": "trailhead", "three-days": "back-for-more", "four-in-seven": "steady-hand", "connect": "bridge-builder", "author-radar": "conversation-starter", "comeback": "back-for-more", "goal-reached": "default", "30-day-finisher": "steady-hand"}.get(badge_id, badge_id)
             try:
-                art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", str(badge_id) + ".png"))).convert("RGBA")
+                art_folder = "meme" if badge_id in {"certified-yapper", "ghost-busted", "main-character-briefly", "mom-liked-it", "they-replied", "touched-grass"} else None
+                parts = ("graphics", "share-cards", "badges", *((art_folder,) if art_folder else ()), str(badge_id) + ".png")
+                art = Image.open(BytesIO(read_bytes(*parts))).convert("RGBA")
             except (FileNotFoundError, OSError):
-                art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", "default.png"))).convert("RGBA")
+                art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "badges", "default.png"))).convert("RGBA")
         art = _hero_art(art)
         image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     title = (
@@ -563,47 +625,18 @@ def render_card(data, out, kind):
             draw.text((82, 374 + index * 32), line, font=_font("regular", 24), fill=(197, 222, 238))
         followers = data.get("followers")
         goal = data.get("goal")
-        follower_value = f"{followers:,} / {goal:,}" if isinstance(followers, int) and isinstance(goal, int) else "—"
-        values = (("XP", f"{data['xp']} XP" if isinstance(data.get("xp"), int) else "—"), ("STREAK", str(data.get("streak", "—"))), ("FOLLOWERS / GOAL", follower_value))
-        for index, (label, value) in enumerate(values):
-            left = 80 + index * 235
-            draw.rounded_rectangle((left, 500, left + 215, 605), radius=16, fill=(25, 54, 72), outline=accent, width=2)
-            draw.text((left + 14, 515), label, font=_font("regular", 15), fill=accent)
-            draw.text((left + 14, 548), value, font=_font("regular", 24), fill=(255, 250, 239))
+        status = data.get("questStatus")
+        xp_value = f"{data['xp']} XP" if status in {"verified", "self-reported"} and isinstance(data.get("xp"), int) else "No XP" if status in {"rest", "missed"} else "Pending" if status == "done-pending" else "—"
+        values = (("RANK", str(data.get("rank") or "—")), ("XP", xp_value), ("STREAK", str(data.get("streak") if data.get("streak") is not None else "—")), ("FOLLOWERS / GOAL", f"{_compact_count(followers)} / {_compact_count(goal)}" if followers is not None and goal is not None else "—"))
+        _draw_stat_cards(draw, values, _daily_stat_boxes(), accent, (25, 54, 72), label_size=13, value_size=24)
     elif kind == "weekly":
         followers = data.get("followersStartEnd")
         follower_label = (
             f"{followers[0]} to {followers[-1]}" if followers else "not checked"
         )
-        stats = (
-            ("QUESTS DONE", str(data.get("questsDone", 0))),
-            ("STREAK", str(data.get("streak", 0))),
-            ("FOLLOWERS", follower_label),
-            ("RANK", str(data.get("rank", "—"))),
-        )
-        for index, (label, value) in enumerate(stats):
-            col, row = index % 2, index // 2
-            left, top = 78 + col * 356, 264 + row * 108
-            draw.rounded_rectangle(
-                (left, top, left + 330, top + 92),
-                radius=16,
-                fill=(44, 36, 66),
-                outline=(91, 76, 113),
-                width=2,
-            )
-            draw.text(
-                (left + 16, top + 10),
-                label,
-                font=_font("regular", 16),
-                fill=(255, 198, 87),
-            )
-            value_size = 32 if len(value) < 14 else 25
-            draw.text(
-                (left + 16, top + 38),
-                value,
-                font=_font("regular", value_size),
-                fill=(255, 250, 239),
-            )
+        stats = (("QUESTS DONE", str(data.get("questsDone", 0))), ("STREAK", str(data.get("streak", 0))), ("FOLLOWERS", follower_label), ("RANK", str(data.get("rank", "—"))))
+        boxes = [(stats[i][0], (78 + (i % 2) * 356, 264 + (i // 2) * 108, 408 + (i % 2) * 356, 356 + (i // 2) * 108)) for i in range(4)]
+        _draw_stat_cards(draw, stats, boxes, (255, 198, 87), (44, 36, 66), label_size=16, value_size=32)
         for index, line in enumerate(
             _wrap(draw, data.get("copyLine", ""), small_font, 700)[:2]
         ):
@@ -671,7 +704,7 @@ def render_card(data, out, kind):
     rank = data.get("rank")
     if (
         rank
-        and kind != "weekly"
+        and kind not in {"weekly", "daily"}
         and not (kind in {"moment", "finale"} and data.get("event") == "milestone")
     ):
         draw.text((82, 566), f"RANK: {rank}", font=small_font, fill=(255, 198, 87))

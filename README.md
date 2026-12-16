@@ -13,7 +13,7 @@ The dashboard brings today’s quest, your run, challenge path, follower goal, a
 ## Install
 
 ```sh
-python -m pip install "git+https://github.com/codecowboyai/x-quest.git@lite"
+python -m pip install "git+https://github.com/codecowboyai/x-quest.git@main"
 x-quest help
 ```
 
@@ -30,6 +30,8 @@ Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's
 Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Before starting, `x-quest goal suggest --followers N` previews the same three choices used during onboarding. Accounts under 20 start with +5, +10, and +15 suggestions; larger accounts use roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. A goal is flagged beyond the starter challenge only when it exceeds both 2× baseline and baseline +15. You can set a custom goal anytime.
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
+
+`x-quest status` returns a readable `summary` and one compact `data` object; `badges` contains the full badge shelf. Quest-earned badges lead the next-badge recommendation until the follower goal is at least 90% complete or no quest-earned badge remains.
 
 ## Dashboard and badges
 
@@ -56,6 +58,12 @@ Synthetic sample, not a player result.
 Synthetic sample, not a player result.
 
 ![Synthetic X Quest Level 1 quest card: reply to a real question about AI workflow tools](docs/images/quest-chat.png)
+
+### Daily check-in
+
+Synthetic sample, not a player result.
+
+![Synthetic Day 1 verified daily share card with rank, XP, streak, and follower goal](docs/images/daily-check-in.png)
 
 ### Weekly trophy recap
 

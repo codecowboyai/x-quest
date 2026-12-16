@@ -108,7 +108,8 @@ def run(a, state, path):
             approved_handles = {row.get("handle", "").lower() for row in approved}
             state["authorCandidates"] = [row for row in candidates if row.get("handle", "").lower() not in approved_handles]
             save(state, path)
-            _json({"approved": approved, "suggestions": state["authorCandidates"]})
+            numbered = [{**row, "number": index} for index, row in enumerate(state["authorCandidates"], 1)]
+            _json({"approved": approved, "suggestions": numbered})
             return 0
         if a.action == "add":
             handle = normalize_author(a.handle)

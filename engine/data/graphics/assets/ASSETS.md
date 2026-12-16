@@ -7,7 +7,9 @@ in `inventory.json`.
 
 The badge illustrations, level icons, and backgrounds are existing project
 art. Dashboard copies are WebP derivatives with a combined size below 150 KB;
-wheel PNGs remain the source for share-card rendering. No artwork was generated
-or redrawn; the original compositions were preserved. Additional badge
-entries reuse the closest existing badge art; their IDs and source art are
-visible in `engine/achievements.py`.
+share-card source PNGs are stored separately in `engine/data/graphics/share-cards/`
+at their original resolution. See that folder's `inventory.json` for source
+branch, commit, dimensions, hashes, and packaging details. No artwork was
+generated or redrawn; the original compositions were preserved. Additional
+badge entries reuse the closest existing badge art; their IDs and source art
+are visible in `engine/achievements.py`.
