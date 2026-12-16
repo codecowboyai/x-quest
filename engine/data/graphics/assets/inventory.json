@@ -13,7 +13,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/trailhead.webp",
+    "dashboardWebpSha256": "bbb25068a905b166b9e8988d67fb369d18fa04035fafacded9d13a9095216091",
+    "dashboardWebpBytes": 3286
   },
   {
     "path": "badges/conversation-starter.png",
@@ -29,7 +32,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/conversation-starter.webp",
+    "dashboardWebpSha256": "49ebffbab2d244b7c210d2a6d582e14a01fb1cabafe3148176037f79f298d28f",
+    "dashboardWebpBytes": 3330
   },
   {
     "path": "badges/back-for-more.png",
@@ -45,7 +51,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/back-for-more.webp",
+    "dashboardWebpSha256": "795108df19f9526eb14fe57fa7a89ced30bb298bf178977cce439162c7e02287",
+    "dashboardWebpBytes": 3430
   },
   {
     "path": "badges/bridge-builder.png",
@@ -61,7 +70,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/bridge-builder.webp",
+    "dashboardWebpSha256": "2b6c5103a8c6087815310ef1af3f57c0d69f034c63504b7e5117a9b2409fd49d",
+    "dashboardWebpBytes": 3258
   },
   {
     "path": "badges/first-breakout.png",
@@ -77,7 +89,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/first-breakout.webp",
+    "dashboardWebpSha256": "377edf3d126cd3ab6372253e7549bb372697e7f12e3908a41b34afed270bb850",
+    "dashboardWebpBytes": 3290
   },
   {
     "path": "badges/steady-hand.png",
@@ -93,7 +108,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/steady-hand.webp",
+    "dashboardWebpSha256": "7f7ab428bdc79de8fd9a76db35d1be834a261e4ca8cdf1c00a9b538201b0a8e8",
+    "dashboardWebpBytes": 3150
   },
   {
     "path": "badges/they-replied.png",
@@ -109,7 +127,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/they-replied.webp",
+    "dashboardWebpSha256": "ea3435dda227a870cf584b82118152ddaec5c649e633608f27f2c0b23bc3a524",
+    "dashboardWebpBytes": 2816
   },
   {
     "path": "badges/certified-yapper.png",
@@ -125,7 +146,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/certified-yapper.webp",
+    "dashboardWebpSha256": "70d0738b26850b3e60898f4ca8bd24b560c76f6987afb732c7a8c657394f9405",
+    "dashboardWebpBytes": 2946
   },
   {
     "path": "badges/touched-grass.png",
@@ -141,7 +165,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/touched-grass.webp",
+    "dashboardWebpSha256": "2c7db445d5914c5a4690a97744422113b9a69c29b14be9ba89e8fabc23521fcb",
+    "dashboardWebpBytes": 2788
   },
   {
     "path": "badges/main-character-briefly.png",
@@ -157,7 +184,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/main-character-briefly.webp",
+    "dashboardWebpSha256": "d5d1d625f0e91c49ccad27f07b91e3bb775c26c5bdc59841f1d2a65a47cb56a2",
+    "dashboardWebpBytes": 2580
   },
   {
     "path": "badges/mom-liked-it.png",
@@ -173,7 +203,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/mom-liked-it.webp",
+    "dashboardWebpSha256": "57436f9bcd76e9aaaf875cb115103553d10afd60c06bacdcd894d42ee0694a04",
+    "dashboardWebpBytes": 2824
   },
   {
     "path": "badges/ghost-busted.png",
@@ -189,7 +222,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/ghost-busted.webp",
+    "dashboardWebpSha256": "9e969f7c03d52d53c083b58b9a65d8b021149ba36031ea1ca4e13c26888dd46e",
+    "dashboardWebpBytes": 2910
   },
   {
     "path": "badges/default.png",
@@ -205,7 +241,10 @@
       112,
       112
     ],
-    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 112px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "badges/default.webp",
+    "dashboardWebpSha256": "3489767d0d4850b2936f86598e3bd3502277c72015e4be6e950725c4ef9f741f",
+    "dashboardWebpBytes": 2916
   },
   {
     "path": "levels/knight/level-1.png",
@@ -221,7 +260,10 @@
       128,
       128
     ],
-    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved",
+    "dashboardWebpPath": "levels/knight/level-1.webp",
+    "dashboardWebpSha256": "90e8e3f91c306126e443629ff216897f0089590b0077357736898906a0989720",
+    "dashboardWebpBytes": 4214
   },
   {
     "path": "levels/knight/level-2.png",
@@ -237,7 +279,10 @@
       128,
       128
     ],
-    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved",
+    "dashboardWebpPath": "levels/knight/level-2.webp",
+    "dashboardWebpSha256": "f03ed6e8c9539065abcca954f2c4a032a3ec525e45d94a0cd51d9557055a7105",
+    "dashboardWebpBytes": 4268
   },
   {
     "path": "levels/knight/level-3.png",
@@ -253,7 +298,10 @@
       128,
       128
     ],
-    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved",
+    "dashboardWebpPath": "levels/knight/level-3.webp",
+    "dashboardWebpSha256": "b76ebeafe5aa2f9e0aa3fd05358d644b9bc5e640359e1dc00fb7b2dc9338611f",
+    "dashboardWebpBytes": 4292
   },
   {
     "path": "levels/knight/level-4.png",
@@ -269,7 +317,10 @@
       128,
       128
     ],
-    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved",
+    "dashboardWebpPath": "levels/knight/level-4.webp",
+    "dashboardWebpSha256": "d490bb33ee0fb180d1e2ef1eb275385b475536d48088cc5e6ffdcb7c8db9caf8",
+    "dashboardWebpBytes": 4282
   },
   {
     "path": "levels/knight/level-5.png",
@@ -285,7 +336,10 @@
       128,
       128
     ],
-    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved",
+    "dashboardWebpPath": "levels/knight/level-5.webp",
+    "dashboardWebpSha256": "a0b70e08bd740e01cc0e935a08b3c181dc6180c4b046adbecd72470733a18d29",
+    "dashboardWebpBytes": 4290
   },
   {
     "path": "levels/knight/default.png",
@@ -301,7 +355,10 @@
       128,
       128
     ],
-    "derivative": "resized to max 128px and PNG-optimized; composition preserved"
+    "derivative": "resized to max 128px and PNG-optimized; composition preserved",
+    "dashboardWebpPath": "levels/knight/default.webp",
+    "dashboardWebpSha256": "c263158140f7e912f17126da149216c42f80848164ea88fef28562a8f596f6b6",
+    "dashboardWebpBytes": 4278
   },
   {
     "path": "backgrounds/knight-quest.png",
@@ -317,7 +374,10 @@
       576,
       720
     ],
-    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "backgrounds/knight-quest.webp",
+    "dashboardWebpSha256": "49878c445a49bbf7a769c94b030dc04931706be482119e33f59290f723ea8053",
+    "dashboardWebpBytes": 13920
   },
   {
     "path": "backgrounds/knight-map.png",
@@ -333,7 +393,10 @@
       576,
       720
     ],
-    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "backgrounds/knight-map.webp",
+    "dashboardWebpSha256": "49878c445a49bbf7a769c94b030dc04931706be482119e33f59290f723ea8053",
+    "dashboardWebpBytes": 13920
   },
   {
     "path": "backgrounds/knight-report.png",
@@ -349,7 +412,10 @@
       576,
       720
     ],
-    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "backgrounds/knight-report.webp",
+    "dashboardWebpSha256": "49878c445a49bbf7a769c94b030dc04931706be482119e33f59290f723ea8053",
+    "dashboardWebpBytes": 13920
   },
   {
     "path": "backgrounds/knight-share.png",
@@ -365,6 +431,9 @@
       720,
       405
     ],
-    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML"
+    "derivative": "resized to max 720px and PNG-optimized; composition preserved; palette-optimized to 128 colors for compact self-contained HTML",
+    "dashboardWebpPath": "backgrounds/knight-share.webp",
+    "dashboardWebpSha256": "514b1dd6604a2c344292e03642c3b59c96aaa028b5c81b239ce8a293e73fcc91",
+    "dashboardWebpBytes": 14204
   }
 ]

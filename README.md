@@ -33,7 +33,7 @@ Follower goals are personal, capped at 10 million, and sized for a 30-day challe
 
 ## Dashboard and badges
 
-`x-quest dashboard` writes one self-contained `dashboard.html` page for offline viewing. It shows the current one-quest state, level and streak, 30-day challenge path, follower goal, Author Radar status, and the restored illustrated badge shelf. Stats Lite cannot verify (such as post views, likes, and reply-back rates) remain unknown rather than being shown as zero. Dashboard artwork is borrowed from the project’s `main` branch and its source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
+`x-quest dashboard --out x-quest/dashboard.html` writes a compact page and reports its path without printing page or image contents. By default, `dashboard` prints HTML to stdout for shell redirection and puts local files in the current directory. The page is under 30 KB, with adjacent CSS and JavaScript plus optimized WebP artwork in `assets/`. Artwork is copied only when missing or changed; without it, CSS colors and built-in icon fallbacks keep the page usable. It shows the current one-quest state, level and streak, 30-day challenge path, follower goal, Author Radar status, and the restored illustrated badge shelf. Stats Lite cannot verify (such as post views, likes, and reply-back rates) remain unknown rather than being shown as zero. Dashboard artwork is borrowed from the project’s `main` branch and its source and packaged hashes are recorded in [`engine/data/graphics/assets/inventory.json`](engine/data/graphics/assets/inventory.json).
 
 ## Authors and opportunities
 

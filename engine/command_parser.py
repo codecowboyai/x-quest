@@ -87,7 +87,8 @@ def parser():
     ch = subs.add_parser("challenge").add_subparsers(dest="action", required=True)
     cn = ch.add_parser("new")
     cn.add_argument("--goal", required=True, type=int)
-    subs.add_parser("dashboard")
+    dashboard = subs.add_parser("dashboard")
+    dashboard.add_argument("--out", help="write dashboard.html at this path")
     ex = subs.add_parser("export")
     ex.add_argument("--out", required=True)
     im = subs.add_parser("import")
@@ -156,7 +157,7 @@ def parser():
         share.choices["weekly"],
         share.choices["moment"],
         ch.choices["new"],
-        subs.choices["dashboard"],
+        dashboard,
         ex,
         im,
         reset,

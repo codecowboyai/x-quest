@@ -111,7 +111,7 @@ def _maybe_finish_badge(state):
     started = date.fromisoformat(state["challenge"]["startedOn"])
     today = date.fromisoformat(local_day(state))
     if today > started + timedelta(days=29):
-        verified = sum(row.get("status") == "verified" for row in state.get("daily", {}).values())
+        verified = sum(isinstance(row, dict) and row.get("status") == "verified" for row in (state.get("daily") or {}).values())
         if verified >= 20:
             _new_badge(state, "30-day-finisher", (started + timedelta(days=29)).isoformat())
 
@@ -122,17 +122,21 @@ def _complete(state, day, status):
         raise ValueError("No quest is assigned for that day.")
     if row["status"] not in {"done-pending", "assigned", "verified"}:
         raise ValueError("This quest cannot be completed from its current state.")
+    quest = row.get("quest")
+    if not isinstance(quest, dict):
+        quest = {}
+        row["quest"] = quest
     if row.get("xpAwarded"):
         if status != "verified" or row.get("status") != "self-reported":
             return
         row["status"] = "verified"
-        row["quest"]["status"] = "verified"
+        quest["status"] = "verified"
         row["xp"] = 20
         row["verifiedAt"] = now_utc()
         _award(state, 10, "verification upgrade", day)
     else:
         row["status"] = status
-        row["quest"]["status"] = status
+        quest["status"] = status
         row["completedAt"] = now_utc()
         row["xpAwarded"] = True
         row["xp"] = 20 if status == "verified" else 10

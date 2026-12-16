@@ -4,7 +4,8 @@
 
 - Restored the main-branch dashboard layout and illustrated badge/level art on Lite, adapted to its one-quest, 30-day state and Author Radar.
 - Added the restored achievement catalog, evidence-based locked/earned/progress states, and migration of legacy Lite badge IDs while retaining earned dates.
-- Bundled and integrity-documented resized, palette-optimized derivatives of existing main-branch artwork; dashboard remains self-contained.
+- Moved dashboard artwork to adjacent WebP files with CSS fallbacks, a 30 KB HTML limit, and write-only-if-changed asset syncing.
+- Made badge calculations tolerate missing or null quest and target history, and added null-target demo regressions.
 
 
 ## v0.8.1

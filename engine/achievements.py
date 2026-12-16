@@ -36,14 +36,14 @@ def definitions():
 
 def _completed(state):
     return [
-        (day, row) for day, row in state.get("daily", {}).items()
-        if row.get("status") in {"verified", "self-reported"}
+        (day, row) for day, row in (state.get("daily") or {}).items()
+        if isinstance(row, dict) and row.get("status") in {"verified", "self-reported"}
     ]
 
 
 def _consecutive_misses_before(state, day):
     cursor = date.fromisoformat(day)
-    daily = state.get("daily", {})
+    daily = state.get("daily") or {}
     count = 0
     for offset in range(1, 31):
         previous = (cursor.fromordinal(cursor.toordinal() - offset)).isoformat()
@@ -54,15 +54,16 @@ def _consecutive_misses_before(state, day):
 
 
 def _author_radar_earned(state):
-    approved = {row.get("authorId") for row in state.get("authors", []) if row.get("authorId")}
-    return bool(approved.intersection(contact.get("authorId") for contact in state.get("contacts", [])))
+    approved = {row.get("authorId") for row in (state.get("authors") or []) if isinstance(row, dict) and row.get("authorId")}
+    return bool(approved.intersection(contact.get("authorId") for contact in (state.get("contacts") or []) if isinstance(contact, dict)))
 
 
 def badge_state(state):
     """Return current catalog tiles with true earned, progress, and unknown states."""
     defs = definitions()
     earned_dates = dict(state.get("badgeEarned") or {})
-    earned_ids = {ALIASES.get(value, value) for value in state.get("badges", [])}
+    badges = state.get("badges") or []
+    earned_ids = {ALIASES.get(value, value) for value in badges}
     earned_ids.update(key for key, value in earned_dates.items() if value)
     for old, new in ALIASES.items():
         if old in earned_dates:
@@ -71,36 +72,44 @@ def badge_state(state):
     completed = _completed(state)
     verified_days = {d for d, _ in verified}
     author_radar = _author_radar_earned(state)
-    latest = next((row.get("followers") for row in reversed(state.get("snapshots", [])) if isinstance(row.get("followers"), int)), None)
-    goal = state.get("player", {}).get("goal")
+    snapshots = state.get("snapshots") or []
+    latest = next((row.get("followers") for row in reversed(snapshots) if isinstance(row, dict) and isinstance(row.get("followers"), int)), None)
+    player = state.get("player") or {}
+    goal = player.get("goal")
     goal_reached = latest is not None and isinstance(goal, int) and latest >= goal
-    connect = any(row.get("quest", {}).get("target", {}).get("source") == "connect" for _, row in verified)
-    followed_up = any(row.get("questType") == "follow-up" or row.get("quest", {}).get("type") == "follow-up" for _, row in verified)
-    rest_count = sum(row.get("status") == "rest" for row in state.get("daily", {}).values())
+    def quest_for(row):
+        quest = row.get("quest")
+        return quest if isinstance(quest, dict) else {}
+    def target_for(row):
+        target = quest_for(row).get("target")
+        return target if isinstance(target, dict) else {}
+    connect = any(target_for(row).get("source") == "connect" for _, row in verified)
+    followed_up = any(row.get("questType") == "follow-up" or quest_for(row).get("type") == "follow-up" for _, row in verified)
+    rest_count = sum(isinstance(row, dict) and row.get("status") == "rest" for row in (state.get("daily") or {}).values())
     verified_count = len(verified)
     completed_days = len({d for d, _ in completed})
     steady = any(sum((d, row) in completed for d, row in completed if 0 <= (date.fromisoformat(end) - date.fromisoformat(d)).days < 7) >= 4 for end, _ in completed)
     missed_comeback = any(_consecutive_misses_before(state, d) >= 2 for d, _ in verified)
-    finisher = state.get("challenge", {}).get("day", 1) >= 30 and verified_count >= 20
-    contacts_count = len({(x.get("authorId"), x.get("conversationId")) for x in state.get("contacts", []) if x.get("authorId") or x.get("conversationId")})
+    finisher = (state.get("challenge") or {}).get("day", 1) >= 30 and verified_count >= 20
+    contacts_count = len({(x.get("authorId"), x.get("conversationId")) for x in (state.get("contacts") or []) if isinstance(x, dict) and (x.get("authorId") or x.get("conversationId"))})
     evidence = {
         "trailhead": (verified_count >= 1, f"{min(verified_count,1)}/1 verified quest", 100 if verified_count else 0),
-        "conversation-starter": ("conversation-starter" in state.get("badges", []), "Reply-back signal not observed" if "first-reply-back" not in state.get("badges", []) else "1/1 verified reply-back", 100 if "conversation-starter" in state.get("badges", []) else None),
+        "conversation-starter": ("conversation-starter" in badges, "Reply-back signal not observed" if "first-reply-back" not in badges else "1/1 verified reply-back", 100 if "conversation-starter" in badges else None),
         "back-for-more": (completed_days >= 3, f"{min(completed_days,3)}/3 completed days", min(100, round(completed_days/3*100))),
         "bridge-builder": (followed_up, "1/1 verified follow-up" if followed_up else "Complete a verified follow-up", 100 if followed_up else 0),
         "first-breakout": (False, "Impressions signal not observed", None),
-        "steady-hand": ("steady-hand" in state.get("badges", []) or steady, "4/4 verified days in one local week" if ("steady-hand" in state.get("badges", []) or steady) else "Verified quest days in a local week", 100 if steady else min(99, round(max((sum(0 <= (date.fromisoformat(end)-date.fromisoformat(d)).days < 7 for d in verified_days) for end in verified_days),default=0)/4*100))),
-        "touched-grass": (rest_count > 0 or "touched-grass" in state.get("badges", []), f"{min(rest_count,1)}/1 rest day", 100 if rest_count else 0),
+        "steady-hand": ("steady-hand" in badges or steady, "4/4 verified days in one local week" if ("steady-hand" in badges or steady) else "Verified quest days in a local week", 100 if steady else min(99, round(max((sum(0 <= (date.fromisoformat(end)-date.fromisoformat(d)).days < 7 for d in verified_days) for end in verified_days),default=0)/4*100))),
+        "touched-grass": (rest_count > 0 or "touched-grass" in badges, f"{min(rest_count,1)}/1 rest day", 100 if rest_count else 0),
         "main-character-briefly": (False, "Impressions signal not observed", None),
         "they-replied": (False, "Large-account reply-back signal not observed", None),
         "certified-yapper": (contacts_count >= 10, f"{min(contacts_count,10)}/10 observed reply-back conversations" if contacts_count else "Reply-back signal not observed", min(100, round(contacts_count/10*100)) if contacts_count else None),
         "ghost-busted": (False, "Daily post history is not recorded by Lite", None),
         "mom-liked-it": (False, "Like-count signal not observed", None),
-        "connect": (connect or "connect" in state.get("badges", []), "1/1 verified connect quest" if connect else "Complete a verified connect quest", 100 if connect else 0),
-        "author-radar": (author_radar or "author-radar" in state.get("badges", []), "1/1 approved-author reply-back" if author_radar else "Await an approved-author reply-back", 100 if author_radar else 0),
-        "comeback": (missed_comeback or "comeback" in state.get("badges", []), "1/1 verified quest after two missed days" if missed_comeback else "Verify a quest after two consecutive missed days", 100 if missed_comeback else 0),
-        "goal-reached": (goal_reached or "goal-reached" in state.get("badges", []), f"{latest:,} / {goal:,} followers" if latest is not None else "Follower count not checked", 100 if goal_reached else max(0, min(99, round(latest/goal*100))) if latest is not None and goal else None),
-        "30-day-finisher": (finisher or "30-day-finisher" in state.get("badges", []), f"{min(verified_count,20)}/20 verified quests", 100 if finisher else min(99, round(verified_count/20*100))),
+        "connect": (connect or "connect" in badges, "1/1 verified connect quest" if connect else "Complete a verified connect quest", 100 if connect else 0),
+        "author-radar": (author_radar or "author-radar" in badges, "1/1 approved-author reply-back" if author_radar else "Await an approved-author reply-back", 100 if author_radar else 0),
+        "comeback": (missed_comeback or "comeback" in badges, "1/1 verified quest after two missed days" if missed_comeback else "Verify a quest after two consecutive missed days", 100 if missed_comeback else 0),
+        "goal-reached": (goal_reached or "goal-reached" in badges, f"{latest:,} / {goal:,} followers" if latest is not None else "Follower count not checked", 100 if goal_reached else max(0, min(99, round(latest/goal*100))) if latest is not None and goal else None),
+        "30-day-finisher": (finisher or "30-day-finisher" in badges, f"{min(verified_count,20)}/20 verified quests", 100 if finisher else min(99, round(verified_count/20*100))),
     }
     tiles=[]
     for badge_id, definition in defs.items():

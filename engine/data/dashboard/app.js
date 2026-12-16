@@ -116,7 +116,7 @@ function render(data) {
   document.body.dataset.theme = "knight";
   setText('freshness',data.sync?.lastSuccessfulAt?`Last synced ${relativeAge(data.sync.lastSuccessfulAt)} · say “sync” to refresh`:'Not synced · say “sync” to refresh');
   const orbit=$("level-orbit");
-  if(orbit&&data.progress?.levelIconUrl){const icon=document.createElement("img");icon.src=String(data.progress.levelIconUrl).startsWith("data:image/png;base64,")?data.progress.levelIconUrl:"";icon.alt=`Level ${safeText(data.progress.level,12)} icon`;icon.width=42;icon.height=42;orbit.replaceChildren(icon);}
+  if(orbit&&/^assets\/[a-z0-9/_-]+\.webp$/i.test(data.progress?.levelIconUrl||"")){const icon=document.createElement("img");icon.src=data.progress.levelIconUrl;icon.alt=`Level ${safeText(data.progress.level,12)} icon`;icon.width=42;icon.height=42;icon.onerror=()=>{icon.remove();orbit.textContent="✳";};orbit.replaceChildren(icon);}
   const strategy = "rookie", pace = "casual", quests = Array.isArray(data.quests) ? data.quests.slice(0, 1) : [], active = quests[0] || null, done = !!active && active.status === "verified";
   setText("handle", data.player?.handle || "Player");
   setText("date-label", data.localDate ? new Date(`${data.localDate}T12:00:00`).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}).toUpperCase()+" · TODAY'S QUEST" : "TODAY'S QUEST");
@@ -315,7 +315,7 @@ function render(data) {
   mapRoot.replaceChildren();
   const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
   svg.setAttribute("viewBox","0 0 1080 1350"); svg.setAttribute("role","img"); svg.setAttribute("aria-label","X Quest world map");
-  if(mapData.backgroundUrl&&String(mapData.backgroundUrl).startsWith("data:image/png;base64,")){const bg=document.createElementNS(ns,"image");bg.setAttribute("href",mapData.backgroundUrl);bg.setAttribute("width","1080");bg.setAttribute("height","1350");bg.setAttribute("preserveAspectRatio","xMidYMid slice");svg.append(bg);}
+  if(/^assets\/[a-z0-9/_-]+\.webp$/i.test(mapData.backgroundUrl||"")){const bg=document.createElementNS(ns,"image");bg.setAttribute("href",mapData.backgroundUrl);bg.setAttribute("width","1080");bg.setAttribute("height","1350");bg.setAttribute("preserveAspectRatio","xMidYMid slice");svg.append(bg);}
   const mapPoints=Array.isArray(mapData.path)?mapData.path:[];
   for(let i=0;i<mapPoints.length-1;i++){const a=mapPoints[i],b=mapPoints[i+1],target=mapNodes[i+1],line=document.createElementNS(ns,"line");line.setAttribute("x1",a[0]);line.setAttribute("y1",a[1]);line.setAttribute("x2",b[0]);line.setAttribute("y2",b[1]);line.setAttribute("class",`map-path ${["cleared","current"].includes(target?.state)?"cleared":target?.state==="boss-active"?"active":"future"}`);svg.append(line);}
   for(const node of mapNodes){const group=document.createElementNS(ns,"g"),circle=document.createElementNS(ns,"circle"),text=document.createElementNS(ns,"text");group.setAttribute("class",`map-node ${safeText(node.state,20)}`);circle.setAttribute("cx",node.x);circle.setAttribute("cy",node.y);circle.setAttribute("r","42");text.setAttribute("x",node.x);text.setAttribute("y",node.y+6);text.setAttribute("text-anchor","middle");text.textContent=node.state==="cleared"?"✓":node.state==="current"?"•":"";group.append(circle,text);const label=document.createElementNS(ns,"text");label.setAttribute("x",node.x);label.setAttribute("y",node.y+68);label.setAttribute("text-anchor","middle");label.setAttribute("class","map-label");const labelNum=Number(node.label);label.textContent=safeText(node.label,70);group.append(label);svg.append(group);}
@@ -324,8 +324,8 @@ function render(data) {
   if(share&&typeof share.text==="string"){
     sharePanel.hidden=false;setText("share-text",share.text);setText("share-asof",share.createdOn?`Draft · ${safeText(share.createdOn,20)}`:"Draft");
     const image=$("share-image"), download=$("download-share");
-    let imageUrl="";if(typeof share.imageUrl==="string"&&/^data:image\/(png|jpeg);base64,/i.test(share.imageUrl))imageUrl=share.imageUrl;
-    image.hidden=!imageUrl;if(imageUrl)image.src=imageUrl;else image.removeAttribute("src");image.alt=safeText(share.alt||"X Quest progress card",300);if(imageUrl)download.href=imageUrl;else download.removeAttribute("href");download.hidden=!imageUrl;
+    let imageUrl=typeof share.imageUrl==="string"&&/^assets\/[a-z0-9/_-]+\.webp$/i.test(share.imageUrl)?share.imageUrl:"";
+    image.hidden=!imageUrl;if(imageUrl){image.src=imageUrl;image.onerror=()=>{image.hidden=true;download.hidden=true;image.removeAttribute("src");};}else image.removeAttribute("src");image.alt=safeText(share.alt||"X Quest progress card",300);if(imageUrl)download.href=imageUrl;else download.removeAttribute("href");download.hidden=!imageUrl;
     $("copy-share").onclick=async()=>{try{await navigator.clipboard.writeText(share.text);setText("share-asof","Copied");}catch{setText("share-asof","Select and copy the text above");}};
   }else{sharePanel.hidden=false;setText("share-text","Ask for a share draft to preview a quest, badge, or recap. X Quest never posts it.");$('copy-share').hidden=true;$('download-share').hidden=true;$('share-image').hidden=true;setText("share-asof","Available when you ask");}
 }

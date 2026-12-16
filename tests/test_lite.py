@@ -1099,33 +1099,38 @@ def test_observation_schema_rejects_malformed_timestamp(tmp_path, capsys):
         validator.validate(row)
 
 
-def test_dashboard_is_self_contained_main_style_and_under_600k():
+def test_dashboard_html_is_compact_main_style_and_uses_relative_assets():
     state = new_state("@sample", 80, "manual", goal=125)
     cli._ensure_today(state)
     page = render(state)
-    assert len(page.encode()) < 600 * 1024
+    assert len(page.encode()) < 30 * 1024
     assert "One good move beats ten noisy ones." in page
     assert "YOUR RUN" in page
     assert "Badge collection" in page
     assert "Author Radar" in page
     assert "Synthetic sample data" not in page
-    assert "<script src=" not in page and "<link " not in page
-    assert "prefers-reduced-motion" in page and re.search(
-        r"@media\s*\(max-width:\s*560px\)", page
+    assert '<script src="dashboard.js" defer></script>' in page
+    assert '<link rel="stylesheet" href="dashboard.css">' in page
+    css = (ROOT / "engine/data/dashboard/styles.css").read_text()
+    app = (ROOT / "engine/data/dashboard/app.js").read_text()
+    assert "prefers-reduced-motion" in css and re.search(
+        r"@media\s*\(max-width:\s*560px\)", css
     )
     state["quest"]["target"] = {"postId": "123456", "conversationId": "123456"}
     page = render(state)
     links = re.findall(r'href="([^"]+)"', page)
-    assert links == ["#top"]
-    assert "https://x.com/i/web/status/" in page
-    assert "data:image/png;base64," in page
-    assert 'levelIconUrl":"data:image/png;base64,' in page
+    assert links == ["dashboard.css", "#top"]
+    assert "https://x.com/i/web/status/" in app
+    assert "data:" not in page
+    assert 'levelIconUrl":"assets/levels/knight/level-' in page
     assert '"baseline":80,"target":125' in page
-    assert "Baseline ${" in page
+    assert "Baseline ${" in app
 
 
 
-def test_full_dashboard_with_share_preview_stays_under_600k(tmp_path):
+def test_full_dashboard_with_share_preview_stays_under_30k(tmp_path):
+    from engine.dashboard import write
+
     state = new_state("@sample", 80, "manual", goal=125)
     state["challenge"]["day"] = 30
     state["daily"][state["challenge"]["startedOn"]] = {
@@ -1136,10 +1141,13 @@ def test_full_dashboard_with_share_preview_stays_under_600k(tmp_path):
     card = tmp_path / "badge-card.png"
     render_card({"event": "badge", "badgeId": "trailhead", "week": 1}, card, "moment")
     state["latestShare"] = {"text": "Badge unlocked", "createdOn": state["challenge"]["startedOn"], "imagePath": str(card)}
-    page = render(state)
-    assert len(page.encode()) < 600 * 1024
-    assert "data:image/jpeg;base64," in page
-    assert "image/png;base64," in page
+    path = write(state, tmp_path / "dashboard.html")
+    page = path.read_text()
+    assert len(page.encode()) < 30 * 1024
+    assert "data:" not in page
+    assert '"imageUrl":"assets/share-preview.webp"' in page
+    preview = tmp_path / "assets" / "share-preview.webp"
+    assert preview.is_file() and preview.stat().st_size <= 40 * 1024
 
 
 def test_badge_capabilities_remain_unknown_until_observed():
@@ -1204,6 +1212,119 @@ def test_dashboard_shows_target_needed_only_for_targeted_quest():
     assert _payload(state)["quests"][0]["status"] == "assigned"
 
 
+@pytest.mark.parametrize("quest", [
+    {"type": "join-conversation", "title": "Fallback conversation", "target": None},
+    None,
+])
+def test_badges_and_dashboard_accept_verified_history_with_null_quest_data(quest):
+    from engine.achievements import badge_state
+
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"status": "verified", "quest": quest, "xp": 20}
+    tiles = {row["id"]: row for group in badge_state(state).values() if isinstance(group, list) for row in group}
+    assert tiles["trailhead"]["earned"] is True
+    assert tiles["connect"]["earned"] is False
+    assert "Connect" in render(state)
+
+
+def test_badges_connect_only_from_verified_connect_target_evidence():
+    from engine.achievements import badge_state
+
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"status": "verified", "quest": {"type": "join-conversation", "target": {"source": "connect"}}}
+    tiles = {row["id"]: row for group in badge_state(state).values() if isinstance(group, list) for row in group}
+    assert tiles["connect"]["earned"] is True
+    state["daily"][day]["quest"]["target"] = None
+    tiles = {row["id"]: row for group in badge_state(state).values() if isinstance(group, list) for row in group}
+    assert tiles["connect"]["earned"] is False
+
+
+def test_verified_fallback_with_null_target_still_awards_xp_and_trailhead():
+    from engine.progress import _complete
+
+    state = new_state("@sample", 80, "manual", goal=125)
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {
+        "status": "assigned",
+        "quest": {"type": "answer-question", "target": None},
+    }
+    _complete(state, day, "verified")
+    assert state["daily"][day]["xp"] == 20
+    assert state["xp"] == 20
+    assert "trailhead" in state["badges"]
+    assert "connect" not in state["badges"]
+
+
+def test_dashboard_writer_copies_only_changed_relative_assets_and_has_fallbacks(tmp_path):
+    from engine.dashboard import write
+
+    state = new_state("@sample", 80, "manual", goal=125)
+    output = tmp_path / "x-quest" / "dashboard.html"
+    write(state, output)
+    page = output.read_text()
+    assets = output.parent / "assets"
+    assert len(page.encode()) <= 30 * 1024
+    assert "data:" not in page
+    assert (assets / "backgrounds/knight-map.webp").is_file()
+    assert (assets / "badges/trailhead.webp").is_file()
+    assert (assets / "levels/knight/level-1.webp").is_file()
+    css = (output.parent / "dashboard.css").read_text()
+    app = (output.parent / "dashboard.js").read_text()
+    assert not re.search(r"url\(\s*['\"]?https?://", css)
+    assert re.search(r"url\(['\"]?backgrounds/[^)]+\.webp", css)
+    assert "image.onerror" in app and "icon.remove()" in app
+    assert ".mission-card" in css and "background:" in css
+    for path in assets.rglob("*.webp"):
+        assert path.stat().st_size <= 40 * 1024
+    assert sum(path.stat().st_size for path in assets.rglob("*.webp")) <= 150 * 1024
+    # Page references and CSS image paths are relative, not network requests.
+    external = re.findall(r"https?://[^\"'` )]+", page + css + app)
+    assert external
+    assert all(url.startswith("https://x.com/i/web/status/") or url.startswith("http://www.w3.org/2000/svg") for url in external)
+    mtimes = {p: p.stat().st_mtime_ns for p in assets.rglob("*") if p.is_file()}
+    write(state, output)
+    assert mtimes == {p: p.stat().st_mtime_ns for p in assets.rglob("*") if p.is_file()}
+    # Removing image files leaves CSS color/panel and JS onerror fallbacks.
+    for path in assets.rglob("*.webp"):
+        path.unlink()
+    assert output.is_file() and ".mission-card" in css and "image.onerror" in app
+
+
+def test_demo_cli_writes_dashboard_and_state_without_null_target_crash(tmp_path, capsys):
+    destination = tmp_path / "demo"
+    assert invoke("demo", "--out", str(destination)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["synthetic"] is True
+    assert (destination / "dashboard.html").is_file()
+    assert (destination / "game-state.json").is_file()
+    assert (destination / "assets" / "badges" / "trailhead.webp").is_file()
+    assert len((destination / "dashboard.html").read_bytes()) <= 30 * 1024
+    assert invoke("status", "--state", str(destination / "game-state.json")) == 0
+    capsys.readouterr()
+    assert invoke("badges", "--state", str(destination / "game-state.json")) == 0
+    capsys.readouterr()
+    dashboard_path = destination / "dashboard.html"
+    assert invoke("dashboard", "--state", str(destination / "game-state.json"), "--out", str(dashboard_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert Path(result["path"]) == dashboard_path
+
+
+def test_dashboard_stdout_redirect_workflow_keeps_page_and_assets_out_of_cli_context(tmp_path, monkeypatch, capsys):
+    state_path_value = tmp_path / "demo" / "game-state.json"
+    state_path_value.parent.mkdir()
+    save(new_state("@sample", 80, "manual", goal=125), state_path_value)
+    monkeypatch.chdir(tmp_path)
+    assert invoke("dashboard", "--state", str(state_path_value)) == 0
+    page = capsys.readouterr().out
+    (tmp_path / "dashboard.html").write_text(page)
+    assert page.startswith("<!doctype html>")
+    assert (tmp_path / "assets" / "badges" / "trailhead.webp").is_file()
+    assert (tmp_path / "dashboard.css").is_file() and (tmp_path / "dashboard.js").is_file()
+    assert len(page.encode()) <= 30 * 1024
+
+
 def test_dashboard_escapes_player_content_and_uses_private_local_assets():
     state = new_state("@safe", 80, "manual", goal=125, topics=["AI"])
     state["player"]["handle"] = "</script><img src=x>"
@@ -1213,7 +1334,7 @@ def test_dashboard_escapes_player_content_and_uses_private_local_assets():
     assert "</script><script>alert(1)</script>" not in page
     assert not re.search(r'<img[^>]+src="https?://', page)
     assert not re.search(r'url\(\s*["\']?https?://', page)
-    assert "data:image/png;base64," in page
+    assert "data:" not in page
 
 
 def test_borrowed_art_inventory_and_assets_are_integrity_checked():
@@ -1231,6 +1352,11 @@ def test_borrowed_art_inventory_and_assets_are_integrity_checked():
         assert artifact.is_file()
         assert hashlib.sha256(artifact.read_bytes()).hexdigest() == item["packagedSha256"]
         assert "composition preserved" in item["derivative"]
+        webp = root / item["dashboardWebpPath"]
+        assert webp.is_file()
+        assert webp.read_bytes()[:4] == b"RIFF" and webp.read_bytes()[8:12] == b"WEBP"
+        assert hashlib.sha256(webp.read_bytes()).hexdigest() == item["dashboardWebpSha256"]
+        assert webp.stat().st_size == item["dashboardWebpBytes"] <= 40 * 1024
     assert listed == {str(path.relative_to(root)) for path in root.rglob("*.png")}
 
 
@@ -1668,9 +1794,7 @@ def test_docs_commands_parse_and_dashboard_packaged_under_limit(tmp_path):
         if re.search(r"\b(?:N|PATH|FILE|HANDLE|TYPE|MESSAGE)\b", command):
             continue
         cli.parser().parse_args(shlex.split(command)[1:])
-    assert (
-        len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 600 * 1024
-    )
+    assert len(render(new_state("@sample", 80, "manual", goal=125)).encode()) < 30 * 1024
     images = list((ROOT / "docs/images").glob("*.png"))
     assert len(images) == 3
     from PIL import Image

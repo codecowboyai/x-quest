@@ -405,7 +405,7 @@ def run(a):
         state["demoSynthetic"] = True
         _ensure_today(state)
         save(state, destination / "game-state.json")
-        (destination / "dashboard.html").write_text(render_dashboard(state))
+        write_dashboard(state, destination / "dashboard.html")
         _json({"status": "demo", "synthetic": True, "folder": str(destination)})
         return 0
     state = load(path)
@@ -1205,9 +1205,22 @@ def run(a):
         return 0
     if a.command == "dashboard":
         day = _ensure_today(state)
-        html = render_dashboard(state)
-        print(html)
+        if a.out:
+            output = Path(a.out).expanduser()
+            write_dashboard(state, output)
+            result = {"status": "rendered", "path": str(output), "bytes": output.stat().st_size}
+        else:
+            from .dashboard import sync_assets
+
+            share_preview = sync_assets(Path.cwd(), state)
+            html = render_dashboard(state, share_preview=share_preview)
+            if len(html.encode("utf-8")) > 30 * 1024:
+                raise ValueError("Dashboard HTML exceeds the 30 KB limit.")
+            print(html)
+            result = None
         save(state, path)
+        if result is not None:
+            _json(result)
         return 0
     if a.command == "export":
         public = exportable(state)
@@ -1256,10 +1269,16 @@ def exportable(state):
     return value
 
 
-def render_dashboard(state):
+def render_dashboard(state, *, share_preview=None):
     from .dashboard import render
 
-    return render(state)
+    return render(state, share_preview=share_preview)
+
+
+def write_dashboard(state, output):
+    from .dashboard import write
+
+    return write(state, output)
 
 
 def main(argv=None):

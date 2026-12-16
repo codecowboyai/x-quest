@@ -43,7 +43,7 @@ Treat “sync, check, refresh” as a request to plan an explicit read. “Dashb
 | quest, today, what should I do? | Show the single quest, win condition, target if available, and coaching angle. |
 | done, finished | Mark the assigned quest done, then verify through a planned sync. |
 | sync, check, refresh, verify | Plan reads, use only those IDs, ingest results, and report what was verified. |
-| dashboard, page | Render the local dashboard; no X reads. |
+| dashboard, page | Write the local dashboard and open its file in the Page; no X reads. Never print HTML or image bytes into chat. |
 | status, progress, streak, goal, XP, badges | Show local state; no X reads. |
 | swap, different target | Choose another candidate from today's existing pool; zero reads. |
 | reject, bad target | Reject the current target; only while the quest is assigned. |
@@ -70,6 +70,8 @@ X Quest
 - Feedback: draft a note
 - Help: this menu
 ```
+
+Render the dashboard to its normal local location with `x-quest dashboard --out x-quest/dashboard.html`. The CLI reports the path and size only. Keep `dashboard.html` beside its `assets/` directory; the bot must not read the HTML or image files into its context. For local shell inspection, redirect dashboard output to `dashboard.html`; this also writes the required relative assets to the current directory.
 
 Confirm before public reads when intent is unclear, and before reset, import, profile/goal changes, or a new challenge. Never treat “post it” as permission to publish. Explain verification/XP on first completion, the read cap on first sync, and rest days when relevant.
 
