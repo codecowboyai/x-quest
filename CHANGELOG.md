@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.5
+
+- Recover and verify the player ID from a matching post URL or confirmed profile read; explain when identity is still unknown.
+- Exclude onboarding reads from the four-read verification reserve.
+- Use packaged badge artwork on daily share cards, choosing an earned badge or Trailhead.
+
+
 ## v0.8.4
 
 - Put the welcome card before onboarding reads, account setup, and the Day 1 quest; count onboarding reads accurately.

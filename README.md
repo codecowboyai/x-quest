@@ -83,7 +83,7 @@ All cards below are synthetic samples, not player results.
 
 ![Synthetic quest card: reply to an AI workflow question](docs/images/quest-chat.png)
 
-![Synthetic daily card: verified Squire, 20 XP, one-day streak, 80 of 100 followers](docs/images/daily-check-in.png)
+![Synthetic daily card: self-reported Knight, 10 XP, seven-day streak, 82 of 120 followers, Steady Hand badge](docs/images/daily-check-in.png)
 
 ![Synthetic weekly card: one quest, one-day streak, followers unchecked, Squire rank](docs/images/weekly-trophy.png)
 

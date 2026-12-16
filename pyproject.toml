@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-quest"
-version = "0.8.4"
+version = "0.8.5"
 description = "X Quest is a 30-day public challenge companion for small X accounts."
 readme = "README.md"
 requires-python = ">=3.11"

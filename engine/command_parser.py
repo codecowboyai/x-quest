@@ -68,6 +68,8 @@ def parser():
     ing.add_argument("--file", required=True)
     ing.add_argument("--followers", type=int)
     ing.add_argument("--observed-at")
+    ing.add_argument("--player-id")
+    ing.add_argument("--player-handle")
     sync = subs.add_parser("sync")
     sync.add_argument("--read-cap", type=int)
     sync.add_argument("--authors", action="store_true", help="plan an author discovery read")

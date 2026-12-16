@@ -2724,3 +2724,111 @@ def test_target_post_verification_checks_author_type_and_topic(tmp_path, capsys,
     capsys.readouterr()
     current = load(state_path(tmp_path))
     assert (current["daily"][day]["status"] == "verified") is verified
+
+
+def test_onboarding_reads_do_not_consume_verification_reserve(tmp_path, capsys):
+    path = state_path(tmp_path)
+    assert invoke("start", "--handle", "@sample", "--followers", "80",
+        "--baseline-source", "public", "--timezone", "UTC", "--topics", "AI",
+        "--minutes", "15", "--goal", "125", "--onboarding-reads", "2", "--state", path) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["remaining"]["used"] == 2
+    assert result["remaining"]["verificationReserveRemaining"] == 4
+    state = load(path)
+    today = cli._day(state)
+    assert state["readUsage"][today]["kinds"]["onboarding"] == 1
+    assert all(row["kind"] == "onboarding" for row in state["readLedger"] if row["readId"].startswith("onboarding-"))
+    legacy = new_state("@legacy", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    legacy_day = cli._day(legacy)
+    legacy["readLedger"].append({"date": legacy_day, "planId": "onboarding", "readId": "old-topic-read", "kind": "posts", "purpose": "onboarding topics", "usedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")})
+    legacy["readUsage"][legacy_day] = {"used": 1, "kinds": {"posts": 1}}
+    assert cli.read_budget(legacy, legacy_day)["verificationReserveRemaining"] == 4
+
+
+def test_targeted_post_without_start_player_id_verifies_using_matching_handle(tmp_path, capsys):
+    state = start(tmp_path, timezone="UTC")
+    assert state["player"]["playerId"] is None
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    quest["selectedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    state["daily"][day]["questType"] = "original-idea"
+    save(state, state_path(tmp_path))
+    capsys.readouterr()
+    assert invoke("quest", "done", "--post-url", "https://x.com/sample/status/223344", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    source = tmp_path / "matching-post.json"
+    source.write_text(json.dumps([{
+        "id": "223344", "author_id": "sample-user-id",
+        "created_at": (datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "text": "An AI lesson from this week", "referenced_tweets": [],
+    }]))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-target-post", "--file", str(source), "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    saved = load(state_path(tmp_path))
+    assert result["verified"] == ["223344"]
+    assert saved["player"]["playerId"] == "sample-user-id"
+    assert saved["daily"][day]["xp"] == 20
+
+
+def test_targeted_post_without_confirmable_handle_returns_player_id_unknown(tmp_path, capsys):
+    state = start(tmp_path, timezone="UTC")
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    quest["selectedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    save(state, state_path(tmp_path))
+    capsys.readouterr()
+    assert invoke("quest", "done", "--post-url", "https://x.com/i/status/223344", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    source = tmp_path / "matching-post-no-handle.json"
+    source.write_text(json.dumps([{
+        "id": "223344", "author_id": "some-user-id",
+        "created_at": (datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "text": "An AI lesson from this week", "referenced_tweets": [],
+    }]))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-target-post", "--file", str(source), "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["reason"] == "playerIdUnknown"
+    assert load(state_path(tmp_path))["daily"][day]["status"] == "done-pending"
+
+
+def test_daily_share_uses_earned_badge_art_or_trailhead(tmp_path):
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    day = state["challenge"]["startedOn"]
+    state["daily"][day] = {"date": day, "status": "verified", "quest": {"title": "A useful quest"}, "xp": 20}
+    daily = draft(state, "daily", day)
+    assert daily["badgeArtId"] == "trailhead"
+    state["badges"] = ["trailhead", "back-for-more"]
+    state["badgeEarned"] = {"trailhead": day, "back-for-more": day}
+    earned_daily = draft(state, "daily", day)
+    assert earned_daily["badgeArtId"] == "back-for-more"
+    output = tmp_path / "daily.png"
+    render_card(earned_daily, output, "daily")
+    from PIL import Image
+    with Image.open(output) as image:
+        assert image.size == (1200, 675)
+
+
+def test_planned_profile_read_can_confirm_player_id(tmp_path, capsys):
+    state = start(tmp_path, timezone="UTC")
+    capsys.readouterr()
+    assert state["player"]["playerId"] is None
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    profile_read = next(item for item in plan["reads"] if item["kind"] == "profile")
+    source = tmp_path / "empty-observations.json"
+    source.write_text("[]")
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", profile_read["readId"],
+        "--file", str(source), "--player-id", "confirmed-id", "--player-handle", "@sample",
+        "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    saved = load(state_path(tmp_path))
+    assert saved["player"]["playerId"] == "confirmed-id"
+    assert saved["player"]["playerIdKnown"] is True

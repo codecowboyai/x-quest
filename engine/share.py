@@ -130,6 +130,7 @@ def draft(state, kind, day, event=None):
             )
         text = _fit(" · ".join(parts), tags)
         xp_alt = f"{xp} XP" if xp is not None else "no XP" if xp_fact == 0 else "XP pending" if status == "done-pending" else "XP unknown"
+        badge_art_id, badge_name = _daily_badge_art(state)
         allowed = (
             any(f.get("name") == "followersChange" and f.get("value") for f in facts)
             or streak in {3, 7, 14, 21, 30}
@@ -148,6 +149,8 @@ def draft(state, kind, day, event=None):
             "goal": goal,
             "level": state.get("level", 1),
             "rank": _rank(state),
+            "badgeArtId": badge_art_id,
+            "badgeName": badge_name,
             "alt": f"X Quest Day {state['challenge']['day']}/30: {status_text}; rank {_rank(state)}; {xp_alt}; streak {state['streak'].get('current', 0)}; followers {followers if followers is not None else 'not checked'} of {goal}.",
             "imagePath": None,
             "hashtags": tags,
@@ -391,6 +394,23 @@ def _rank(state):
     return title(state["level"])
 
 
+def _daily_badge_art(state):
+    """Use the latest earned badge, or Trailhead before the first unlock."""
+    from .achievements import ALIASES, EXTRA_ART, definitions
+
+    dates = state.get("badgeEarned") or {}
+    badge_order = list(state.get("badges") or [])
+    earned = set(badge_order) | set(dates)
+    order = {badge: index for index, badge in enumerate(badge_order)}
+    latest = sorted(earned, key=lambda badge: (str(dates.get(badge) or ""), order.get(badge, -1), badge))
+    for badge in reversed(latest):
+        canonical = ALIASES.get(badge, badge)
+        definition = definitions().get(canonical)
+        if definition:
+            return EXTRA_ART.get(canonical, canonical), definition["name"]
+    return "trailhead", "Trailhead"
+
+
 @lru_cache(maxsize=64)
 def _font(kind, size):
     from PIL import ImageFont
@@ -532,6 +552,17 @@ def render_card(data, out, kind):
     )
     if is_start:
         art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "badges", "trailhead.png"))).convert("RGBA")
+        art = _hero_art(art)
+        image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
+    elif kind == "daily":
+        badge_id = data.get("badgeArtId") or "trailhead"
+        meme_badges = {"certified-yapper", "ghost-busted", "main-character-briefly", "mom-liked-it", "they-replied", "touched-grass"}
+        art_folder = "meme" if badge_id in meme_badges else None
+        parts = ("graphics", "share-cards", "badges", *((art_folder,) if art_folder else ()), str(badge_id) + ".png")
+        try:
+            art = Image.open(BytesIO(read_bytes(*parts))).convert("RGBA")
+        except (FileNotFoundError, OSError):
+            art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "badges", "trailhead.png"))).convert("RGBA")
         art = _hero_art(art)
         image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     elif quest_style:

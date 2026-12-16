@@ -489,12 +489,12 @@ def run(a):
         extra_reads = a.onboarding_reads - (1 if a.baseline_source == "public" and a.onboarding_reads else 0)
         for index in range(extra_reads):
             state["readLedger"].append({"date": _day(state), "planId": "onboarding",
-                "readId": f"onboarding-{index + 1}", "kind": "posts",
+                "readId": f"onboarding-{index + 1}", "kind": "onboarding",
                 "purpose": "topic evidence during onboarding", "usedAt": now_utc()})
         if extra_reads:
             usage = state.setdefault("readUsage", {}).setdefault(_day(state), {"used": 0, "kinds": {}})
             usage["used"] += extra_reads
-            usage["kinds"]["posts"] = usage["kinds"].get("posts", 0) + extra_reads
+            usage["kinds"]["onboarding"] = usage["kinds"].get("onboarding", 0) + extra_reads
         day = _ensure_today(state)
         save(state, path)
         _json(
@@ -844,10 +844,14 @@ def run(a):
                 raise ValueError("Only an assigned quest can be marked done.")
             quest["status"] = "done-pending"
             if a.post_url:
-                match = re.fullmatch(r"https://(?:www\.)?x\.com/(?:i/(?:web/)?status/|[^/]+/status/)(\d+)(?:\?.*)?", a.post_url.strip())
+                match = re.fullmatch(
+                    r"https://(?:www\.)?x\.com/(?:i/(?:web/)?status/(\d+)|([A-Za-z0-9_]{1,40})/status/(\d+))(?:\?.*)?",
+                    a.post_url.strip(),
+                )
                 if not match:
                     raise ValueError("Post URL must be an X status link.")
-                quest["verificationPostId"] = match.group(1)
+                quest["verificationPostId"] = match.group(1) or match.group(3)
+                quest["verificationPostHandle"] = "@" + match.group(2) if match.group(2) else None
             state["daily"][day]["status"] = "done-pending"
             state["daily"][day]["completedAt"] = now_utc()
             if a.self_reported:
@@ -1159,6 +1163,20 @@ def run(a):
             )
         if a.followers is not None and "profile" not in kinds:
             raise ValueError("Follower snapshots require a planned profile read.")
+        if a.player_id is not None or a.player_handle is not None:
+            if not a.player_id or not a.player_handle:
+                raise ValueError("Pass both --player-id and --player-handle to confirm the account identity.")
+            stored_handle = str(state["player"].get("handle") or "").lstrip("@").casefold()
+            confirmed_handle = str(a.player_handle).strip().lstrip("@").casefold()
+            if not confirmed_handle or confirmed_handle != stored_handle:
+                raise ValueError("The confirmed player handle does not match this X Quest profile.")
+            if not kinds.intersection({"profile", "post", "posts"}):
+                raise ValueError("Account identity must come from a planned profile or post read.")
+            existing_id = state["player"].get("playerId")
+            if existing_id and str(existing_id) != str(a.player_id):
+                raise ValueError("The confirmed player ID conflicts with the saved profile ID.")
+            state["player"]["playerId"] = str(a.player_id)
+            state["player"]["playerIdKnown"] = True
         day = _day(state)
         if a.followers is not None:
             if a.followers < 0:
@@ -1183,6 +1201,7 @@ def run(a):
             if a.followers >= state["player"]["goal"]:
                 _new_badge(state, "goal-reached", local)
         verified = []
+        verification_reason = None
         state["lastSync"] = now_utc()
         for item in sorted(accepted, key=lambda row: row["isReplyByOther"]):
             when = (
@@ -1193,6 +1212,18 @@ def run(a):
             )
             row = state["daily"].get(when)
             quest = (row or {}).get("quest")
+            if quest and quest.get("verificationPostId") == item.get("postId") and not state["player"].get("playerId"):
+                expected_handle = str(quest.get("verificationPostHandle") or "").lstrip("@").casefold()
+                stored_handle = str(state["player"].get("handle") or "").lstrip("@").casefold()
+                if expected_handle and expected_handle == stored_handle and item.get("authorId"):
+                    state["player"]["playerId"] = str(item["authorId"])
+                    state["player"]["playerIdKnown"] = True
+                else:
+                    verification_reason = "playerIdUnknown"
+                    row["verificationReason"] = verification_reason
+            elif quest and quest.get("verificationPostId") == item.get("postId") and str(item.get("authorId")) != str(state["player"].get("playerId")):
+                verification_reason = "playerIdMismatch"
+                row["verificationReason"] = verification_reason
             if (
                 item["type"] in {"original", "reply"}
                 and not item["isReplyByOther"]
@@ -1272,6 +1303,7 @@ def run(a):
                 if not row.get("xpAwarded"):
                     row["status"] = "verified"
                     row["quest"]["status"] = "verified"
+                    row.pop("verificationReason", None)
                     row["verifiedAt"] = now_utc()
                     if not target:
                         row["verificationNote"] = "verified (no target)"
@@ -1292,10 +1324,12 @@ def run(a):
                     "status": "ingested",
                     "verified": verified,
                     "snapshot": {"followers": a.followers, "observedAt": observed},
+                    **({"reason": verification_reason} if verification_reason else {}),
                 }
             )
         else:
-            _json({"status": "ingested", "verified": verified})
+            _json({"status": "ingested", "verified": verified,
+                   **({"reason": verification_reason} if verification_reason else {})})
         _update_streak(state, day)
         save(state, path)
         return 0
