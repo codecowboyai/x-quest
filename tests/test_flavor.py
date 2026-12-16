@@ -168,6 +168,8 @@ def test_start_asks_five_flavor_questions_one_at_a_time(tmp_path, monkeypatch, c
         assert prompt.lower() in output.lower()
     flavor = load_state(path)["settings"]["flavor"]
     assert flavor == {"tone": "fun", "frequency": "daily", "events": ["all"], "quietHours": "22:00-08:00", "easterEggs": False}
+    assert load_state(path)["player"]["theme"] == "knight"
+    assert len(json.loads(output.split("\n",1)[1])["modePreviewCards"]) == 3
 
 
 def test_cli_missions_decorates_real_event_once_and_dashboard_receives_flavor(tmp_path, capsys):

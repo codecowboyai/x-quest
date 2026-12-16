@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["version", "modes"],
+  "properties": {
+    "version": {"const": 1},
+    "modes": {
+      "type": "object",
+      "required": ["knight", "pirate", "meme"],
+      "properties": {
+        "knight": {"$ref": "#/$defs/mode"},
+        "pirate": {"$ref": "#/$defs/mode"},
+        "meme": {"$ref": "#/$defs/mode"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "mode": {
+      "type": "object",
+      "required": ["displayName", "awards"],
+      "properties": {
+        "displayName": {"type": "string", "minLength": 1},
+        "awards": {"type": "object", "additionalProperties": {"type": "string"}},
+        "bosses": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["name", "taunt"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "taunt": {"type": "string", "minLength": 1, "maxLength": 100}
+            },
+            "additionalProperties": false
+          }
+        },
+        "extraAwards": {"type": "object"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -351,7 +351,7 @@ def test_schema_v3_migrates_to_v4_preserving_progress_and_adding_flavor_defaults
     old.pop("lastCliError")
     path.write_text(json.dumps(old))
     migrated = migrate_file(path)
-    assert migrated["schemaVersion"] == 4 and migrated["gameVersion"] == "0.4.0"
+    assert migrated["schemaVersion"] == 4 and migrated["gameVersion"] == "0.5.0"
     assert migrated["xp"] == 180 and migrated["level"] == 3 and migrated["boss"]["id"] == "saved-boss"
     assert migrated["feedback"] == [] and migrated["lastCliError"] is None
     assert migrated["settings"]["flavor"]["tone"] == "mixed" and migrated["flavor"]["recent"] == []
@@ -497,7 +497,7 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
     assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.4.0/graphics/assets/badges/trailhead.png" in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.5.0/graphics/assets/badges/knight/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 
@@ -511,7 +511,7 @@ def test_feedback_builds_all_types_with_encoded_links_and_no_recipient_when_unse
     for category in ("bug", "feature", "idea", "art", "other"):
         result = feedback.build_feedback(state, category, text)
         assert result["message"].startswith(f"[X Quest feedback] {category.upper()}\n{text}\n—\n")
-        assert result["message"].endswith("version: v0.4.0 · mode: knight · schema: v4")
+        assert result["message"].endswith("version: v0.5.0 · mode: knight · schema: v4")
         assert result["chars"] == len(result["message"]) <= cfg["maxLength"]
         assert "dmLink" not in result
         issue = parse_qs(urlsplit(result["issueLink"]).query)

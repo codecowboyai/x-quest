@@ -72,7 +72,8 @@
         "theme": {
           "enum": [
             "knight",
-            "pirate"
+            "pirate",
+            "meme"
           ]
         },
         "timeZone": {
@@ -102,30 +103,116 @@
       "type": "integer",
       "minimum": 0
     },
-    "level": {"type": "integer", "minimum": 1},
+    "level": {
+      "type": "integer",
+      "minimum": 1
+    },
     "settings": {
       "type": "object",
-      "required": ["flavor"],
+      "required": [
+        "flavor"
+      ],
       "properties": {
         "flavor": {
           "type": "object",
-          "required": ["tone", "frequency", "events", "quietHours", "easterEggs"],
+          "required": [
+            "tone",
+            "frequency",
+            "events",
+            "quietHours",
+            "easterEggs"
+          ],
           "properties": {
-            "tone": {"enum": ["fun", "motivational", "mixed", "off"]},
-            "frequency": {"enum": ["every_event", "daily", "milestones_only"]},
-            "events": {"type": "array", "uniqueItems": true, "items": {"enum": ["all", "morning_missions", "streak_at_risk", "streak_broken", "quiet_day", "boss_appears", "boss_half_hp", "boss_lost", "boss_won", "level_up", "reply_back_big", "follower_milestone", "goal_reached", "streak_7"]}},
-            "quietHours": {"type": ["string", "null"], "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$"},
-            "easterEggs": {"type": "boolean"}
+            "tone": {
+              "enum": [
+                "fun",
+                "motivational",
+                "meme",
+                "mixed",
+                "off"
+              ]
+            },
+            "frequency": {
+              "enum": [
+                "every_event",
+                "daily",
+                "milestones_only"
+              ]
+            },
+            "events": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "all",
+                  "morning_missions",
+                  "streak_at_risk",
+                  "streak_broken",
+                  "quiet_day",
+                  "boss_appears",
+                  "boss_half_hp",
+                  "boss_lost",
+                  "boss_won",
+                  "level_up",
+                  "reply_back_big",
+                  "follower_milestone",
+                  "goal_reached",
+                  "streak_7"
+                ]
+              }
+            },
+            "quietHours": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            "easterEggs": {
+              "type": "boolean"
+            }
           }
         }
       }
     },
     "flavor": {
       "type": "object",
-      "required": ["recent", "dailyCounts"],
+      "required": [
+        "recent",
+        "dailyCounts"
+      ],
       "properties": {
-        "recent": {"type": "array", "maxItems": 50, "items": {"type": "object", "required": ["id", "event", "date"], "properties": {"id": {"type": "string"}, "event": {"type": "string"}, "date": {"type": "string", "format": "date"}}}},
-        "dailyCounts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+        "recent": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "event",
+              "date"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "event": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          }
+        },
+        "dailyCounts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       }
     },
     "feedback": {
@@ -133,31 +220,129 @@
       "maxItems": 500,
       "items": {
         "type": "object",
-        "required": ["id", "type", "createdOn", "chars", "channel", "status"],
+        "required": [
+          "id",
+          "type",
+          "createdOn",
+          "chars",
+          "channel",
+          "status"
+        ],
         "properties": {
-          "id": {"type": "string", "pattern": "^[a-f0-9]{16}$"},
-          "type": {"enum": ["bug", "feature", "idea", "art", "other"]},
-          "createdOn": {"type": "string", "format": "date"},
-          "chars": {"type": "integer", "minimum": 1, "maximum": 1000},
-          "channel": {"enum": ["dm", "issue", "copy"]},
-          "status": {"const": "drafted"},
-          "preview": {"type": "string", "maxLength": 80}
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{16}$"
+          },
+          "type": {
+            "enum": [
+              "bug",
+              "feature",
+              "idea",
+              "art",
+              "other"
+            ]
+          },
+          "createdOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "channel": {
+            "enum": [
+              "dm",
+              "issue",
+              "copy"
+            ]
+          },
+          "status": {
+            "const": "drafted"
+          },
+          "preview": {
+            "type": "string",
+            "maxLength": 80
+          }
         }
       }
     },
     "lastCliError": {
-      "type": ["object", "null"],
-      "required": ["class", "message"],
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "class",
+        "message"
+      ],
       "properties": {
-        "class": {"type": "string", "maxLength": 80},
-        "message": {"type": "string", "maxLength": 300}
+        "class": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        }
       }
     },
-    "boss": {"type": ["object", "null"], "required": ["id", "startedOn", "endsOn", "hp", "maxHp", "damageLog", "status", "attempts"], "properties": {
-      "id": {"type": "string"}, "startedOn": {"type": "string", "format": "date"}, "endsOn": {"type": "string", "format": "date"},
-      "hp": {"type": "integer", "minimum": 0}, "maxHp": {"type": "integer", "minimum": 1}, "damageLog": {"type": "array", "items": {"type": "object"}},
-      "status": {"enum": ["active", "won", "lost", "unavailable"]}, "attempts": {"type": "integer", "minimum": 1}
-    }},
+    "boss": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "id",
+        "startedOn",
+        "endsOn",
+        "hp",
+        "maxHp",
+        "damageLog",
+        "status",
+        "attempts"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "startedOn": {
+          "type": "string",
+          "format": "date"
+        },
+        "endsOn": {
+          "type": "string",
+          "format": "date"
+        },
+        "hp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxHp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "damageLog": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "status": {
+          "enum": [
+            "active",
+            "won",
+            "lost",
+            "unavailable"
+          ]
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "snapshots": {
       "type": "array",
       "items": {

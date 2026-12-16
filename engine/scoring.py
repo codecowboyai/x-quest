@@ -146,6 +146,7 @@ def _streak(state: dict, today: str) -> dict:
     records = state.get("dailyRecords", {})
     complete = {day for day, row in records.items() if row.get("allCoreComplete")}
     missed = {day for day, row in records.items() if row.get("status") == "missed"}
+    rest_days = {day for day, row in records.items() if row.get("restDay") is True}
     pending = {day for day, row in records.items() if row.get("status") == "pending"}
     current = 0
     cursor = date.fromisoformat(today)
@@ -156,13 +157,19 @@ def _streak(state: dict, today: str) -> dict:
         if day in missed:
             status = "broken"
             break
+        if day in rest_days:
+            if day == today:
+                status = "rested"
+            saw_day = True
+            cursor -= timedelta(days=1)
+            continue
         if day in pending:
             status = "pending"
             saw_day = True
         elif day in complete:
             current += 1
             saw_day = True
-            if status != "pending":
+            if status not in {"pending", "rested"}:
                 status = "verified"
         elif not saw_day and day == today:
             status = "open"
@@ -177,6 +184,12 @@ def _streak(state: dict, today: str) -> dict:
 
 def finalize_day(state: dict, day: str) -> dict:
     record = state.get("dailyRecords", {}).get(day)
+    if record and record.get("restDay") is True:
+        state["streak"] = _streak(state, day)
+        if state.get("player", {}).get("theme") == "meme" and state["streak"].get("current", 0) > 0:
+            from .achievements import unlock
+            unlock(state,"touched-grass",day)
+        return state
     if not record:
         record = _ensure_day(state, day)
         record["coverage"] = "unavailable"
@@ -259,6 +272,9 @@ def score_observation(state: dict, observation: dict, *, force: bool = False) ->
     for outcome in observation.get("conversationOutcomes", []):
         if _safe_public_url(outcome.get("threadUrl")):
             evidence_rows.append({"label": "Conversation thread", "url": outcome["threadUrl"]})
+    if observation.get("capabilities", {}).get("repliedByOthersAvailable") is True:
+        conversation_ids={str(row.get("postId")) for row in observation.get("conversationOutcomes",[]) if row.get("repliedByOther") is True and row.get("postId")}
+        record["verifiedConversationIds"]=sorted(set(record.get("verifiedConversationIds",[]))|conversation_ids)
     record["activityStats"] = {key: len(ids) for key, ids in observed_ids.items()}
     record["activityStatsCoverage"] = coverage
     record["activityItemIds"] = sorted(incoming_ids)

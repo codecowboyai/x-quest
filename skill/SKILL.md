@@ -19,11 +19,11 @@ The local Python engine consumes normalized observations, queues deduplicated op
 
 The Bot skill instructions alone do not include the Python engine. In a Grok Bot environment with an approved shell and persistent `/workspace`, install a tagged source release once. Keep game state and generated files outside the release checkout so upgrades do not erase them:
 
-**Version:** use the published `v0.4.0` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
+**Version:** use the published `v0.5.0` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
 
 ```sh
 mkdir -p /workspace/x-quest
-git clone --branch v0.4.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+git clone --branch v0.5.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
 python -m venv /workspace/x-quest/.venv
 /workspace/x-quest/.venv/bin/python -m pip install -e /workspace/x-quest/app
 mkdir -p /workspace/x-quest/output
@@ -79,9 +79,11 @@ Explain the game in two short sentences, then ask these together. Optional field
 7. Optional notifications: public replies/mentions that appear unanswered in checked threads; new posts from an approved author watchlist; or neither. Ask whether to send one digest per daytime check or hold signals for the evening report, plus quiet hours.
 8. Optional follower milestone and target date.
 
+During `start X Quest`, first run `start` without a theme so it creates one sample quest card for each mode at `/workspace/x-quest/output/onboarding/`. Show all three images, then ask: “Which look do you want: Knight (neon RPG), Pirate (treasure map), or Chronically Online (comic meme art)?” Save the choice with `settings --theme knight|pirate|meme`. The preview does not change game state.
+
 During `start X Quest`, ask these five flavor questions in plain words, one at a time. Use the defaults shown and do not combine them into one prompt:
 
-1. “Which style would you enjoy: funny, motivational, a mix, or no flavor lines?” Default: mixed.
+1. “Which style would you enjoy: funny, motivational, the Chronically Online voice, a mix, or no flavor lines?” Default: mixed.
 2. “How often should a line appear: each eligible event, at most once a day, or only for milestones?” Default: at most once a day.
 3. “Which events may carry a line: all of them, or a comma-separated list?” Default: all.
 4. “Would you like quiet hours in your time zone? Give a range such as 22:00-08:00, or say none.” Default: none.
@@ -133,14 +135,16 @@ One activity item can score at most one mission. Never revoke finalized awards o
 - `feedback --type bug|feature|idea|art|other --text "..."`: validate and save a local draft, then show its message and sharing links; it never sends anything.
 - `feedback --list`: list locally saved feedback drafts.
 - `flavor --preview [--event EVENT]`: preview up to three lines from the validated pool without consuming the daily allowance.
-- `render boss-encounter|boss-progress|boss-victory|map`: create a local card under `/workspace/x-quest/output/`; these commands are drafts only and never publish to X.
+- `render quest|report|post|share|boss-encounter|boss-progress|boss-victory|boss-lost|level-up|streak|feedback-thanks|map`: create a local card under `/workspace/x-quest/output/`; these commands are drafts only and never publish to X. `report` attaches a level-up card on a verified unlock day.
+- `render gallery`: create `/workspace/x-quest/output/gallery/contact-sheet.png` with every card in each mode.
+- `rest-day [--date YYYY-MM-DD]`: mark a planned rest day for today or within six days. At most one rest day is allowed in any seven-day period; it preserves the streak and awards no XP.
 - `X Quest` or `start`: initialize or resume.
 - `status`: show level, XP, streak state, latest follower snapshot with observation time, descriptive daily activity counts with coverage, sync freshness, read use/remaining budget, schedule, notification preferences, approved-watchlist count, pending alerts, and deferred operations.
 - `sync` or `refresh`: perform one requested public account refresh or opted-in signal check only when supported, outside cooldown/quiet hours, and within the reserved budget; otherwise explain what was deferred and keep the last verified snapshot.
 - `ingest`: validate one normalized observation against the shipped schema, then score it through the engine; never hand-edit `game-state.json`.
 - `missions`: show current quests, win conditions, XP, verification state, and evidence.
 - `report [date]`: summarize saved observations, verified quest outcomes, available daily activity counts, and evidence links; refresh only when explicitly requested and within budget.
-- `settings`: change strategy, pace, theme, goals, sync times, daytime checks, notification switches, notification quiet hours, and flavor tone/frequency/events/quiet hours/easter eggs without resetting progress. “Change my notification style” maps here.
+- `settings`: change strategy, pace, theme (knight, pirate, meme), goals, sync times, daytime checks, notification switches, notification quiet hours, and flavor tone/frequency/events/quiet hours/easter eggs without resetting progress. “Change my notification style” maps here.
 - `watchlist`: review, add, remove, or pause approved public authors (maximum 15).
 - `alerts`: review or change public-reply and author-post notification preferences.
 - `share [badge]`: render a downloadable image and optional draft; never publish it.

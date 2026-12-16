@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from graphics.render_card import _boss_portrait, _emoji_font, _font, _manifest, _supported_text, render_boss_encounter, render_boss_progress, render_boss_victory, render_map, render_post_alert, render_quest, render_report, render_share
+from graphics.render_card import _boss_portrait, _emoji_font, _font, _manifest, _supported_text, render_boss_encounter, render_boss_progress, render_boss_victory, render_boss_lost, render_feedback_thanks, render_level_up, render_map, render_post_alert, render_quest, render_report, render_share, render_streak
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = json.loads((ROOT / "graphics/fixtures/sample.json").read_text())
@@ -13,7 +13,7 @@ SAMPLE = json.loads((ROOT / "graphics/fixtures/sample.json").read_text())
 
 def test_card_dimensions_and_both_themes(tmp_path):
     expected = {"quest": (1080, 1350), "share": (1200, 675), "report": (1080, 1350)}
-    for theme in ("knight", "pirate"):
+    for theme in ("knight", "pirate", "meme"):
         data = json.loads(json.dumps(SAMPLE))
         data["player"]["theme"] = theme
         for kind, renderer in (("quest", render_quest), ("share", render_share), ("report", render_report)):
@@ -80,11 +80,36 @@ def test_empty_quest_lists_long_post_text_and_font_fallbacks(tmp_path):
 
 def test_boss_and_map_cards_render_at_manifest_sizes_in_both_modes(tmp_path):
     manifest=_manifest()
-    for mode in ("knight","pirate"):
+    for mode in ("knight","pirate","meme"):
         boss_data={"player":{"theme":mode,"handle":"@demo"},"boss":{"id":"silent-lurker","name":"A Very Long Silent Lurker Name That Must Wrap","hp":None,"maxHp":None,"attempts":None,"damageGuide":["—"]}}
         outputs=[render_boss_encounter(boss_data,tmp_path/f"{mode}-encounter.png"),render_boss_progress(boss_data,tmp_path/f"{mode}-progress.png"),render_boss_victory(boss_data,tmp_path/f"{mode}-victory.png"),render_map({"player":{"theme":mode},"level":3,"boss":None,"xp":320,"followers":None,"dayNumber":8},tmp_path/f"{mode}-map.png")]
         expected=[tuple(manifest["cards"][kind]["size"]) for kind in ("boss-encounter","boss-progress","boss-victory","map")]
         assert [Image.open(path).size for path in outputs]==expected
+
+
+def test_every_mode_renders_its_new_cards_and_assets(tmp_path):
+    manifest=_manifest()
+    renderers={"quest":render_quest,"share":render_share,"report":render_report,"post":render_post_alert,"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"boss-lost":render_boss_lost,"level-up":render_level_up,"streak":render_streak,"feedback-thanks":render_feedback_thanks,"map":render_map}
+    for mode in ("knight","pirate","meme"):
+        data=json.loads(json.dumps(SAMPLE)); data["player"]["theme"]=mode; data["player"]["level"]=3
+        data["boss"]={"id":"echo-chamber-golem","name":"Echo Chamber Golem","hp":30,"maxHp":60,"attempts":2,"daysLeft":3,"levelGate":3,"damageGuide":["Make a useful reply","Check verified outcomes","Choose your next quest"],"status":"active"}
+        data["flavor"]="One clear step at a time."
+        post=json.loads((ROOT/"fixtures/demo/post-alert.json").read_text()); post["player"]["theme"]=mode
+        items={"quest":data,"share":data,"report":data,"post":post,"boss-encounter":data,"boss-progress":data,"boss-victory":data,"boss-lost":data,"level-up":{"player":data["player"],"level":3,"boss":data["boss"],"nextGoal":"Complete a verified quest."},"streak":{"player":data["player"],"streak":{"current":4,"best":6}},"feedback-thanks":{"player":data["player"],"type":"idea"},"map":{"player":data["player"],"level":3,"dayNumber":9,"boss":data["boss"],"xp":240,"followers":None}}
+        for kind,renderer in renderers.items():
+            path=renderer(items[kind],tmp_path/f"{mode}-{kind}.png")
+            with Image.open(path) as image:
+                assert image.size==tuple(manifest["cards"][kind]["size"])
+        assert (ROOT/"graphics"/manifest["assets"]["backgrounds"][mode]["quest"]).is_file()
+
+
+def test_mode_text_schema_and_manifest_contrast():
+    import jsonschema
+    from graphics.contrast import manifest_text_contrasts
+    schema=json.loads((ROOT/"skill/schema/mode-text.schema.json").read_text())
+    text=json.loads((ROOT/"config/mode-text.json").read_text())
+    jsonschema.Draft202012Validator(schema).validate(text)
+    assert all(row["ratio"]>=row["minimum"] for row in manifest_text_contrasts())
 
 
 def test_boss_art_dimensions_and_missing_portrait_fallback(monkeypatch):
@@ -92,7 +117,7 @@ def test_boss_art_dimensions_and_missing_portrait_fallback(monkeypatch):
     for mode,bosses in manifest["assets"]["bosses"].items():
         for relative in bosses.values():
             with Image.open(ROOT/"graphics"/relative) as image:
-                assert image.size==(1024,1024) and image.mode=="RGBA"
+                assert image.size==(512,512) and image.mode in {"RGBA","P"}
     for relative in manifest["assets"]["badges"].values():
         if "/boss-" in relative:
             with Image.open(ROOT/"graphics"/relative) as image:

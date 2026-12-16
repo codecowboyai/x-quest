@@ -1128,6 +1128,370 @@
       "mode": "*",
       "tone": "motivational",
       "text": "You defeated {bossName} through verified progress. The next level is open."
+    },
+    {
+      "id": "mm-01-01",
+      "event": "morning_missions",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The timeline received a quest patch. No notes."
+    },
+    {
+      "id": "mm-01-02",
+      "event": "morning_missions",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Main quest energy, side quest commitment."
+    },
+    {
+      "id": "mm-01-03",
+      "event": "morning_missions",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Three tabs are open; one useful move still counts."
+    },
+    {
+      "id": "mm-01-04",
+      "event": "morning_missions",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The feed is a website, not a final boss."
+    },
+    {
+      "id": "mm-02-01",
+      "event": "streak_at_risk",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The streak is hovering near the quest board."
+    },
+    {
+      "id": "mm-02-02",
+      "event": "streak_at_risk",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A tiny quest cameo can keep the streak story going."
+    },
+    {
+      "id": "mm-02-03",
+      "event": "streak_at_risk",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The streak would like to remain in the season finale."
+    },
+    {
+      "id": "mm-02-04",
+      "event": "streak_at_risk",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "One verified move keeps the little flame on screen."
+    },
+    {
+      "id": "mm-03-01",
+      "event": "streak_broken",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The streak arc ended; the next episode is already available."
+    },
+    {
+      "id": "mm-03-02",
+      "event": "streak_broken",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Every season gets a finale. This one got a credits scene."
+    },
+    {
+      "id": "mm-03-03",
+      "event": "streak_broken",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The streak reset; the save file is still here."
+    },
+    {
+      "id": "mm-03-04",
+      "event": "streak_broken",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "New chapter unlocked: no recap quiz required."
+    },
+    {
+      "id": "mm-04-01",
+      "event": "quiet_day",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The feed was quiet. A rare patch of digital weather."
+    },
+    {
+      "id": "mm-04-02",
+      "event": "quiet_day",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "No verified activity today; the timeline took a nap."
+    },
+    {
+      "id": "mm-04-03",
+      "event": "quiet_day",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Quiet signal, no dramatic interpretation needed."
+    },
+    {
+      "id": "mm-04-04",
+      "event": "quiet_day",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The activity log is on silent mode today."
+    },
+    {
+      "id": "mm-05-01",
+      "event": "boss_appears",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A new boss entered the chat."
+    },
+    {
+      "id": "mm-05-02",
+      "event": "boss_appears",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The boss has spawned; the quest board remains calm."
+    },
+    {
+      "id": "mm-05-03",
+      "event": "boss_appears",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Fresh boss energy detected. No jump scare required."
+    },
+    {
+      "id": "mm-05-04",
+      "event": "boss_appears",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A boss appears. The soundtrack budget is zero."
+    },
+    {
+      "id": "mm-06-01",
+      "event": "boss_half_hp",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The boss bar crossed the midpoint. Respectfully, ouch."
+    },
+    {
+      "id": "mm-06-02",
+      "event": "boss_half_hp",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Halfway through the boss bar. The pixels are sweating."
+    },
+    {
+      "id": "mm-06-03",
+      "event": "boss_half_hp",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The boss has entered its mid-season plot twist."
+    },
+    {
+      "id": "mm-06-04",
+      "event": "boss_half_hp",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Health bar update: the strategy has receipts."
+    },
+    {
+      "id": "mm-07-01",
+      "event": "boss_lost",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The boss escaped to update its bio. Rematch later."
+    },
+    {
+      "id": "mm-07-02",
+      "event": "boss_lost",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The boss logged off first. Next sync, round two."
+    },
+    {
+      "id": "mm-07-03",
+      "event": "boss_lost",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "No shame: the boss had a calendar advantage."
+    },
+    {
+      "id": "mm-07-04",
+      "event": "boss_lost",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The boss escaped. The game saved your progress."
+    },
+    {
+      "id": "mm-08-01",
+      "event": "boss_won",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Boss defeated. The pixels request a tiny parade."
+    },
+    {
+      "id": "mm-08-02",
+      "event": "boss_won",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "That boss fight has left the group chat."
+    },
+    {
+      "id": "mm-08-03",
+      "event": "boss_won",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Verified victory. Dramatic confetti is optional."
+    },
+    {
+      "id": "mm-08-04",
+      "event": "boss_won",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Boss cleared; the quest log has screenshots."
+    },
+    {
+      "id": "mm-09-01",
+      "event": "level_up",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Level up. The character sheet got one new line."
+    },
+    {
+      "id": "mm-09-02",
+      "event": "level_up",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "New level unlocked. The UI is trying not to brag."
+    },
+    {
+      "id": "mm-09-03",
+      "event": "level_up",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Your XP bar did a little victory lap."
+    },
+    {
+      "id": "mm-09-04",
+      "event": "level_up",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Level gained; patch notes say “nice work.”"
+    },
+    {
+      "id": "mm-10-01",
+      "event": "reply_back_big",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A big account replied. The timeline noticed."
+    },
+    {
+      "id": "mm-10-02",
+      "event": "reply_back_big",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "That reply came with a large-audience footnote."
+    },
+    {
+      "id": "mm-10-03",
+      "event": "reply_back_big",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A verified reply-back; no fame montage included."
+    },
+    {
+      "id": "mm-10-04",
+      "event": "reply_back_big",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A notable reply landed. The numbers stay in context."
+    },
+    {
+      "id": "mm-11-01",
+      "event": "follower_milestone",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Follower milestone reached. The graph may smile briefly."
+    },
+    {
+      "id": "mm-11-02",
+      "event": "follower_milestone",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Target crossed; no victory speech required."
+    },
+    {
+      "id": "mm-11-03",
+      "event": "follower_milestone",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "The follower counter met the quest marker."
+    },
+    {
+      "id": "mm-11-04",
+      "event": "follower_milestone",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Milestone unlocked. The counter has been notified."
+    },
+    {
+      "id": "mm-12-01",
+      "event": "goal_reached",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Goal reached. Roll credits after the confetti."
+    },
+    {
+      "id": "mm-12-02",
+      "event": "goal_reached",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "A goal is complete; the next chapter is yours to pick."
+    },
+    {
+      "id": "mm-12-03",
+      "event": "goal_reached",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Quest marker cleared. The main character is still you."
+    },
+    {
+      "id": "mm-12-04",
+      "event": "goal_reached",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Goal reached. The dashboard has composed itself."
+    },
+    {
+      "id": "mm-13-01",
+      "event": "streak_7",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Seven-day streak. That is a whole week of chapters."
+    },
+    {
+      "id": "mm-13-02",
+      "event": "streak_7",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Seven days in a row; the calendar has receipts."
+    },
+    {
+      "id": "mm-13-03",
+      "event": "streak_7",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Week streak unlocked. The flame has a tiny party hat."
+    },
+    {
+      "id": "mm-13-04",
+      "event": "streak_7",
+      "mode": "meme",
+      "tone": "meme",
+      "text": "Seven-day streak: a consistent plotline."
     }
   ]
 }

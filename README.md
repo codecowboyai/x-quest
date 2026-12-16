@@ -19,7 +19,7 @@ The demo uses synthetic data and no network. It writes sample state, dashboard p
 
 ## What works locally
 
-- Four strategy profiles and three selectable paces, with independent Knight and Pirate themes.
+- Four strategy profiles and three selectable paces, with three distinct visual modes: Knight, Pirate, and Chronically Online.
 - Deterministic quest assignment, evidence checks, XP, levels, six badge rules, and idempotent award ledgers.
 - An auditable read planner with soft and hard app-level budgets, cooldown state, and schema-validated `ingest` for normalized observations. It does not call X or Grok.
 - Atomic local state persistence, JSON schema contracts, a responsive dashboard with timestamped follower counts, descriptive daily activity stats and evidence links, opt-in sync/alert preferences with a bounded public author watchlist, and synthetic-data quest/post-alert cards.
@@ -30,7 +30,31 @@ The reported Grok Bot proof of concept reproduced one day of public activity and
 
 Verified XP unlocks a level gate and starts a three-day boss battle. Boss damage comes only from verified, deduplicated evidence, with per-type daily caps; relevant replies require an explicit coaching review, and missing platform capabilities keep a boss unavailable rather than awarding progress. A win unlocks the level and a legendary boss badge; after three losses, the next attempt uses a 20% lower HP total. XP is never removed.
 
-The quest map shows cleared, current, boss-active, and locked level nodes. Use `python -m engine.cli boss status` to inspect the gate or `python -m engine.cli render map --out /workspace/x-quest/output/quest-map.png` to create a local map card. Boss and map illustrations in this release are labeled placeholders. The engine makes no X API calls and never posts or schedules activity.
+The quest map shows cleared, current, boss-active, and locked level nodes. Use `python -m engine.cli boss status` to inspect the gate or `python -m engine.cli render map --out /workspace/x-quest/output/quest-map.png` to create a local map card. Boss and map illustrations are original deterministic placeholders; see [ASSETS.md](ASSETS.md) and [docs/art-brief.md](docs/art-brief.md). The engine makes no X API calls and never posts or schedules activity.
+
+## Game modes & cards
+
+`start` creates three onboarding sample quest cards under `/workspace/x-quest/output/onboarding/`; show them before asking which look the player wants. Save their choice with `settings --theme knight|pirate|meme`. Knight is an epic neon RPG, Pirate is a hand-drawn parchment map, and Meme is **Chronically Online**, a deliberately doodly comic style. Layout remains manifest-driven, artwork is deterministic and replaceable, and all fonts are OFL licensed.
+
+| Existing badge ID | Chronically Online name | Existing verified trigger retained |
+|---|---|---|
+| `trailhead` | First Post Energy | First verified core quest |
+| `conversation-starter` | Touching the Timeline | Observed original post receives another account’s reply; requires the existing reply capability |
+| `back-for-more` | Still Here Somehow | Core quests across three eligible days |
+| `bridge-builder` | Mutuals (Unforced) | Verified later follow-up with a prior contact |
+| `first-breakout` | Main Character (Briefly) | Existing configured impressions milestone; unavailable without impressions |
+| `steady-hand` | Consistently Online | Core quests on four verified days in one local week |
+
+Meme-mode extra awards include **Touched Grass** (one planned rest day while preserving an existing streak), **Main Character (Briefly)** (a verified reply above 1,000 impressions), **They Replied?!** (verified reply-back from an account at the configured 10K+ threshold), **Certified Yapper (Respectfully)** (ten distinct verified reply-backs), and **Ghost Busted** (an original post after seven fully verified quiet days). **Mom Liked It** remains unavailable until like-count data is supported and verified. We do not include Ratio Survivor. Capability-gated awards stay locked when evidence is unavailable. `rest-day` awards no XP, preserves the current streak, and is limited to one in any rolling seven-day period.
+
+| Card | Command |
+|---|---|
+| Quest, report, post alert, share | `render quest`, `render report`, `render post`, `render share` |
+| Boss encounter, progress, victory, escaped | `render boss-encounter`, `render boss-progress`, `render boss-victory`, `render boss-lost` |
+| Level up, streak, feedback thanks | `render level-up`, `render streak`, `render feedback-thanks` |
+| Map, full gallery | `render map`, `render gallery` |
+
+Cards are local drafts and are never posted. `report` attaches a level-up card only on a day with a verified level unlock. `render gallery` writes `/workspace/x-quest/output/gallery/contact-sheet.png`. See [the art brief](docs/art-brief.md) for production prompts and [ASSETS.md](ASSETS.md) for placeholder/final status.
 
 ## Feedback
 
@@ -61,7 +85,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Source tag: [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0) is current and supersedes [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
+Source tag: [`v0.5.0`](https://github.com/codecowboyai/x-quest/tree/v0.5.0) is current and supersedes [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0), [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 

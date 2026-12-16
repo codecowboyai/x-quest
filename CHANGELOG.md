@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0 — 2026-12-15
+
+- Added three distinct art directions: neon Knight, parchment Pirate, and “Chronically Online” Meme mode with bundled OFL display fonts and mode-specific badge, boss, level, map, and card placeholder art.
+- Added `level-up`, `boss-lost`, `streak`, `feedback-thanks`, and `gallery` cards; level icons now appear on quest, report, map, and dashboard views. The gallery builds a contact sheet across all cards and modes.
+- Added meme-mode award names and capability-gated verified milestones, plus the CLI `rest-day` command (one planned rest day per rolling seven days, no XP, streak preserved).
+- Added palette contrast QA, vector map markers, updated asset inventory and artist prompts, and onboarding previews for all three modes.
+
 ## v0.4.0 — 2026-12-15
 
 - Added validated fun, motivational, and mixed flavor-message preferences with deterministic event selection, quiet hours, daily limits, 14-day line rotation, and opt-in easter-egg milestones.

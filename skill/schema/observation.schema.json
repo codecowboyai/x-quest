@@ -34,11 +34,24 @@
       "type": "object",
       "description": "Explicit platform evidence availability flags. Unknown capabilities must remain false or omitted.",
       "properties": {
-        "repliedByOthersAvailable": {"type": "boolean"},
-        "impressionsAvailable": {"type": "boolean"},
-        "replyBack10kAvailable": {"type": "boolean"},
-        "topicConversationsAvailable": {"type": "boolean"},
-        "followerSnapshotsAvailable": {"type": "boolean"}
+        "repliedByOthersAvailable": {
+          "type": "boolean"
+        },
+        "impressionsAvailable": {
+          "type": "boolean"
+        },
+        "replyBack10kAvailable": {
+          "type": "boolean"
+        },
+        "topicConversationsAvailable": {
+          "type": "boolean"
+        },
+        "followerSnapshotsAvailable": {
+          "type": "boolean"
+        },
+        "likeCountsAvailable": {
+          "type": "boolean"
+        }
       }
     },
     "profile": {
@@ -99,9 +112,26 @@
           "repliedByOther": {
             "type": "boolean"
           },
-          "topic": {"type": ["string", "null"], "maxLength": 80},
-          "replyAuthorFollowers": {"type": ["integer", "null"], "minimum": 0},
-          "replyAuthorId": {"type": ["string", "null"]},
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          },
+          "replyAuthorFollowers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "replyAuthorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "threadUrl": {
             "type": [
               "string",
@@ -249,7 +279,10 @@
         "createdAt"
       ],
       "properties": {
-        "text": {"type": "string", "maxLength": 280},
+        "text": {
+          "type": "string",
+          "maxLength": 280
+        },
         "id": {
           "type": "string"
         },
@@ -263,7 +296,11 @@
           ]
         },
         "coachReview": {
-          "enum": ["relevant", "off-topic", "unknown"],
+          "enum": [
+            "relevant",
+            "off-topic",
+            "unknown"
+          ],
           "description": "Grok coaching judgment for a public reply; required to score reply quests, never used to rank reply volume."
         },
         "createdAt": {
@@ -282,7 +319,13 @@
             "null"
           ]
         },
-        "replyRecipientFollowers": {"type": ["integer", "null"], "minimum": 0},
+        "replyRecipientFollowers": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
         "url": {
           "type": [
             "string",

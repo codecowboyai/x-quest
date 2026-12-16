@@ -70,7 +70,9 @@ function render(data) {
   if (!data || data.schemaVersion !== 1)
     throw new Error("Unsupported dashboard payload.");
   document.body.dataset.theme =
-    data.player?.theme === "pirate" ? "pirate" : "knight";
+    ["knight","pirate","meme"].includes(data.player?.theme) ? data.player.theme : "knight";
+  const orbit=$("level-orbit");
+  if(orbit&&data.progress?.levelIconUrl){const icon=document.createElement("img");icon.src=safeText(data.progress.levelIconUrl,240);icon.alt=`Level ${safeText(data.progress.level,12)} icon`;icon.width=42;icon.height=42;orbit.replaceChildren(icon);}
   const strategy = data.player?.strategy || "rookie",
     pace = data.player?.pace || "casual",
     quests = Array.isArray(data.quests) ? data.quests.slice(0, 3) : [],
@@ -92,7 +94,7 @@ function render(data) {
   setText("level", `LV ${data.progress?.level ?? 1}`);
   setText(
     "level-title",
-    `Level ${data.progress?.level ?? 1} · ${strategyNames[strategy] || "Rookie"}`,
+    `Level ${data.progress?.level ?? 1} · ${safeText(data.progress?.levelTitle || strategyNames[strategy] || "Rookie",40)}`,
   );
   const total = Number(data.progress?.xp) || 0,
     base = Number(data.progress?.currentThreshold) || 0,

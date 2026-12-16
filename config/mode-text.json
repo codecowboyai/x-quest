@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "modes": {
+    "knight": {
+      "displayName": "Knight",
+      "awards": {}
+    },
+    "pirate": {
+      "displayName": "Pirate",
+      "awards": {}
+    },
+    "meme": {
+      "displayName": "Chronically Online",
+      "bosses": {
+        "silent-lurker": {
+          "name": "The Lurker",
+          "taunt": "I\u2019ll post tomorrow."
+        },
+        "echo-chamber-golem": {
+          "name": "Reply Guy Prime",
+          "taunt": "400 replies, 0 likes."
+        },
+        "gatekeeper": {
+          "name": "The Ratio King",
+          "taunt": "A crown made of quote posts."
+        },
+        "algorithm-dragon": {
+          "name": "The Algorithm",
+          "taunt": "Your post? Never heard of her."
+        }
+      },
+      "awards": {
+        "trailhead": "First Post Energy",
+        "conversation-starter": "Touching the Timeline",
+        "back-for-more": "Still Here Somehow",
+        "bridge-builder": "Mutuals (Unforced)",
+        "first-breakout": "Main Character (Briefly)",
+        "steady-hand": "Consistently Online"
+      },
+      "extraAwards": {
+        "touched-grass": {
+          "name": "Touched Grass",
+          "trigger": "Rest day chosen; streak preserved",
+          "available": true
+        },
+        "main-character-briefly": {
+          "name": "Main Character (Briefly)",
+          "requiresCapabilities": [
+            "impressions"
+          ],
+          "available": false
+        },
+        "they-replied": {
+          "name": "They Replied?!",
+          "requiresCapabilities": [
+            "replyRecipientFollowers"
+          ],
+          "available": false
+        },
+        "certified-yapper": {
+          "name": "Certified Yapper (Respectfully)",
+          "requiresCapabilities": [
+            "conversationOutcomes"
+          ],
+          "available": false
+        },
+        "ghost-busted": {
+          "name": "Ghost Busted",
+          "requiresCapabilities": [
+            "originalPostHistory"
+          ],
+          "available": false
+        },
+        "mom-liked-it": {
+          "name": "Mom Liked It",
+          "requiresCapabilities": [
+            "likeCounts"
+          ],
+          "available": false
+        }
+      }
+    }
+  }
+}

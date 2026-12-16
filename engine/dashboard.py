@@ -51,24 +51,30 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
     earned_ids = {row.get("id") for row in state.get("achievements", [])}
     badges_cfg = achievement_config()["achievements"]
     manifest=json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))
+    mode=player.get("theme","knight")
+    level_titles=manifest.get("levelTitles",{}).get(mode,[])
+    mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"].get(mode,{})
     earned=[]
     for row in state.get("achievements", []):
-        boss_art=manifest["assets"]["badges"].get(row.get("id"))
-        relative=boss_art.removeprefix("assets/") if boss_art else badges_cfg.get(row.get("id"), {}).get("art", "badges/default.png")
-        earned.append({**row,"art":f"../graphics/assets/{relative}"})
+        badge_id=row.get("id")
+        boss_art=manifest["assets"]["badges"].get(badge_id)
+        relative=manifest["assets"].get("modeBadges",{}).get(mode,{}).get(badge_id) or (boss_art if boss_art else badges_cfg.get(badge_id, {}).get("art", "badges/default.png"))
+        relative=relative.removeprefix("assets/")
+        earned.append({**row,"name":mode_text.get("awards",{}).get(badge_id,row.get("name")),"art":f"../graphics/assets/{relative}"})
     capabilities = record.get("capabilities", {})
     locked = [
-        {"id": badge_id, "name": cfg["name"], "rarity": cfg["rarity"],
+        {"id": badge_id, "name": mode_text.get("awards",{}).get(badge_id,cfg["name"]), "rarity": cfg["rarity"],
          "description": (cfg["description"] if not cfg.get("requiresCapability") or capabilities.get(cfg["requiresCapability"]) is True else "Unavailable: this X public-read signal is not verified for the current runtime."),
          "availability": ("available" if not cfg.get("requiresCapability") or capabilities.get(cfg["requiresCapability"]) is True else "unavailable"),
-         "art": f"../graphics/assets/{cfg['art']}"}
-        for badge_id, cfg in badges_cfg.items() if badge_id not in earned_ids
+         "art": f"../graphics/assets/{manifest['assets'].get('modeBadges',{}).get(mode,{}).get(badge_id,cfg['art']).removeprefix('assets/')}"}
+        for badge_id, cfg in badges_cfg.items() if badge_id not in earned_ids and (not cfg.get("mode") or cfg.get("mode")==mode)
     ]
     for boss_def in json.loads((ROOT/"config/bosses.json").read_text(encoding="utf-8"))["bosses"]:
         badge_id=f"boss-{boss_def['id']}"
         if badge_id not in earned_ids:
             saved_boss=state.get("boss") or {}
-            locked.append({"id":badge_id,"name":f"{boss_def['name']} Vanquisher","rarity":"legendary","description":f"Defeat {boss_def['name']} to unlock level {boss_def['level']}.","availability":"unavailable" if saved_boss.get("id")==boss_def["id"] and saved_boss.get("status")=="unavailable" else "available","art":f"../graphics/assets/{manifest['assets']['badges'][badge_id].removeprefix('assets/')}"})
+            rel=manifest['assets'].get('modeBossBadges',{}).get(mode,{}).get(badge_id,manifest['assets']['badges'][badge_id]).removeprefix('assets/')
+            locked.append({"id":badge_id,"name":f"{boss_def['name']} Vanquisher","rarity":"legendary","description":f"Defeat {boss_def['name']} to unlock level {boss_def['level']}.","availability":"unavailable" if saved_boss.get("id")==boss_def["id"] and saved_boss.get("status")=="unavailable" else "available","art":f"../graphics/assets/{rel}"})
     budget = state.get("budget", {})
     hard_limit = int(budget.get("hardLimit", 12))
     used = int(budget.get("attempted", 0))
@@ -129,6 +135,8 @@ def build_payload(state: dict, local_day: str | None = None, max_bytes: int = DE
         },
         "progress": {
             "level": level,
+            "levelTitle": level_titles[level-1] if 0 < level <= len(level_titles) else None,
+            "levelIconUrl": "../graphics/assets/"+json.loads((ROOT/"graphics/assets/manifest.json").read_text(encoding="utf-8"))["assets"]["modeLevels"][player.get("theme","knight")].get(str(level),"assets/levels/default.png").removeprefix("assets/"),
             "xp": int(state.get("xp", 0)),
             "currentThreshold": threshold,
             "nextThreshold": next_threshold,
@@ -187,7 +195,7 @@ def serialize_payload(payload: dict, max_bytes: int = DEFAULT_MAX_BYTES) -> byte
     return data
 
 
-def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.4.0/graphics/assets/") -> str:
+def render_page(payload: dict, *, asset_base_url: str = "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.5.0/graphics/assets/") -> str:
     """Build a self-contained Page document with the current payload injected inline."""
     page_data = json.loads(json.dumps(payload))
     for group in (page_data.get("badges", {}).get("earned", []), page_data.get("badges", {}).get("locked", [])):

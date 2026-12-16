@@ -185,10 +185,20 @@ def boss_status(state: dict) -> dict:
         result["damageGuide"]=[f"{key.replace('_',' ')} · {value} HP" for key,value in list(damage.items())[:2]]
         condition_labels={"silent-lurker":"Win: 3 verified original posts","echo-chamber-golem":"Win: conversations in 3 distinct topics","gatekeeper":"Win: replies from 2 distinct 10K+ accounts","algorithm-dragon":"Win: positive verified follower gain"}
         if condition_labels.get(result["id"]): result["damageGuide"].append(condition_labels[result["id"]])
+        if state.get("player",{}).get("theme")=="meme":
+            try:
+                mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"]["meme"]["bosses"]
+                result["name"]=mode_text.get(result["id"],{}).get("name",result["name"])
+            except (OSError,ValueError,KeyError): pass
         return result
     result = dict(boss)
     result["damageLog"] = list(result.get("damageLog", []))[-20:]
     result["name"] = next((row["name"] for row in boss_config()["bosses"] if row["id"] == boss.get("id")), "Unknown boss")
+    if state.get("player",{}).get("theme")=="meme":
+        try:
+            mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"]["meme"]["bosses"]
+            result["name"]=mode_text.get(result["id"],{}).get("name",result["name"])
+        except (OSError,ValueError,KeyError): pass
     if result.get("endsOn") and result.get("status") == "active":
         result["daysLeft"] = max(0,(date.fromisoformat(result["endsOn"])-date.today()).days+1)
     definition=next((row for row in boss_config()["bosses"] if row["id"] == boss.get("id")),None)

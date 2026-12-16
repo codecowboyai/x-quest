@@ -5,14 +5,17 @@ from __future__ import annotations
 import argparse
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 import sys
 import warnings
+from contextvars import ContextVar
 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageStat
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "graphics/assets/manifest.json"
+_ACTIVE_MODE = ContextVar("xquest_graphics_mode", default="knight")
 
 
 @lru_cache(maxsize=1)
@@ -25,15 +28,21 @@ def _rgb(value: str) -> tuple[int, int, int]:
     return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
 
 
-@lru_cache(maxsize=64)
-def _font(size: int, bold: bool = False):
+def _font(size: int, bold: bool = False, mode: str | None = None):
+    return _font_cached(size,bold,mode or _ACTIVE_MODE.get())
+
+
+@lru_cache(maxsize=192)
+def _font_cached(size: int, bold: bool, mode: str):
     manifest = _manifest()
-    font_path = ROOT / "graphics" / manifest["fonts"]["body"]
+    mode_fonts = manifest["fonts"].get("modes", {}).get(mode, {})
+    font_path = ROOT / "graphics" / mode_fonts.get("title" if bold else "body", manifest["fonts"]["body"])
     try:
         font = ImageFont.truetype(str(font_path), size=size)
         if bold:
             _set_bold(font)
         font._xquest_bold = bold
+        font._xquest_mode = mode
         return font
     except OSError as exc:
         raise RuntimeError(f"Required bundled font is missing: {font_path}") from exc
@@ -77,7 +86,7 @@ def _missing_glyph_mask(font_path: str, size: int, bold: bool = False) -> bytes:
 def _supported_text(text: str, font) -> str:
     """Mark unsupported text runs instead of drawing tofu boxes or hiding content."""
     result = []
-    primary_path = str(ROOT / "graphics" / _manifest()["fonts"]["body"])
+    primary_path = str(getattr(font, "path", ROOT / "graphics" / _manifest()["fonts"]["body"]))
     missing_run = False
     def flush_missing():
         nonlocal missing_run
@@ -183,7 +192,7 @@ def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
         return result
     lines = wrap(selected_font)
     while len(lines) > max_lines and getattr(selected_font, "size", 14) > 14:
-        selected_font = _font(selected_font.size - 2, getattr(font, "_xquest_bold", False))
+        selected_font = _font(selected_font.size - 2, getattr(font, "_xquest_bold", False), getattr(font, "_xquest_mode", None))
         lines = wrap(selected_font)
     if len(lines) > max_lines:
         lines = lines[:max_lines]
@@ -201,7 +210,8 @@ def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
 def _canvas(card_type: str, theme_name: str):
     manifest = _manifest()
     theme_name = theme_name if theme_name in manifest["palettes"] else "knight"
-    palette = {key: _rgb(value) if key != "rarity" else {k: _rgb(v) for k, v in value.items()} for key, value in manifest["palettes"][theme_name].items()}
+    _ACTIVE_MODE.set(theme_name)
+    palette = {key: ({k:_rgb(v) for k,v in value.items()} if key == "rarity" else _rgb(value) if isinstance(value,str) and value.startswith("#") else value) for key, value in manifest["palettes"][theme_name].items()}
     width, height = manifest["cards"][card_type]["size"]
     scale = 2
     background_rel = manifest["assets"]["backgrounds"][theme_name][card_type]
@@ -212,10 +222,16 @@ def _canvas(card_type: str, theme_name: str):
         background = Image.new("RGB", (width * scale, height * scale), palette["bg"])
         if not background_path.exists():
             warnings.warn(f"Missing background {background_path}; using a solid fallback.", RuntimeWarning)
-    # Add restrained geometric accents so cards remain legible with missing art.
+    # Mode-specific trim keeps the three themes visually distinct.
     draw = ImageDraw.Draw(background, "RGBA")
-    draw.ellipse((width * scale - 320, -220, width * scale + 200, 300), outline=(*palette["accent"], 48), width=5)
-    draw.ellipse((width * scale - 280, -180, width * scale + 160, 260), outline=(*palette["accent"], 30), width=4)
+    if theme_name == "knight":
+        draw.ellipse((width * scale - 320, -220, width * scale + 200, 300), outline=(*palette["accent"], 48), width=5)
+        draw.ellipse((width * scale - 280, -180, width * scale + 160, 260), outline=(*palette["accent"], 30), width=4)
+    elif theme_name == "pirate":
+        draw.rectangle((18*scale, 18*scale, (width-18)*scale, (height-18)*scale), outline=(93,59,33,115), width=3*scale)
+    else:
+        draw.line((32*scale,40*scale,(width-32)*scale,30*scale),fill=(255,255,255,180),width=5*scale)
+        draw.line((32*scale,(height-35)*scale,(width-32)*scale,(height-27)*scale),fill=(35,18,54,180),width=5*scale)
     return background, draw, palette, manifest["cards"][card_type]["boxes"], scale, manifest
 
 
@@ -224,13 +240,51 @@ def _subtitle_color(image: Image.Image, box: tuple[int, int, int, int], scale: i
     x, y, width, height = box
     crop = image.convert("RGB").crop((x * scale, y * scale, (x + width) * scale, (y + height) * scale))
     red, green, blue = ImageStat.Stat(crop).mean
-    luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-    return palette["bg"] if luminance > 145 else palette["text"]
+    from .contrast import contrast_ratio
+    background=(red,green,blue)
+    choices=(palette.get("text",palette["body"]),palette["bg"],palette.get("title",palette["text"]))
+    return max(choices,key=lambda color:contrast_ratio(color,background))
 
 
 def _panel(draw, box, palette, scale, radius=22):
     x, y, w, h = box
-    draw.rounded_rectangle((x*scale, y*scale, (x+w)*scale, (y+h)*scale), radius=radius*scale, fill=(*palette["panel"], 236), outline=(*palette["accent"], 65), width=2*scale)
+    style = palette.get("panelStyle", "hex-glass")
+    rect=(x*scale,y*scale,(x+w)*scale,(y+h)*scale)
+    if style == "crooked-sticker":
+        points=[(rect[0]+14*scale,rect[1]),(rect[2]-8*scale,rect[1]+5*scale),(rect[2],rect[3]-12*scale),(rect[0]+5*scale,rect[3])]
+        draw.polygon([(a+7*scale,b+9*scale) for a,b in points],fill=(*palette.get("shadow",(36,19,57)),80))
+        draw.polygon(points,fill=(*palette["panel"],248),outline=(*palette["accent"],255),width=3*scale)
+    elif style == "parchment-card":
+        draw.rounded_rectangle(rect,radius=max(2,4*scale),fill=(*palette["panel"],226),outline=(*palette["muted"],210),width=2*scale)
+        draw.rounded_rectangle((rect[0]+5*scale,rect[1]+5*scale,rect[2]-5*scale,rect[3]-5*scale),radius=max(2,3*scale),outline=(*palette["accent"],150),width=scale)
+    else:
+        draw.rounded_rectangle(rect,radius=radius*scale,fill=(*palette["panel"],236),outline=(*palette["accent"],90),width=2*scale)
+
+
+def _level_icon(mode: str, level, size: tuple[int, int]) -> Image.Image:
+    assets=_manifest()["assets"]
+    group=assets.get("modeLevels",{}).get(mode,{})
+    rel=group.get(str(level),group.get("default"))
+    if not rel:
+        rel=assets.get("levels",{}).get(str(level),assets.get("levels",{}).get("default"))
+    try:
+        return Image.open(ROOT/"graphics"/rel).convert("RGBA").resize(size,Image.Resampling.LANCZOS)
+    except (OSError,ValueError,TypeError):
+        return Image.new("RGBA",size,(0,0,0,0))
+
+
+def _stamp(draw, mode: str, xy, text: str, scale: int, palette: dict):
+    x,y=xy
+    label=text.upper()
+    if mode == "pirate":
+        draw.ellipse((x,y,x+124*scale,y+56*scale),fill=(*palette["accent"],225),outline=(*palette["onAccent"],230),width=2*scale)
+    elif mode == "meme":
+        draw.rounded_rectangle((x,y,x+190*scale,y+54*scale),radius=7*scale,fill=(255,255,255,245),outline=(28,16,43,255),width=3*scale)
+        _text(draw,(x+10*scale,y+11*scale),label,_font(17*scale,True),palette["accent"],max_width=170*scale,max_lines=1)
+        return
+    else:
+        draw.rounded_rectangle((x,y,x+145*scale,y+48*scale),radius=12*scale,fill=(*palette["panel"],225),outline=(*palette["accent"],230),width=2*scale)
+    _text(draw,(x+10*scale,y+12*scale),label,_font(15*scale,True),palette["onAccent"],max_width=124*scale,max_lines=1)
 
 
 def _optional_number(value, *, signed=False):
@@ -285,6 +339,11 @@ def render_quest(data: dict, out: str | Path) -> Path:
     except (ValueError,TypeError): date_label=raw_date.upper()
     draw.rounded_rectangle((742*s,66*s,1016*s,112*s),radius=22*s,fill=(*p["panel"],225),outline=(*accent,95),width=1*s)
     _text(draw,(763*s,80*s),date_label,_font(15*s,True),text)
+    icon_box=manifest["cards"]["quest"]["boxes"].get("levelIcon")
+    if icon_box:
+        icon=_level_icon(player.get("theme","knight"),player.get("level",1),(64*s,64*s))
+        image.alpha_composite(icon,(icon_box[0]*s,icon_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(icon_box[0]*s,icon_box[1]*s),icon)
+        draw=ImageDraw.Draw(image,"RGBA")
 
     # Oversized quest type, title and orbital conversation illustration.
     draw.rounded_rectangle((66*s,156*s,260*s,202*s),radius=20*s,fill=(*p["panel"],245),outline=(*accent,180),width=2*s)
@@ -308,7 +367,7 @@ def render_quest(data: dict, out: str | Path) -> Path:
     draw.polygon(((cx-38*s,cy+55*s),(cx-64*s,cy+95*s),(cx+2*s,cy+64*s)),fill=(226,255,250,245))
     for idx,dx in enumerate((-35,0,35)):
         rr=10*s if idx==1 else 8*s
-        draw.ellipse((cx+dx-rr,cy-rr,cx+dx+rr,cy+rr),fill=(*p["bg"],255))
+        draw.ellipse((cx+dx-rr,cy-rr,cx+dx+rr,cy+rr),fill=(31,25,34,255))
     draw.ellipse((cx+55*s,cy-111*s,cx+69*s,cy-97*s),fill=(*gold,255))
 
     # One clear coaching note, then a bold, verifiable checkpoint.
@@ -326,7 +385,8 @@ def render_quest(data: dict, out: str | Path) -> Path:
     draw.line((100*s,773*s,109*s,783*s,125*s,761*s),fill=(*success,255),width=4*s,joint="curve")
     _text(draw,(154*s,756*s),"CHECKPOINT",_font(19*s,True),success)
     win=quest.get("winCondition","The relevant public activity appears in a verified sync.")
-    _text(draw,(88*s,815*s),win,_font(26*s,True),text,max_width=880*s,max_lines=3,spacing=8*s)
+    dark_panel_ink=(244,247,251)
+    _text(draw,(88*s,815*s),win,_font(26*s,True),dark_panel_ink,max_width=880*s,max_lines=3,spacing=8*s)
 
     # Bright reward footer acts as a satisfying payoff and closes the composition.
     reward_colors=((255,190,108),(255,128,139))
@@ -345,9 +405,9 @@ def render_quest(data: dict, out: str | Path) -> Path:
     _text(draw,(98*s,1010*s),xp_label,_font(65*s,True),(30,24,34))
     _text(draw,(100*s,1092*s),"GOOD CONVERSATIONS > GRINDING",_font(17*s,True),(58,39,45))
     draw.rounded_rectangle((676*s,963*s,985*s,1161*s),radius=20*s,fill=(15,25,39,235),outline=(255,255,255,82),width=1*s)
-    _text(draw,(704*s,982*s),"TIME BUDGET",_font(16*s,True),muted)
-    _text(draw,(704*s,1022*s),f"{pace}",_font(40*s,True),text)
-    _text(draw,(704*s,1074*s),"MINUTES  ·  YOUR PACE",_font(15*s,True),muted)
+    _text(draw,(704*s,982*s),"TIME BUDGET",_font(16*s,True),dark_panel_ink)
+    _text(draw,(704*s,1022*s),f"{pace}",_font(40*s,True),dark_panel_ink)
+    _text(draw,(704*s,1074*s),"MINUTES  ·  YOUR PACE",_font(15*s,True),dark_panel_ink)
     if data.get("flavor"):
         flavor_box=manifest["cards"]["quest"]["boxes"]["flavor"]
         fx,fy,fw,fh=flavor_box
@@ -385,7 +445,7 @@ def render_post_alert(data: dict, out: str | Path) -> Path:
     _text(draw,(129*s,67*s),"X QUEST",_font(19*s,True),text)
     _text(draw,(129*s,91*s),"CONVERSATION RADAR",_font(15*s,True),muted)
     draw.rounded_rectangle((786*s,66*s,1016*s,112*s),radius=22*s,fill=(*p["panel"],235),outline=(*success,115),width=2*s)
-    _text(draw,(808*s,80*s),"NEW SIGNAL",_font(16*s,True),success)
+    _text(draw,(808*s,80*s),"NEW SIGNAL",_font(16*s,True),(244,247,251))
 
     draw.rounded_rectangle((66*s,151*s,392*s,198*s),radius=20*s,fill=(*accent,25),outline=(*accent,100),width=1*s)
     _text(draw,(83*s,165*s),"POSSIBLE CONVERSATION",_font(16*s,True),accent)
@@ -399,15 +459,16 @@ def render_post_alert(data: dict, out: str | Path) -> Path:
     _text(draw,(154*s,260*s),handle,_font(19*s),muted,max_width=600*s,max_lines=1)
     topic=str(alert.get("topic", "Your topics"))[:48]
     draw.rounded_rectangle((790*s,235*s,1012*s,279*s),radius=20*s,fill=(18,31,46,255),outline=(*accent,85),width=1*s)
-    _text(draw,(808*s,248*s),topic.upper(),_font(13*s,True),accent,max_width=184*s,max_lines=1)
+    _text(draw,(808*s,248*s),topic.upper(),_font(13*s,True),(244,247,251),max_width=184*s,max_lines=1)
 
     # The post itself is the visual centerpiece; preserve its public wording as evidence.
     draw.rounded_rectangle((66*s,318*s,1014*s,685*s),radius=27*s,fill=(17,31,47,246),outline=(184,210,230,50),width=2*s)
+    post_ink=(244,247,251); post_muted=(183,196,211)
     _text(draw,(91*s,340*s),"“",_font(72*s,True),accent)
     post_text=str(alert.get("text", ""))[:1000]
-    _text(draw,(102*s,394*s),post_text,_font(30*s),text,max_width=850*s,max_lines=7,spacing=11*s)
+    _text(draw,(102*s,394*s),post_text,_font(30*s),post_ink,max_width=850*s,max_lines=7,spacing=11*s)
     draw.line((100*s,625*s,980*s,625*s),fill=(184,210,230,42),width=1*s)
-    _text(draw,(102*s,641*s),f"PUBLIC POST  ·  {date_text}",_font(16*s,True),muted)
+    _text(draw,(102*s,641*s),f"PUBLIC POST  ·  {date_text}",_font(16*s,True),post_muted)
 
     draw.rounded_rectangle((66*s,717*s,1014*s,872*s),radius=22*s,fill=(*p["panel"],238),outline=(*accent,80),width=1*s)
     _text(draw,(91*s,740*s),"WHY IT MAY FIT",_font(18*s,True),accent)
@@ -415,9 +476,9 @@ def render_post_alert(data: dict, out: str | Path) -> Path:
     _text(draw,(91*s,779*s),why,_font(24*s),text,max_width=886*s,max_lines=2,spacing=8*s)
 
     draw.rounded_rectangle((66*s,896*s,1014*s,1118*s),radius=22*s,fill=(10,26,32,239),outline=(*success,95),width=2*s)
-    _text(draw,(91*s,919*s),"IF YOU WANT TO JOIN IN",_font(18*s,True),success)
+    _text(draw,(91*s,919*s),"IF YOU WANT TO JOIN IN",_font(18*s,True),(244,247,251))
     angle=str(alert.get("suggestedAngle", ""))[:320]
-    _text(draw,(91*s,962*s),angle,_font(25*s,True),text,max_width=886*s,max_lines=3,spacing=9*s)
+    _text(draw,(91*s,962*s),angle,_font(25*s,True),(244,247,251),max_width=886*s,max_lines=3,spacing=9*s)
 
     # Card preview is visual; the Bot message should attach the verified clickable post URL.
     draw.rounded_rectangle((66*s,1144*s,1014*s,1233*s),radius=24*s,fill=(*accent,255))
@@ -437,7 +498,10 @@ def render_share(data: dict, out: str | Path) -> Path:
     if badge_id not in manifest["badgeMappings"]:
         warnings.warn(f"Unknown badge {badge_id}; using the default mapping.",RuntimeWarning)
     mapping=manifest["badgeMappings"].get(badge_id,manifest["badgeMappings"]["default"])
-    badge_path=ROOT/"graphics"/mapping["art"]
+    mode=player.get("theme","knight")
+    mode_badge_name=_mode_text(mode).get("awards",{}).get(badge_id)
+    mode_art=manifest["assets"].get("modeBadges",{}).get(mode,{}).get(badge_id)
+    badge_path=ROOT/"graphics"/(mode_art or mapping["art"])
     x,y,w,h=b["badge"]
     draw.rounded_rectangle((x*s,y*s,(x+w)*s,(y+h)*s),radius=30*s,fill=(*p["panel"],235),outline=(*p["accent"],80),width=2*s)
     glow=Image.new("RGBA",image.size,(0,0,0,0));glow_draw=ImageDraw.Draw(glow)
@@ -451,7 +515,7 @@ def render_share(data: dict, out: str | Path) -> Path:
         warnings.warn(f"Missing badge art {badge_path}; drawing a generic badge.",RuntimeWarning)
         draw.regular_polygon((int((x+w/2)*s),int((y+h/2)*s),95*s),n_sides=6,rotation=30,fill=(*p["accent"],255))
     color=p["rarity"].get(badge.get("rarity",mapping["rarity"]),p["accent"])
-    _text(draw,(b["title"][0]*s,b["title"][1]*s),badge.get("name",mapping["title"]),_font(46*s,True),p["text"],max_width=b["title"][2]*s,max_lines=2)
+    _text(draw,(b["title"][0]*s,b["title"][1]*s),mode_badge_name or badge.get("name",mapping["title"]),_font(46*s,True),p["text"],max_width=b["title"][2]*s,max_lines=2)
     _text(draw,(b["description"][0]*s,b["description"][1]*s),badge.get("description","A verified milestone."),_font(23*s),p["muted"],max_width=b["description"][2]*s,max_lines=3)
     settings=data.get("shareSettings") or {}
     if settings.get("includeHandle") and player.get("handle"):
@@ -469,6 +533,11 @@ def render_report(data: dict, out: str | Path) -> Path:
     image, draw, p, b, s, manifest = _canvas("report", player.get("theme", "knight"))
     _text(draw,(b["title"][0]*s,b["title"][1]*s),"EVENING REPORT",_font(42*s,True),p["text"])
     _text(draw,(b["date"][0]*s,b["date"][1]*s),data.get("date","—"),_font(18*s,True),p["muted"])
+    icon_box=b.get("levelIcon")
+    if icon_box:
+        icon=_level_icon(player.get("theme","knight"),player.get("level",1),(64*s,64*s))
+        image.alpha_composite(icon,(icon_box[0]*s,icon_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(icon_box[0]*s,icon_box[1]*s),icon)
+        draw=ImageDraw.Draw(image,"RGBA")
     _panel(draw,b["hero"],p,s);x,y,w,h=b["hero"]
     report=data.get("report") or {}
     xp_value = _optional_number(report.get("xpEarned"))
@@ -487,7 +556,8 @@ def render_report(data: dict, out: str | Path) -> Path:
     badge=data.get("badge")
     if badge:
         _panel(draw,b["badge"],p,s);x,y,w,h=b["badge"]
-        _text(draw,((x+28)*s,(y+24)*s),f"BADGE UNLOCKED  ·  {badge.get('name','Achievement')}",_font(22*s,True),p["accent"],max_width=(w-55)*s,max_lines=1)
+        badge_name=_mode_text(player.get("theme","knight")).get("awards",{}).get(badge.get("id"),badge.get("name","Achievement"))
+        _text(draw,((x+28)*s,(y+24)*s),f"BADGE UNLOCKED  ·  {badge_name}",_font(22*s,True),p["accent"],max_width=(w-55)*s,max_lines=1)
         _text(draw,((x+28)*s,(y+70)*s),badge.get("description","Verified milestone"),_font(16*s),p["text"],max_width=(w-55)*s,max_lines=3)
     _panel(draw,b["summary"],p,s);x,y,w,h=b["summary"]
     _text(draw,((x+28)*s,(y+25)*s),"TODAY’S NOTES",_font(15*s,True),p["accent"])
@@ -530,11 +600,13 @@ def _render_boss_card(data: dict, out: str | Path, *, progress: bool = False) ->
     title = "BOSS PROGRESS" if progress else "BOSS ENCOUNTER"
     put("header", title, 19, p["accent"])
     boss_id = str(boss.get("id", "default"))
+    mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"].get(player.get("theme"),{})
+    boss_text=mode_text.get("bosses",{}).get(boss_id,{})
     portrait_box=box("portrait")
     portrait=_boss_portrait(player.get("theme","knight"),boss_id,(portrait_box[2]*s,portrait_box[3]*s))
     image.paste(portrait,(portrait_box[0]*s,portrait_box[1]*s),portrait)
     draw=ImageDraw.Draw(image,"RGBA")
-    name=boss.get("name") or "—"
+    name=boss_text.get("name") or boss.get("name") or "—"
     put("name",name,38,p["text"])
     put("level",f"LEVEL GATE {boss.get('levelGate') if boss.get('levelGate') is not None else '—'}",18,p["muted"])
     hp=boss.get("hp"); maximum=boss.get("maxHp")
@@ -547,6 +619,8 @@ def _render_boss_card(data: dict, out: str | Path, *, progress: bool = False) ->
         if fill: draw.rounded_rectangle((x,y,x+fill,y+h),radius=h//2,fill=(*p["accent"],255))
     put("days",f"DAYS LEFT  {boss.get('daysLeft') if boss.get('daysLeft') is not None else '—'}",18,p["muted"])
     put("attempt",f"ATTEMPT  {boss.get('attempts') if boss.get('attempts') is not None else '—'}",18,p["muted"])
+    if not progress and boss_text.get("taunt") and "taunt" in boxes:
+        put("taunt", boss_text["taunt"], 19, p["text"], max_lines=2)
     put("damage-heading","HOW TO DEAL DAMAGE",19,p["accent"])
     tips=boss.get("damageGuide") if isinstance(boss.get("damageGuide"),list) else []
     for i in range(3):
@@ -577,7 +651,9 @@ def render_boss_victory(data: dict, out: str | Path) -> Path:
     def put(name,value,size=25,color=None):
         x,y,w,h=boxes[name]; _text(draw,(x*s,y*s),value,_font(size*s),color or p["text"],w*s,max_lines=2)
     bx,by,bw,bh=boxes["badge"]
-    badge_path=ROOT/"graphics"/manifest["assets"]["badges"].get(f"boss-{boss.get('id','')}",manifest["assets"]["badges"]["default"])
+    mode=player.get("theme","knight")
+    badge_path=ROOT/"graphics"/f"assets/badges/{mode}/boss-{boss.get('id','')}.png"
+    if not badge_path.is_file(): badge_path=ROOT/"graphics"/manifest["assets"]["badges"].get(f"boss-{boss.get('id','')}",manifest["assets"]["badges"]["default"])
     try:
         badge=Image.open(badge_path).convert("RGBA").resize((bw*s,bh*s),Image.Resampling.LANCZOS); image.paste(badge,(bx*s,by*s),badge)
     except OSError: pass
@@ -594,11 +670,109 @@ def render_boss_victory(data: dict, out: str | Path) -> Path:
     return _finish(image,out,tuple(manifest["cards"]["boss-victory"]["size"]))
 
 
+def _mode_text(mode: str) -> dict:
+    try:
+        return json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"].get(mode,{})
+    except (OSError,ValueError,KeyError):
+        return {}
+
+
+def render_level_up(data: dict, out: str | Path) -> Path:
+    player=data.get("player") if isinstance(data.get("player"),dict) else {}
+    mode=player.get("theme","knight"); level=data.get("level"); image,draw,p,b,s,manifest=_canvas("level-up",mode)
+    _text(draw,(b['headline'][0]*s,b['headline'][1]*s),f"LEVEL {level if isinstance(level,int) else '—'} UNLOCKED",_font(44*s,True),p['accent'],b['headline'][2]*s,max_lines=1)
+    icon=_level_icon(mode,level,(340*s,340*s)); x,y,_,_=b['icon']; image.alpha_composite(icon,(x*s+60*s,y*s+48*s)) if image.mode=='RGBA' else image.paste(icon,(x*s+60*s,y*s+48*s),icon); draw=ImageDraw.Draw(image,'RGBA')
+    titles=manifest.get('levelTitles',{}).get(mode,[]); earned=titles[level-1] if isinstance(level,int) and 0<level<=len(titles) else '—'
+    _text(draw,(b['title'][0]*s,b['title'][1]*s),earned,_font(48*s,True),p['text'],b['title'][2]*s,max_lines=2)
+    boss=data.get('boss') if isinstance(data.get('boss'),dict) else {}; boss_name=boss.get('name') or data.get('defeatedBoss') or '—'
+    modeboss=_mode_text(mode).get('bosses',{}).get(boss.get('id'),{}).get('name')
+    _text(draw,(b['boss'][0]*s,b['boss'][1]*s),f"BOSS CLEARED · {modeboss or boss_name}",_font(23*s,True),p['muted'],b['boss'][2]*s,max_lines=1)
+    _text(draw,(b['goal'][0]*s,b['goal'][1]*s),f"NEXT GOAL\n{data.get('nextGoal') or '—'}",_font(26*s,True),p['text'],b['goal'][2]*s,max_lines=3)
+    if data.get('flavor'):
+        _text(draw,(b['flavor'][0]*s,b['flavor'][1]*s),data['flavor'],_font(22*s,True),_subtitle_color(image,b['flavor'],s,p),b['flavor'][2]*s,max_lines=2)
+    _text(draw,(b['footer'][0]*s,b['footer'][1]*s),'X QUEST · VERIFIED PROGRESS',_font(15*s,True),p['muted'])
+    return _finish(image,out,tuple(manifest['cards']['level-up']['size']))
+
+
+def render_boss_lost(data: dict, out: str | Path) -> Path:
+    player=data.get('player') if isinstance(data.get('player'),dict) else {}; mode=player.get('theme','knight')
+    boss=data.get('boss') if isinstance(data.get('boss'),dict) else {}; image,draw,p,b,s,manifest=_canvas('boss-lost',mode)
+    art=_boss_portrait(mode,str(boss.get('id','default')),(280*s,280*s)).copy(); art.putalpha(art.getchannel('A').point(lambda v:v*0.46)); x,y,_,_=b['portrait']; image.alpha_composite(art,(x*s+30*s,y*s+30*s)) if image.mode=='RGBA' else image.paste(art,(x*s+30*s,y*s+30*s),art); draw=ImageDraw.Draw(image,'RGBA')
+    modeboss=_mode_text(mode).get('bosses',{}).get(boss.get('id'),{}).get('name'); name=modeboss or boss.get('name') or '—'
+    if mode=='meme': headline=f'{name} left you on read. Rematch tomorrow.'
+    else: headline=f'The {name} escaped, for now.'
+    _text(draw,(b['headline'][0]*s,b['headline'][1]*s),headline,_font(36*s,True),p['accent'],b['headline'][2]*s,max_lines=2)
+    _text(draw,(b['name'][0]*s,b['name'][1]*s),name,_font(44*s,True),p['text'],b['name'][2]*s,max_lines=1)
+    attempt=boss.get('attempts'); _text(draw,(b['attempt'][0]*s,b['attempt'][1]*s),f"ATTEMPT {attempt if isinstance(attempt,int) else '—'}",_font(24*s,True),p['muted'])
+    _text(draw,(b['rematch'][0]*s,b['rematch'][1]*s),'Rematch starts on next sync.',_font(30*s,True),p['text'],b['rematch'][2]*s,max_lines=2)
+    mercy='A gentler rematch is available after several attempts.' if isinstance(attempt,int) and attempt>3 else 'Every attempt adds useful evidence for the next plan.'
+    _text(draw,(b['mercy'][0]*s,b['mercy'][1]*s),data.get('mercyNote') or mercy,_font(21*s),p['muted'],b['mercy'][2]*s,max_lines=3)
+    if data.get('flavor'):
+        _text(draw,(b['flavor'][0]*s,b['flavor'][1]*s),data['flavor'],_font(22*s,True),_subtitle_color(image,b['flavor'],s,p),b['flavor'][2]*s,max_lines=2)
+    _text(draw,(b['footer'][0]*s,b['footer'][1]*s),'X QUEST · NO SHAME, JUST ANOTHER RUN',_font(15*s,True),p['muted'])
+    return _finish(image,out,tuple(manifest['cards']['boss-lost']['size']))
+
+
+def render_streak(data: dict, out: str | Path) -> Path:
+    player=data.get('player') if isinstance(data.get('player'),dict) else {}; mode=player.get('theme','knight'); image,draw,p,b,s,manifest=_canvas('streak',mode)
+    x,y,w,h=b['flame']; cx,cy=(x+w//2)*s,(y+h//2)*s
+    draw.ellipse((cx-85*s,cy-105*s,cx+85*s,cy+105*s),fill=(*p['accent'],45),outline=(*p['accent'],190),width=4*s)
+    draw.polygon([(cx,cy-83*s),(cx+50*s,cy+3*s),(cx+20*s,cy+65*s),(cx,cy+45*s),(cx-21*s,cy+76*s),(cx-52*s,cy+15*s)],fill=(*p['success'],255),outline=(*p['onAccent'],255))
+    draw.ellipse((cx-17*s,cy+18*s,cx+18*s,cy+55*s),fill=(*p['onAccent'],255))
+    streak=data.get('streak') if isinstance(data.get('streak'),dict) else {}; current=streak.get('current'); best=streak.get('best')
+    current_text=str(current) if isinstance(current,int) else '—'; best_text=str(best) if isinstance(best,int) else '—'
+    _text(draw,(b['headline'][0]*s,b['headline'][1]*s),f"{current_text}-day streak",_font(46*s,True),p['title'],b['headline'][2]*s,max_lines=1)
+    _text(draw,(b['best'][0]*s,b['best'][1]*s),f"BEST STREAK · {best_text} DAYS",_font(26*s,True),p['muted'],b['best'][2]*s,max_lines=1)
+    if data.get('flavor'):
+        _text(draw,(b['flavor'][0]*s,b['flavor'][1]*s),data['flavor'],_font(22*s,True),_subtitle_color(image,b['flavor'],s,p),b['flavor'][2]*s,max_lines=2)
+    _text(draw,(b['footer'][0]*s,b['footer'][1]*s),'X QUEST · PROGRESS AT YOUR PACE',_font(15*s,True),p['muted'])
+    return _finish(image,out,tuple(manifest['cards']['streak']['size']))
+
+
+def render_feedback_thanks(data: dict, out: str | Path) -> Path:
+    # Deliberately accepts no player or message fields: this is a generic thank-you.
+    player=data.get('player') if isinstance(data.get('player'),dict) else {}
+    image,draw,p,b,s,manifest=_canvas('feedback-thanks',player.get('theme','knight'))
+    x,y,w,h=b['icon']; draw.ellipse((x*s,y*s,(x+w)*s,(y+h)*s),fill=(255,255,255,245),outline=(30,18,43,255),width=8*s)
+    draw.line(((x+60)*s,(y+132)*s,(x+105)*s,(y+175)*s,(x+190)*s,(y+72)*s),fill=(*p['success'],255),width=19*s,joint='curve')
+    _text(draw,(b['headline'][0]*s,b['headline'][1]*s),'FEEDBACK RECEIVED',_font(42*s,True),p['title'],b['headline'][2]*s,max_lines=1)
+    _text(draw,(b['body'][0]*s,b['body'][1]*s),'Thanks for helping shape the next quest. Your message stays private unless you choose to share it.',_font(25*s),p['body'],b['body'][2]*s,max_lines=4)
+    _text(draw,(b['footer'][0]*s,b['footer'][1]*s),'X QUEST · COMMUNITY BUILT',_font(15*s,True),p['muted'])
+    return _finish(image,out,tuple(manifest['cards']['feedback-thanks']['size']))
+
+
+def render_gallery(out: str | Path) -> Path:
+    """Create a deterministic contact sheet for every card and all three modes."""
+    from tempfile import TemporaryDirectory
+    manifest=_manifest(); fixture=json.loads((ROOT/'fixtures/demo/card.json').read_text(encoding='utf-8')); post=json.loads((ROOT/'fixtures/demo/post-alert.json').read_text(encoding='utf-8'))
+    renderers={'quest':render_quest,'share':render_share,'report':render_report,'post':render_post_alert,'boss-encounter':render_boss_encounter,'boss-progress':render_boss_progress,'boss-victory':render_boss_victory,'boss-lost':render_boss_lost,'level-up':render_level_up,'streak':render_streak,'feedback-thanks':render_feedback_thanks,'map':render_map}
+    cols=3; thumb_w=270; thumb_h=300; margin=24; rows=math.ceil(len(renderers)*3/cols)
+    sheet=Image.new('RGB',(cols*thumb_w+2*margin,rows*(thumb_h+44)+2*margin),_rgb(manifest['palettes']['knight']['bg'])); draw=ImageDraw.Draw(sheet)
+    with TemporaryDirectory() as tmp:
+        index=0
+        for mode in ('knight','pirate','meme'):
+            for kind,renderer in renderers.items():
+                sample=json.loads(json.dumps(fixture)); sample['player']['theme']=mode; sample['player']['level']=3; sample['level']=3; sample['streak']={'current':7,'best':14}
+                if kind=='post': sample=post; sample['player']['theme']=mode
+                elif kind=='map': sample={'player':{'theme':mode},'level':3,'xp':320,'followers':76,'followerGoal':1000,'dayNumber':12,'map':manifest['map']}
+                elif kind in {'boss-encounter','boss-progress','boss-victory','boss-lost'}: sample={'player':{'theme':mode,'level':3},'boss':{'id':'echo-chamber-golem','name':'Echo Chamber Golem','levelGate':3,'hp':48,'maxHp':100,'daysLeft':2,'attempts':2,'status':'active','damageGuide':['A verified conversation','A reply back'],'todayDamage':['conversation · −20 HP'],'levelUnlocked':3,'wonOn':'2026-12-15','daysTaken':2}}
+                elif kind=='level-up': sample={'player':{'theme':mode,'level':3},'level':3,'boss':{'id':'echo-chamber-golem','name':'Echo Chamber Golem'},'nextGoal':'Clear the next verified milestone.','flavor':'Keep the streak human-sized.'}
+                elif kind=='streak': sample={'player':{'theme':mode},'streak':{'current':7,'best':14},'flavor':'Seven days of showing up.'}
+                elif kind=='feedback-thanks': sample={'player':{'theme':mode}}
+                sample.setdefault('flavor','One good move at a time.')
+                card=renderer(sample,Path(tmp)/f'{mode}-{kind}.png')
+                art=Image.open(card).convert('RGB'); art.thumbnail((thumb_w,thumb_h),Image.Resampling.LANCZOS)
+                col=index%cols; row=index//cols; x=margin+col*thumb_w+(thumb_w-art.width)//2; y=margin+row*(thumb_h+44)
+                sheet.paste(art,(x,y)); draw.text((margin+col*thumb_w+4,y+thumb_h+8),f'{mode.upper()} · {kind}',font=_font(14,True,mode),fill=(255,255,255)); index+=1
+    path=Path(out); path.parent.mkdir(parents=True,exist_ok=True); sheet.save(path,'PNG',optimize=True); return path
+
+
 def render_map(data: dict, out: str | Path) -> Path:
     player=data.get("player") if isinstance(data.get("player"),dict) else {}
     mode=player.get("theme","knight")
     image,draw,p,boxes,s,manifest=_canvas("map",mode)
     cfg=manifest["map"]; nodes=cfg["nodes"]; points=cfg["path"]
+    mode_text=_mode_text(mode)
     level=int(data.get("level",1) or 1); boss=data.get("boss") if isinstance(data.get("boss"),dict) else {}
     active=boss.get("status")=="active"; day=data.get("dayNumber")
     def line(a,b,color,width):
@@ -618,9 +792,24 @@ def render_map(data: dict, out: str | Path) -> Path:
             draw.ellipse((x-radius*1.55,y-radius*1.55,x+radius*1.55,y+radius*1.55),outline=(*p["accent"],110),width=7*s)
         fill=p["success"] if status=="cleared" else p["accent"] if status in {"current","boss-active"} else p["panel"]
         draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=(*fill,240),outline=(*p["text"],210),width=3*s)
-        label="✓" if status=="cleared" else str(level) if status=="current" else "⚔" if status=="boss-active" else "🔒"
-        _draw_runs(draw,(x-12*s,y-22*s),label,_font(30*s),p["bg"])
-        _text(draw,(x-110*s,y+54*s),node["label"],_font(17*s),p["text"],220*s,max_lines=2,spacing=2*s)
+        if status=="current":
+            icon=_level_icon(mode,level,(48*s,48*s))
+            image.paste(icon,(int(x-24*s),int(y-24*s)),icon)
+        if status == "cleared":
+            # High-contrast vector check, independent of font glyph coverage.
+            draw.line((x-15*s,y-1*s,x-4*s,y+11*s,x+17*s,y-15*s),fill=(*p["onAccent"],255),width=8*s,joint="curve")
+            draw.line((x-15*s,y-1*s,x-4*s,y+11*s,x+17*s,y-15*s),fill=(*p["text"],255),width=3*s,joint="curve")
+        elif status == "locked":
+            draw.rounded_rectangle((x-14*s,y-4*s,x+14*s,y+17*s),radius=4*s,fill=(*p["onAccent"],255),outline=(*p["text"],255),width=2*s)
+            draw.arc((x-10*s,y-20*s,x+10*s,y+6*s),180,360,fill=(*p["onAccent"],255),width=6*s)
+            draw.arc((x-10*s,y-20*s,x+10*s,y+6*s),180,360,fill=(*p["text"],255),width=2*s)
+        else:
+            label=str(level) if status=="current" else "!"
+            _text(draw,(x-12*s,y-19*s),label,_font(25*s,True),p["onAccent"],max_width=28*s,max_lines=1)
+        node_label=node["label"]
+        if mode=="meme" and node.get("bossId"):
+            node_label=mode_text.get("bosses",{}).get(node["bossId"],{}).get("name",node_label)
+        _text(draw,(x-110*s,y+54*s),node_label,_font(17*s),p["text"],220*s,max_lines=2,spacing=2*s)
         if status=="boss-active" and isinstance(boss.get("hp"),int) and isinstance(boss.get("maxHp"),int) and boss.get("maxHp",0)>0:
             w=94*s; h=8*s; yy=y+38*s
             draw.rounded_rectangle((x-w/2,yy,x+w/2,yy+h),radius=h//2,fill=(*p["panel"],255))
@@ -637,6 +826,13 @@ def render_map(data: dict, out: str | Path) -> Path:
                 except OSError: pass
     hx,hy,hw,hh=boxes["header"]
     _text(draw,(hx*s,hy*s),f"WORLD MAP · DAY {day if day is not None else '—'}",_font(25*s,True),p["accent"],hw*s,max_lines=1)
+    level_box=boxes.get("levelIcon")
+    if level_box:
+        icon=_level_icon(mode,level,(72*s,72*s)); image.alpha_composite(icon,(level_box[0]*s,level_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(level_box[0]*s,level_box[1]*s),icon); draw=ImageDraw.Draw(image,"RGBA")
+    if mode=="meme":
+        current=next((n for n in nodes if n["level"]==level),nodes[0]); x,y=current["x"]*s,current["y"]*s
+        draw.line((x-110*s,y-100*s,x-68*s,y-56*s,x-45*s,y-75*s),fill=(28,16,43,255),width=7*s,joint="curve")
+        draw.polygon([(x-45*s,y-75*s),(x-61*s,y-72*s),(x-49*s,y-58*s)],fill=(28,16,43,255))
     xp=data.get("xp"); followers=data.get("followers"); goal=data.get("followerGoal")
     footer=f"XP {xp if isinstance(xp,int) else '—'}  ·  FOLLOWERS {followers if isinstance(followers,int) else '—'} to {goal if isinstance(goal,int) else '—'}"
     fx,fy,fw,fh=boxes["footer"]

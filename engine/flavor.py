@@ -15,7 +15,7 @@ EVENTS = (
     "boss_appears", "boss_half_hp", "boss_lost", "boss_won", "level_up",
     "reply_back_big", "follower_milestone", "goal_reached", "streak_7",
 )
-TONES = ("fun", "motivational", "mixed", "off")
+TONES = ("fun", "motivational", "meme", "mixed", "off")
 FREQUENCIES = ("every_event", "daily", "milestones_only")
 EASTER_EVENTS = {"goal_reached", "streak_7"}
 MILESTONE_EVENTS = {
@@ -61,7 +61,7 @@ def default_settings() -> dict:
 def validate_settings(settings: dict) -> dict:
     value = {**default_settings(), **(settings or {})}
     if value["tone"] not in TONES:
-        raise ValueError("Flavor tone must be fun, motivational, mixed, or off.")
+        raise ValueError("Flavor tone must be fun, motivational, meme, mixed, or off.")
     if value["frequency"] not in FREQUENCIES:
         raise ValueError("Flavor frequency must be every_event, daily, or milestones_only.")
     events = value["events"]

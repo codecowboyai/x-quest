@@ -2,11 +2,101 @@
   "weeklyConsistencyDays": 4,
   "breakoutImpressions": 1000,
   "achievements": {
-    "trailhead": {"name": "Trailhead", "rarity": "common", "description": "Complete your first verified core quest.", "art": "badges/trailhead.png", "repeatable": false},
-    "conversation-starter": {"name": "Conversation Starter", "rarity": "common", "description": "An observed original post receives a reply from another account.", "art": "badges/conversation-starter.png", "requiresCapability": "repliedByOthersAvailable", "repeatable": false},
-    "back-for-more": {"name": "Back for More", "rarity": "uncommon", "description": "Complete core quests across three eligible days.", "art": "badges/back-for-more.png", "repeatable": false},
-    "bridge-builder": {"name": "Bridge Builder", "rarity": "uncommon", "description": "Have a verified follow-up with a previously encountered account on a later date.", "art": "badges/bridge-builder.png", "repeatable": false},
-    "first-breakout": {"name": "First Breakout", "rarity": "rare", "description": "A post or reply reaches the configured impressions milestone.", "art": "badges/first-breakout.png", "requiresCapability": "impressionsAvailable", "repeatable": false},
-    "steady-hand": {"name": "Steady Hand", "rarity": "rare", "description": "Complete core quests on four verified days in one local week.", "art": "badges/steady-hand.png", "repeatable": false}
+    "trailhead": {
+      "name": "Trailhead",
+      "rarity": "common",
+      "description": "Complete your first verified core quest.",
+      "art": "badges/trailhead.png",
+      "repeatable": false
+    },
+    "conversation-starter": {
+      "name": "Conversation Starter",
+      "rarity": "common",
+      "description": "An observed original post receives a reply from another account.",
+      "art": "badges/conversation-starter.png",
+      "requiresCapability": "repliedByOthersAvailable",
+      "repeatable": false
+    },
+    "back-for-more": {
+      "name": "Back for More",
+      "rarity": "uncommon",
+      "description": "Complete core quests across three eligible days.",
+      "art": "badges/back-for-more.png",
+      "repeatable": false
+    },
+    "bridge-builder": {
+      "name": "Bridge Builder",
+      "rarity": "uncommon",
+      "description": "Have a verified follow-up with a previously encountered account on a later date.",
+      "art": "badges/bridge-builder.png",
+      "repeatable": false
+    },
+    "first-breakout": {
+      "name": "First Breakout",
+      "rarity": "rare",
+      "description": "A post or reply reaches the configured impressions milestone.",
+      "art": "badges/first-breakout.png",
+      "requiresCapability": "impressionsAvailable",
+      "repeatable": false
+    },
+    "steady-hand": {
+      "name": "Steady Hand",
+      "rarity": "rare",
+      "description": "Complete core quests on four verified days in one local week.",
+      "art": "badges/steady-hand.png",
+      "repeatable": false
+    },
+    "touched-grass": {
+      "name": "Touched Grass",
+      "rarity": "uncommon",
+      "description": "Mark a planned rest day and preserve your streak.",
+      "art": "badges/meme/touched-grass.png",
+      "repeatable": false,
+      "mode": "meme"
+    },
+    "main-character-briefly": {
+      "name": "Main Character (Briefly)",
+      "rarity": "epic",
+      "description": "A verified reply exceeds 1,000 views.",
+      "art": "badges/meme/main-character-briefly.png",
+      "requiresCapability": "impressionsAvailable",
+      "repeatable": false,
+      "mode": "meme"
+    },
+    "they-replied": {
+      "name": "They Replied?!",
+      "rarity": "rare",
+      "description": "A verified reply receives a response from an account above the large-account threshold.",
+      "art": "badges/meme/they-replied.png",
+      "requiresCapability": "replyBack10kAvailable",
+      "repeatable": false,
+      "mode": "meme"
+    },
+    "certified-yapper": {
+      "name": "Certified Yapper (Respectfully)",
+      "rarity": "epic",
+      "description": "Reach ten distinct verified reply-back conversations.",
+      "art": "badges/meme/certified-yapper.png",
+      "requiresCapability": "repliedByOthersAvailable",
+      "repeatable": false,
+      "mode": "meme"
+    },
+    "ghost-busted": {
+      "name": "Ghost Busted",
+      "rarity": "uncommon",
+      "description": "Publish an original post after seven fully verified quiet days.",
+      "art": "badges/meme/ghost-busted.png",
+      "repeatable": false,
+      "mode": "meme"
+    },
+    "mom-liked-it": {
+      "name": "Mom Liked It",
+      "rarity": "rare",
+      "description": "An original post records exactly one like after 24 hours.",
+      "art": "badges/meme/mom-liked-it.png",
+      "requiresCapability": "likeCountsAvailable",
+      "repeatable": false,
+      "mode": "meme"
+    }
   }
 }

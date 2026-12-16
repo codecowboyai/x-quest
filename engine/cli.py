@@ -240,7 +240,7 @@ def run_demo(out_dir: str | Path) -> dict:
         sample["badge"] = {**sample["badge"], **badge}
     previews = out / "cards"
     previews.mkdir(exist_ok=True)
-    for theme in ("knight", "pirate"):
+    for theme in ("knight", "pirate", "meme"):
         sample["player"]["theme"] = theme
         for card_type, renderer in (("quest", render_quest), ("share", render_share), ("report", render_report)):
             renderer(sample, previews / f"{theme}-{card_type}.png")
@@ -271,11 +271,24 @@ def _state_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def _flavor_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--tone", choices=["fun", "motivational", "mixed", "off"])
+    parser.add_argument("--tone", choices=["fun", "motivational", "meme", "mixed", "off"])
     parser.add_argument("--flavor-frequency", choices=["every_event", "daily", "milestones_only"])
     parser.add_argument("--flavor-events", help="comma-separated event names or all")
     parser.add_argument("--quiet-hours", help="quiet interval HH:MM-HH:MM in the player's time zone, or none")
     parser.add_argument("--easter-eggs", choices=["on", "off"])
+
+
+def _mode_preview_cards(state: dict, state_path: Path | None = None) -> list[dict]:
+    from graphics.render_card import render_quest
+    fixture=json.loads((ROOT/'fixtures/demo/card.json').read_text(encoding='utf-8'))
+    state_path=state_path or DEFAULT_STATE_PATH
+    out=state_path.parent/'output'/'onboarding'; out.mkdir(parents=True,exist_ok=True)
+    result=[]
+    for mode,label in (("knight","Knight"),("pirate","Pirate"),("meme","Chronically Online")):
+        sample=json.loads(json.dumps(fixture)); sample['player']['theme']=mode; sample['player']['level']=state.get('level',1)
+        path=render_quest(sample,out/f'{mode}-sample.png')
+        result.append({'mode':mode,'name':label,'card':str(path)})
+    return result
 
 
 def _configure_flavor(state: dict, args: argparse.Namespace, *, interactive: bool = False) -> tuple[dict, list[dict]]:
@@ -296,7 +309,7 @@ def _configure_flavor(state: dict, args: argparse.Namespace, *, interactive: boo
             except EOFError:
                 answer = ""
             return answer or default
-        values["tone"] = ask("Flavor style: fun, motivational, mixed, or off", str(values["tone"] or current["tone"]))
+        values["tone"] = ask("Flavor style: fun, motivational, meme, mixed, or off", str(values["tone"] or current["tone"]))
         values["frequency"] = ask("How often: every_event, daily, or milestones_only", str(values["frequency"] or current["frequency"]))
         default_events = "all" if current["events"] == ["all"] else ",".join(current["events"])
         event_text = ask("Which events: comma-separated names or all", str(raw_events or default_events))
@@ -380,7 +393,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("start", help="initialize or resume local state")
     _state_parser(p)
+    p.add_argument("--theme", choices=["knight", "pirate", "meme"])
     _flavor_arguments(p)
+
+    p = sub.add_parser("rest-day", help="mark one planned rest day without breaking the streak")
+    _state_parser(p)
+    p.add_argument("--date", help="player-local date; defaults to today")
 
     p = sub.add_parser("ingest", help="validate and score one normalized observation JSON file")
     _state_parser(p)
@@ -409,8 +427,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("render", help="render a local game card or map; never posts to X")
     _state_parser(p)
-    p.add_argument("type", choices=["boss-encounter", "boss-progress", "boss-victory", "map"])
-    p.add_argument("--out", default="/workspace/x-quest/output/card.png")
+    p.add_argument("type", choices=["quest","share","report","post","boss-encounter","boss-progress","boss-victory","boss-lost","level-up","streak","feedback-thanks","map","gallery"])
+    p.add_argument("--out")
 
     p = sub.add_parser("missions", help="show quests for a date")
     _state_parser(p)
@@ -430,7 +448,7 @@ def build_parser() -> argparse.ArgumentParser:
     _state_parser(p)
     p.add_argument("--strategy", choices=["rookie", "connector", "creator", "builder"])
     p.add_argument("--pace", choices=["casual", "standard", "sprint"])
-    p.add_argument("--theme", choices=["knight", "pirate"])
+    p.add_argument("--theme", choices=["knight", "pirate", "meme"])
     p.add_argument("--time-zone")
     p.add_argument("--handle", help="public X handle")
     p.add_argument("--goal")
@@ -498,14 +516,39 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "start":
         is_new = not path.exists()
         state = load_state(path)
+        if args.theme:
+            state["player"]["theme"] = args.theme
         flavor_settings, preview = _configure_flavor(state, args, interactive=is_new and sys.stdin.isatty())
-        if is_new or any(getattr(args, name, None) is not None for name in ("tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")):
+        if is_new or any(getattr(args, name, None) is not None for name in ("theme","tone", "flavor_frequency", "flavor_events", "quiet_hours", "easter_eggs")):
             save_state(state, path)
         if is_new:
             print(f"Initialized local X Quest state: {path}")
         else:
             print(f"Resumed local X Quest state: {path}")
-        print(json.dumps({"flavor": flavor_settings, "preview": preview}, ensure_ascii=False, indent=2))
+        print(json.dumps({"theme":state["player"]["theme"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "rest-day":
+        from zoneinfo import ZoneInfo
+        from .achievements import unlock
+        today=datetime.now(ZoneInfo(state["player"].get("timeZone","UTC"))).date()
+        try: planned=date.fromisoformat(args.date) if args.date else today
+        except ValueError: raise SystemExit("Rest-day date must use YYYY-MM-DD.")
+        if planned < today or planned > today+timedelta(days=6):
+            raise SystemExit("Choose today or a date within the next six days.")
+        records=state.setdefault("dailyRecords",{}); key=planned.isoformat()
+        recent=[date.fromisoformat(day) for day,row in records.items() if row.get("restDay") is True and abs((planned-date.fromisoformat(day)).days)<7]
+        if recent:
+            raise SystemExit("Rest days are limited to one in any seven-day period.")
+        if records.get(key,{}).get("coverage")=="verified":
+            raise SystemExit("A verified activity day cannot be changed to a rest day.")
+        records[key]={"localDate":key,"status":"rest","coverage":"planned","restDay":True,"allCoreComplete":False,"xpEarned":0,"missions":[],"usedEvidenceIds":[],"report":"Planned rest day. No XP was awarded."}
+        if planned == today:
+            from .scoring import _streak
+            state["streak"]=_streak(state,key)
+            if state["player"].get("theme")=="meme" and state["streak"].get("current",0)>0:
+                unlock(state,"touched-grass",key)
+        save_state(state,path)
+        print(json.dumps({"restDay":key,"status":"planned","xp":0,"streak":state["streak"],"achievement":next((row for row in state["achievements"] if row.get("id")=="touched-grass" and row.get("earnedAt")==key),None)},indent=2))
         return 0
     if args.command == "update":
         print("Updates use a tagged source release. Back up state, validate/migrate before activation, and keep rollback data. No remote installer is run by this command.")
@@ -571,23 +614,43 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command == "render":
         from .bosses import boss_status
         from .rendering import map_data_for_state
-        from graphics.render_card import render_boss_encounter, render_boss_progress, render_boss_victory, render_map
+        from graphics.render_card import (render_boss_encounter,render_boss_progress,render_boss_victory,render_boss_lost,render_level_up,render_streak,render_feedback_thanks,render_map,render_quest,render_report,render_share,render_post_alert,render_gallery)
+        destination=Path(args.out or ("/workspace/x-quest/output/gallery/contact-sheet.png" if args.type=="gallery" else f"/workspace/x-quest/output/{args.type}.png"))
+        if args.type == "gallery":
+            render_gallery(destination)
+            print(f"Rendered card gallery: {destination.resolve()}")
+            return 0
         boss_data=boss_status(state)
         from zoneinfo import ZoneInfo
         today=datetime.now(ZoneInfo(state.get("player",{}).get("timeZone","UTC"))).date().isoformat()
         boss_data["todayDamage"]=[f"{row.get('evidenceType','evidence').replace('_',' ')} · −{row.get('damage',0)} HP" for row in boss_data.get("damageLog",[]) if row.get("localDate")==today][:5]
         payload={"player":state.get("player",{}),"boss":boss_data,"level":state.get("level",1),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,"followerGoal":state.get("player",{}).get("followerTarget"),"dayNumber":len(state.get("dailyRecords",{}))}
-        renderer={"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"map":render_map}[args.type]
+        fixture_path=ROOT/"fixtures/demo/card.json"
+        fixture=json.loads(fixture_path.read_text(encoding="utf-8"))
+        player={**fixture.get("player",{}),**state.get("player",{}),"level":state.get("level",1)}
+        payload={**fixture,"player":player,"level":state.get("level",1),"streak":state.get("streak",{}),"boss":boss_data,"xp":state.get("xp",0)}
+        renderers={"quest":render_quest,"report":render_report,"share":render_share,"post":render_post_alert,"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"boss-lost":render_boss_lost,"level-up":render_level_up,"streak":render_streak,"feedback-thanks":render_feedback_thanks,"map":render_map}
+        if args.type == "post":
+            payload=json.loads((ROOT/"fixtures/demo/post-alert.json").read_text(encoding="utf-8")); payload["player"].update(player)
+        elif args.type == "feedback-thanks": payload={}
+        elif args.type == "map": payload.update(map_data_for_state(state))
+        elif args.type == "streak": payload["streak"]=state.get("streak",{})
+        elif args.type == "level-up":
+            wins=[row for row in state.get("awardLedger",{}).values() if row.get("kind")=="boss-win" and row.get("localDay")==today]
+            if not wins: raise SystemExit("No verified level unlock is recorded for today.")
+            win=wins[-1]; payload.update({"level":win.get("level"),"boss":{"id":win.get("bossId"),"name":boss_data.get("name")},"nextGoal":"Continue with the next level's verified quest."})
+        elif args.type == "boss-lost" and (state.get("boss") or {}).get("status")!="lost":
+            raise SystemExit("No lost boss is recorded; the card only represents a real boss outcome.")
         today = datetime.now(ZoneInfo(state.get("player", {}).get("timeZone", "UTC"))).date().isoformat()
-        flavor_event = {"boss-encounter": "boss_appears", "boss-progress": "boss_half_hp", "boss-victory": "boss_won"}.get(args.type)
+        flavor_event = {"quest":"morning_missions","boss-encounter": "boss_appears", "boss-progress": "boss_half_hp", "boss-victory": "boss_won","boss-lost":"boss_lost"}.get(args.type)
         actual_events = _flavor_events_for_state(state, today)
         flavor_text = _flavor_line(state, flavor_event, today) if flavor_event in actual_events else None
         if flavor_text:
             payload["flavor"] = flavor_text
             save_state(state, path)
-        if args.type == "map": payload.update(map_data_for_state(state))
-        renderer(payload,args.out)
-        print(f"Rendered {args.type}: {Path(args.out).resolve()}")
+        renderer=renderers[args.type]
+        renderer(payload,destination)
+        print(f"Rendered {args.type}: {destination.resolve()}")
         return 0
     if args.command == "page":
         from .dashboard import render_page
@@ -665,10 +728,17 @@ def _main(argv: list[str] | None = None) -> int:
             map_card=Path("/workspace/x-quest/output")/f"map-{args.date}.png"
             render_map({"player":state.get("player",{}),"dayNumber":len(state.get("dailyRecords",{})),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,**map_data_for_state(state)},map_card)
             map_card=str(map_card)
+        level_up_card=None
+        if level_up_today:
+            from graphics.render_card import render_level_up
+            level_up=next(row for row in state.get("awardLedger",{}).values() if row.get("kind")=="boss-win" and row.get("localDay")==args.date)
+            level_up_card=Path('/workspace/x-quest/output')/f"level-up-{args.date}.png"
+            render_level_up({"player":state.get("player",{}),"level":level_up.get("level"),"boss":{"id":level_up.get("bossId"),"name":last_boss.get("name")},"nextGoal":"Continue with the next level's verified quest."},level_up_card)
+            level_up_card=str(level_up_card)
         flavor_text = _flavor_line(state, _flavor_events_for_state(state, args.date), args.date)
         if flavor_text:
             save_state(state, path)
-        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"flavor":flavor_text},indent=2))
+        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"levelUpCard":level_up_card,"flavor":flavor_text},indent=2))
     elif args.command == "settings":
         player = state["player"]
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])
