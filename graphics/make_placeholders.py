@@ -14,7 +14,7 @@ def font(size=30):
     return ImageFont.truetype(str(ROOT/'graphics/assets/fonts/NotoSans.ttf'),size)
 
 def save(image,path):
-    if image.mode in ('RGB','RGBA'):
+    if image.mode=='RGB':
         image=image.quantize(colors=32,method=Image.Quantize.FASTOCTREE,dither=Image.Dither.NONE)
     path.parent.mkdir(parents=True,exist_ok=True); image.save(path,optimize=True)
     if path.stat().st_size>300_000: raise ValueError(f'Generated asset exceeds 300 KB: {path}')
@@ -103,11 +103,41 @@ def badge(mode,bid,palette):
     im=Image.new('RGBA',(512,512),(0,0,0,0)); d=ImageDraw.Draw(im); acc=rgb(palette['accent']); white=(255,255,255,255)
     if mode=='meme':
         d.ellipse((38,38,474,474),fill=white,outline=(31,18,47,255),width=14); d.ellipse((58,58,454,454),fill=(*acc,255),outline=(255,255,255,255),width=12)
-        labels={'trailhead':'1ST','conversation-starter':'REPLY','back-for-more':'AGAIN','bridge-builder':'MUTUAL','first-breakout':'VIRAL?','steady-hand':'CONSISTENT'}; label=labels[bid]; d.text((256,224),label,font=ImageFont.truetype(str(ROOT/'graphics/assets/fonts/Bangers-Regular.ttf'),60),fill=(255,255,255,255),anchor='mm',stroke_width=2,stroke_fill=(28,14,43,255)); d.text((256,300),'CERTIFIED',font=font(28),fill=(30,18,45,255),anchor='mm')
+        labels={'trailhead':'1ST','conversation-starter':'REPLY','back-for-more':'AGAIN','bridge-builder':'MUTUAL','first-breakout':'MILDLY VIRAL','steady-hand':'CONSISTENT','touched-grass':'OFFLINE','main-character-briefly':'1K+','they-replied':'THEY REPLIED','certified-yapper':'10 THREADS','ghost-busted':'GHOST BUSTED','mom-liked-it':'ONE LIKE'}; label=labels[bid]; d.text((256,224),label,font=ImageFont.truetype(str(ROOT/'graphics/assets/fonts/Bangers-Regular.ttf'),46 if len(label)>10 else 60),fill=(255,255,255,255),anchor='mm',stroke_width=2,stroke_fill=(28,14,43,255)); d.text((256,300),'VERIFIED',font=font(28),fill=(30,18,45,255))
     elif mode=='pirate':
-        d.ellipse((42,42,470,470),fill=(240,225,189,255),outline=(*acc,255),width=20); d.ellipse((75,75,437,437),outline=(93,59,33,255),width=6); d.regular_polygon((256,250,118),n_sides=8,rotation=22,fill=(124,38,58,255),outline=(255,245,217,255),width=8); d.text((256,250),{'trailhead':'✦','conversation-starter':'⚓','back-for-more':'↻','bridge-builder':'⌁','first-breakout':'☀','steady-hand':'⚑'}[bid],font=font(100),fill=(255,244,208,255),anchor='mm')
+        d.ellipse((34,34,478,478),fill=(240,225,189,255),outline=(93,59,33,255),width=18); d.ellipse((62,62,450,450),outline=(*acc,255),width=10)
+        for angle in range(0,360,15):
+            import math
+            r1,r2=(195,218) if angle%30==0 else (202,214); a=math.radians(angle)
+            d.line((256+r1*math.cos(a),256+r1*math.sin(a),256+r2*math.cos(a),256+r2*math.sin(a)),fill=(93,59,33,230),width=4)
+        motif={'trailhead':'compass','conversation-starter':'speech','back-for-more':'return','bridge-builder':'bridge','first-breakout':'sun','steady-hand':'flag'}[bid]
+        ink=(93,38,44,255); gold=(231,177,75,255)
+        if motif=='compass':
+            d.polygon([(256,130),(278,230),(380,256),(278,282),(256,382),(234,282),(132,256),(234,230)],fill=ink,outline=gold)
+        elif motif=='speech':
+            d.rounded_rectangle((145,164,367,322),radius=44,fill=(255,248,224,255),outline=ink,width=16); d.polygon([(205,306),(190,370),(264,321)],fill=(255,248,224,255),outline=ink);
+            for x in (211,256,301): d.ellipse((x-10,234,x+10,254),fill=ink)
+        elif motif=='return':
+            d.arc((142,142,370,370),35,320,fill=ink,width=28); d.polygon([(335,130),(388,185),(313,190)],fill=gold,outline=ink)
+        elif motif=='bridge':
+            d.line((144,336,368,336),fill=ink,width=20); d.arc((150,160,362,372),180,360,fill=ink,width=22); d.line((174,267,174,350),fill=gold,width=15); d.line((338,267,338,350),fill=gold,width=15)
+        elif motif=='sun':
+            d.ellipse((194,194,318,318),fill=gold,outline=ink,width=12)
+            for angle in range(0,360,45):
+                import math
+                a=math.radians(angle); d.line((256+78*math.cos(a),256+78*math.sin(a),256+142*math.cos(a),256+142*math.sin(a)),fill=ink,width=13)
+        else:
+            d.line((210,136,210,382),fill=ink,width=18); d.polygon([(220,148),(356,176),(220,224)],fill=(157,48,60,255),outline=gold); d.polygon([(210,380),(160,406),(260,406)],fill=gold,outline=ink)
     else:
-        d.regular_polygon((256,250,205),n_sides=6,rotation=30,fill=(20,30,62,255),outline=(*acc,255),width=18); d.regular_polygon((256,245,130),n_sides=6,rotation=30,fill=(*acc,255)); d.ellipse((216,205,296,285),fill=(255,223,126,255))
+        d.regular_polygon((256,250,205),n_sides=6,rotation=30,fill=(20,30,62,255),outline=(*acc,255),width=18); d.regular_polygon((256,245,130),n_sides=6,rotation=30,fill=(*acc,255))
+        ink=(255,223,126,255); motifs={'trailhead':'star','conversation-starter':'speech','back-for-more':'loop','bridge-builder':'bridge','first-breakout':'burst','steady-hand':'flag'}
+        motif=motifs[bid]
+        if motif=='star': d.regular_polygon((256,245,68),n_sides=4,rotation=45,fill=ink)
+        elif motif=='speech': d.rounded_rectangle((188,205,324,286),radius=22,fill=ink); d.polygon([(215,278),(198,316),(249,282)],fill=ink); [d.ellipse((216+x,239,228+x,251),fill=(20,30,62,255)) for x in (0,28,56)]
+        elif motif=='loop': d.arc((188,178,326,316),35,320,fill=ink,width=18); d.polygon([(292,176),(337,203),(289,216)],fill=ink)
+        elif motif=='bridge': d.arc((184,198,328,310),180,360,fill=ink,width=18); d.line((183,300,329,300),fill=ink,width=16); d.line((198,270,198,318),fill=ink,width=12); d.line((314,270,314,318),fill=ink,width=12)
+        elif motif=='burst': d.regular_polygon((256,245,75),n_sides=12,rotation=15,fill=ink)
+        else: d.line((218,184,218,312),fill=ink,width=12); d.polygon([(226,190),(314,210),(226,239)],fill=ink)
     return im
 
 def extra_badge(bid,palette):
@@ -121,9 +151,14 @@ def extra_badge(bid,palette):
 def level_icon(mode,level,palette):
     im=Image.new('RGBA',(256,256),(0,0,0,0)); d=ImageDraw.Draw(im); acc=rgb(palette['accent']); levels={'meme':['LURKER','POSTER','YAPPER','MAIN','FINAL']}
     if mode=='meme':
-        d.rounded_rectangle((15,28,241,228),radius=24,fill=(255,255,255,255),outline=(35,19,53,255),width=10); d.rounded_rectangle((25,38,231,218),radius=18,fill=(*acc,255)); d.text((128,122),levels['meme'][level-1],font=ImageFont.truetype(str(ROOT/'graphics/assets/fonts/Bangers-Regular.ttf'),31),fill=(255,255,255,255),anchor='mm',stroke_width=1,stroke_fill=(25,13,39,255)); d.text((128,174),f'RANK {level}',font=font(19),fill=(25,13,39,255),anchor='mm')
+        d.rounded_rectangle((15,28,241,228),radius=24,fill=(255,255,255,255),outline=(35,19,53,255),width=10); d.rounded_rectangle((25,38,231,218),radius=18,fill=(*acc,255)); title=levels['meme'][level-1] if 1<=level<=len(levels['meme']) else 'UNRANKED'; rank=str(level) if level else '—'; d.text((128,122),title,font=ImageFont.truetype(str(ROOT/'graphics/assets/fonts/Bangers-Regular.ttf'),31),fill=(255,255,255,255),anchor='mm',stroke_width=1,stroke_fill=(25,13,39,255)); d.text((128,174),f'RANK {rank}',font=font(19),fill=(25,13,39,255),anchor='mm')
     elif mode=='pirate':
-        d.ellipse((18,18,238,238),fill=(240,225,189,255),outline=(*acc,255),width=14); d.ellipse((45,45,211,211),outline=(83,49,25,255),width=5); d.polygon([(128,55),(146,112),(206,128),(146,145),(128,205),(110,145),(50,128),(110,112)],fill=(124,38,58,255))
+        d.ellipse((18,18,238,238),fill=(240,225,189,255),outline=(83,49,25,255),width=13); d.ellipse((38,38,218,218),outline=(*acc,255),width=7)
+        for angle in range(0,360,45):
+            import math
+            a=math.radians(angle); d.line((128+48*math.cos(a),128+48*math.sin(a),128+84*math.cos(a),128+84*math.sin(a)),fill=(83,49,25,255),width=9)
+        d.ellipse((103,103,153,153),fill=(124,38,58,255),outline=(255,242,206,255),width=5)
+        label=str(level) if level else '?'; d.text((128,128),label,font=font(36),fill=(255,248,225,255),anchor='mm')
     else:
         d.polygon([(128,12),(223,65),(205,180),(128,244),(51,180),(33,65)],fill=(22,28,54,255),outline=(255,218,127,255),width=9); d.regular_polygon((128,121,64),n_sides=6,rotation=30,fill=(*acc,255)); d.text((128,123),str(level),font=font(62),fill=(255,255,255,255),anchor='mm')
     return im
@@ -157,10 +192,8 @@ def make_placeholders():
         for bid,rel in m['assets']['modeBadges'][mode].items():
             path=ROOT/'graphics'/rel; save(badge(mode,bid,palette),path); generated.append(path)
         for level,rel in m['assets']['modeLevels'][mode].items():
-            path=ROOT/'graphics'/rel; save(level_icon(mode,int(level) if level!='default' else 1,palette),path); generated.append(path)
+            path=ROOT/'graphics'/rel; save(level_icon(mode,int(level) if level!='default' else 0,palette),path); generated.append(path)
         path=ROOT/'graphics'/m['assets']['maps'][mode]; save(map_background(mode,palette),path); generated.append(path)
-    for bid,rel in m['assets'].get('modeExtraBadges',{}).get('meme',{}).items():
-        path=ROOT/'graphics'/rel; save(extra_badge(bid,m['palettes']['meme']),path); generated.append(path)
     # Mode-specific boss victory seals; byte-distinct art for each boss and mode.
     for mode,palette in m['palettes'].items():
         for boss_index,boss in enumerate(json.loads((ROOT/'config/bosses.json').read_text())['bosses']):
@@ -170,6 +203,23 @@ def make_placeholders():
             else: d.regular_polygon((256,256,210),n_sides=6,rotation=30,fill=(*c,255),outline=(255,220,145,255),width=20); d.regular_polygon((256,256,155),n_sides=6,rotation=30,outline=(255,255,255,220),width=8)
             d.arc((86+boss_index*3,86,426,426),25+boss_index*25,155+boss_index*25,fill=(255,245,205,255),width=8)
             save(im,path); generated.append(path)
+    # Unique fallback victory seals for legacy callers without a mode selection.
+    for index,boss in enumerate(json.loads((ROOT/'config/bosses.json').read_text())['bosses']):
+        path=ROOT/'graphics/assets/badges'/f"boss-{boss['id']}.png"
+        im=Image.new('RGBA',(512,512),(0,0,0,0)); d=ImageDraw.Draw(im)
+        colors=[(44,119,154,255),(137,70,157,255),(167,95,36,255),(152,51,77,255)]
+        d.ellipse((30,30,482,482),fill=(245,232,200,255),outline=(54,37,31,255),width=18)
+        d.regular_polygon((256,256,190),n_sides=8,rotation=index*11,fill=colors[index%len(colors)],outline=(255,247,222,255),width=12)
+        if index==0: d.polygon([(256,120),(286,225),(390,256),(286,287),(256,392),(226,287),(122,256),(226,225)],fill=(255,220,122,255))
+        elif index==1:
+            for y in (188,242,296): d.rounded_rectangle((174,y,338,y+32),radius=10,fill=(255,238,199,255),outline=(42,28,45,255),width=5)
+        elif index==2: d.polygon([(256,139),(293,223),(385,236),(318,300),(335,391),(256,349),(177,391),(194,300),(127,236),(219,223)],fill=(246,199,77,255),outline=(67,39,24,255))
+        else:
+            d.ellipse((188,188,324,324),outline=(255,239,191,255),width=18)
+            for angle in range(0,360,45):
+                import math
+                a=math.radians(angle); d.line((256+78*math.cos(a),256+78*math.sin(a),256+162*math.cos(a),256+162*math.sin(a)),fill=(255,239,191,255),width=13)
+        save(im,path); generated.append(path)
     legacy=ROOT/'graphics/assets/badges/generated-badge-sheet.png'
     if legacy.exists():
         dst=ROOT/'art-source/generated-badge-sheet.png'; dst.parent.mkdir(parents=True,exist_ok=True); legacy.replace(dst)

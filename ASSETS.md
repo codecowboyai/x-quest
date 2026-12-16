@@ -1,138 +1,135 @@
 # Asset inventory
 
-Generated raster artwork in this release is deterministic procedural placeholder art made specifically for X Quest. Replace placeholders by saving final art at the same manifest path and dimensions; no renderer code change is needed. Status is kept here, not rendered into images. Keep runtime images under 300 KB.
+Generated runtime raster artwork is deterministic procedural placeholder art made specifically for X Quest. Replace placeholders by saving final art at the same manifest path and dimensions; renderer code will not need changes. Keep runtime images under 300 KB. Font files are bundled OFL fonts with their license text beside them.
 
 | Asset | Status | Notes |
 |---|---|---|
-| `graphics/assets/backgrounds/knight-boss-encounter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-boss-lost.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-boss-progress.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-boss-victory.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-feedback-thanks.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-level-up.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-map.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-post.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-quest.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-report.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-share.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/knight-streak.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-boss-encounter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-boss-lost.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-boss-progress.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-boss-victory.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-feedback-thanks.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-level-up.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-map.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-post.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-quest.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-report.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-share.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/meme-streak.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-boss-encounter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-boss-lost.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-boss-progress.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-boss-victory.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-feedback-thanks.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-level-up.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-map.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-post.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-quest.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-report.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-share.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/backgrounds/pirate-streak.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/back-for-more.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/boss-gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/boss-silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/bridge-builder.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/conversation-starter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/first-breakout.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/back-for-more.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/boss-gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/boss-silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/bridge-builder.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/conversation-starter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/first-breakout.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/steady-hand.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/knight/trailhead.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/back-for-more.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/boss-gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/boss-silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/bridge-builder.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/certified-yapper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/conversation-starter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/first-breakout.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/ghost-busted.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/main-character-briefly.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/mom-liked-it.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/steady-hand.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/they-replied.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/touched-grass.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/meme/trailhead.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/back-for-more.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/boss-gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/boss-silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/bridge-builder.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/conversation-starter.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/first-breakout.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/steady-hand.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/pirate/trailhead.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/steady-hand.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/badges/trailhead.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/knight/algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/knight/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/knight/echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/knight/gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/knight/silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/meme/algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/meme/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/meme/echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/meme/gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/meme/silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/pirate/algorithm-dragon.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/pirate/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/pirate/echo-chamber-golem.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/pirate/gatekeeper.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/bosses/pirate/silent-lurker.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/fonts/Bangers-Regular.ttf` | OFL font | Bundled with its license file. |
-| `graphics/assets/fonts/ComicNeue-Regular.ttf` | OFL font | Bundled with its license file. |
-| `graphics/assets/fonts/CormorantGaramond.ttf` | OFL font | Bundled with its license file. |
-| `graphics/assets/fonts/NotoEmoji.ttf` | OFL font | Bundled with its license file. |
-| `graphics/assets/fonts/NotoSans.ttf` | OFL font | Bundled with its license file. |
-| `graphics/assets/levels/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/knight/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/knight/level-1.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/knight/level-2.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/knight/level-3.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/knight/level-4.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/knight/level-5.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/level-1.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/level-2.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/level-3.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/level-4.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/level-5.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/meme/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/meme/level-1.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/meme/level-2.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/meme/level-3.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/meme/level-4.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/meme/level-5.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/pirate/default.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/pirate/level-1.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/pirate/level-2.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/pirate/level-3.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/pirate/level-4.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/levels/pirate/level-5.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/maps/knight/map-bg.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/maps/meme/map-bg.png` | placeholder | Original deterministic Pillow artwork. |
-| `graphics/assets/maps/pirate/map-bg.png` | placeholder | Original deterministic Pillow artwork. |
+| `graphics/assets/backgrounds/knight-boss-encounter.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-boss-lost.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-boss-progress.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-boss-victory.png` | placeholder | Original deterministic Pillow art; 42,808 bytes. |
+| `graphics/assets/backgrounds/knight-feedback-thanks.png` | placeholder | Original deterministic Pillow art; 42,808 bytes. |
+| `graphics/assets/backgrounds/knight-level-up.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-map.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-post.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-quest.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-report.png` | placeholder | Original deterministic Pillow art; 59,541 bytes. |
+| `graphics/assets/backgrounds/knight-share.png` | placeholder | Original deterministic Pillow art; 42,808 bytes. |
+| `graphics/assets/backgrounds/knight-streak.png` | placeholder | Original deterministic Pillow art; 42,808 bytes. |
+| `graphics/assets/backgrounds/meme-boss-encounter.png` | placeholder | Original deterministic Pillow art; 5,333 bytes. |
+| `graphics/assets/backgrounds/meme-boss-lost.png` | placeholder | Original deterministic Pillow art; 5,661 bytes. |
+| `graphics/assets/backgrounds/meme-boss-progress.png` | placeholder | Original deterministic Pillow art; 5,489 bytes. |
+| `graphics/assets/backgrounds/meme-boss-victory.png` | placeholder | Original deterministic Pillow art; 3,356 bytes. |
+| `graphics/assets/backgrounds/meme-feedback-thanks.png` | placeholder | Original deterministic Pillow art; 3,442 bytes. |
+| `graphics/assets/backgrounds/meme-level-up.png` | placeholder | Original deterministic Pillow art; 5,625 bytes. |
+| `graphics/assets/backgrounds/meme-map.png` | placeholder | Original deterministic Pillow art; 5,476 bytes. |
+| `graphics/assets/backgrounds/meme-post.png` | placeholder | Original deterministic Pillow art; 5,442 bytes. |
+| `graphics/assets/backgrounds/meme-quest.png` | placeholder | Original deterministic Pillow art; 5,402 bytes. |
+| `graphics/assets/backgrounds/meme-report.png` | placeholder | Original deterministic Pillow art; 5,396 bytes. |
+| `graphics/assets/backgrounds/meme-share.png` | placeholder | Original deterministic Pillow art; 3,573 bytes. |
+| `graphics/assets/backgrounds/meme-streak.png` | placeholder | Original deterministic Pillow art; 3,506 bytes. |
+| `graphics/assets/backgrounds/pirate-boss-encounter.png` | placeholder | Original deterministic Pillow art; 20,502 bytes. |
+| `graphics/assets/backgrounds/pirate-boss-lost.png` | placeholder | Original deterministic Pillow art; 20,342 bytes. |
+| `graphics/assets/backgrounds/pirate-boss-progress.png` | placeholder | Original deterministic Pillow art; 20,457 bytes. |
+| `graphics/assets/backgrounds/pirate-boss-victory.png` | placeholder | Original deterministic Pillow art; 10,849 bytes. |
+| `graphics/assets/backgrounds/pirate-feedback-thanks.png` | placeholder | Original deterministic Pillow art; 10,747 bytes. |
+| `graphics/assets/backgrounds/pirate-level-up.png` | placeholder | Original deterministic Pillow art; 20,624 bytes. |
+| `graphics/assets/backgrounds/pirate-map.png` | placeholder | Original deterministic Pillow art; 20,369 bytes. |
+| `graphics/assets/backgrounds/pirate-post.png` | placeholder | Original deterministic Pillow art; 20,452 bytes. |
+| `graphics/assets/backgrounds/pirate-quest.png` | placeholder | Original deterministic Pillow art; 20,582 bytes. |
+| `graphics/assets/backgrounds/pirate-report.png` | placeholder | Original deterministic Pillow art; 20,456 bytes. |
+| `graphics/assets/backgrounds/pirate-share.png` | placeholder | Original deterministic Pillow art; 10,745 bytes. |
+| `graphics/assets/backgrounds/pirate-streak.png` | placeholder | Original deterministic Pillow art; 10,772 bytes. |
+| `graphics/assets/badges/back-for-more.png` | placeholder | Original deterministic Pillow art; 189,738 bytes. |
+| `graphics/assets/badges/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 6,471 bytes. |
+| `graphics/assets/badges/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 5,236 bytes. |
+| `graphics/assets/badges/boss-gatekeeper.png` | placeholder | Original deterministic Pillow art; 5,881 bytes. |
+| `graphics/assets/badges/boss-silent-lurker.png` | placeholder | Original deterministic Pillow art; 4,937 bytes. |
+| `graphics/assets/badges/bridge-builder.png` | placeholder | Original deterministic Pillow art; 190,295 bytes. |
+| `graphics/assets/badges/conversation-starter.png` | placeholder | Original deterministic Pillow art; 190,620 bytes. |
+| `graphics/assets/badges/default.png` | placeholder | Original deterministic Pillow art; 3,859 bytes. |
+| `graphics/assets/badges/first-breakout.png` | placeholder | Original deterministic Pillow art; 183,133 bytes. |
+| `graphics/assets/badges/knight/back-for-more.png` | placeholder | Original deterministic Pillow art; 3,888 bytes. |
+| `graphics/assets/badges/knight/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 4,253 bytes. |
+| `graphics/assets/badges/knight/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 4,104 bytes. |
+| `graphics/assets/badges/knight/boss-gatekeeper.png` | placeholder | Original deterministic Pillow art; 4,115 bytes. |
+| `graphics/assets/badges/knight/boss-silent-lurker.png` | placeholder | Original deterministic Pillow art; 4,065 bytes. |
+| `graphics/assets/badges/knight/bridge-builder.png` | placeholder | Original deterministic Pillow art; 3,640 bytes. |
+| `graphics/assets/badges/knight/conversation-starter.png` | placeholder | Original deterministic Pillow art; 3,586 bytes. |
+| `graphics/assets/badges/knight/first-breakout.png` | placeholder | Original deterministic Pillow art; 3,623 bytes. |
+| `graphics/assets/badges/knight/steady-hand.png` | placeholder | Original deterministic Pillow art; 3,368 bytes. |
+| `graphics/assets/badges/knight/trailhead.png` | placeholder | Original deterministic Pillow art; 3,717 bytes. |
+| `graphics/assets/badges/meme/back-for-more.png` | placeholder | Original deterministic Pillow art; 12,165 bytes. |
+| `graphics/assets/badges/meme/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 7,448 bytes. |
+| `graphics/assets/badges/meme/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 7,319 bytes. |
+| `graphics/assets/badges/meme/boss-gatekeeper.png` | placeholder | Original deterministic Pillow art; 7,064 bytes. |
+| `graphics/assets/badges/meme/boss-silent-lurker.png` | placeholder | Original deterministic Pillow art; 7,369 bytes. |
+| `graphics/assets/badges/meme/bridge-builder.png` | placeholder | Original deterministic Pillow art; 13,201 bytes. |
+| `graphics/assets/badges/meme/certified-yapper.png` | placeholder | Original deterministic Pillow art; 19,064 bytes. |
+| `graphics/assets/badges/meme/conversation-starter.png` | placeholder | Original deterministic Pillow art; 12,899 bytes. |
+| `graphics/assets/badges/meme/first-breakout.png` | placeholder | Original deterministic Pillow art; 14,573 bytes. |
+| `graphics/assets/badges/meme/ghost-busted.png` | placeholder | Original deterministic Pillow art; 16,784 bytes. |
+| `graphics/assets/badges/meme/main-character-briefly.png` | placeholder | Original deterministic Pillow art; 9,494 bytes. |
+| `graphics/assets/badges/meme/mom-liked-it.png` | placeholder | Original deterministic Pillow art; 14,139 bytes. |
+| `graphics/assets/badges/meme/steady-hand.png` | placeholder | Original deterministic Pillow art; 16,798 bytes. |
+| `graphics/assets/badges/meme/they-replied.png` | placeholder | Original deterministic Pillow art; 14,835 bytes. |
+| `graphics/assets/badges/meme/touched-grass.png` | placeholder | Original deterministic Pillow art; 13,231 bytes. |
+| `graphics/assets/badges/meme/trailhead.png` | placeholder | Original deterministic Pillow art; 10,182 bytes. |
+| `graphics/assets/badges/pirate/back-for-more.png` | placeholder | Original deterministic Pillow art; 7,484 bytes. |
+| `graphics/assets/badges/pirate/boss-algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 4,253 bytes. |
+| `graphics/assets/badges/pirate/boss-echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 4,154 bytes. |
+| `graphics/assets/badges/pirate/boss-gatekeeper.png` | placeholder | Original deterministic Pillow art; 4,177 bytes. |
+| `graphics/assets/badges/pirate/boss-silent-lurker.png` | placeholder | Original deterministic Pillow art; 4,086 bytes. |
+| `graphics/assets/badges/pirate/bridge-builder.png` | placeholder | Original deterministic Pillow art; 6,935 bytes. |
+| `graphics/assets/badges/pirate/conversation-starter.png` | placeholder | Original deterministic Pillow art; 7,213 bytes. |
+| `graphics/assets/badges/pirate/first-breakout.png` | placeholder | Original deterministic Pillow art; 7,677 bytes. |
+| `graphics/assets/badges/pirate/steady-hand.png` | placeholder | Original deterministic Pillow art; 6,832 bytes. |
+| `graphics/assets/badges/pirate/trailhead.png` | placeholder | Original deterministic Pillow art; 6,964 bytes. |
+| `graphics/assets/badges/steady-hand.png` | placeholder | Original deterministic Pillow art; 172,477 bytes. |
+| `graphics/assets/badges/trailhead.png` | placeholder | Original deterministic Pillow art; 177,486 bytes. |
+| `graphics/assets/bosses/knight/_default.png` | placeholder | Original deterministic Pillow art; 14,220 bytes. |
+| `graphics/assets/bosses/knight/algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 5,460 bytes. |
+| `graphics/assets/bosses/knight/default.png` | placeholder | Original deterministic Pillow art; 3,088 bytes. |
+| `graphics/assets/bosses/knight/echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 3,669 bytes. |
+| `graphics/assets/bosses/knight/gatekeeper.png` | placeholder | Original deterministic Pillow art; 3,799 bytes. |
+| `graphics/assets/bosses/knight/silent-lurker.png` | placeholder | Original deterministic Pillow art; 3,462 bytes. |
+| `graphics/assets/bosses/meme/algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 5,475 bytes. |
+| `graphics/assets/bosses/meme/default.png` | placeholder | Original deterministic Pillow art; 3,090 bytes. |
+| `graphics/assets/bosses/meme/echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 7,313 bytes. |
+| `graphics/assets/bosses/meme/gatekeeper.png` | placeholder | Original deterministic Pillow art; 5,206 bytes. |
+| `graphics/assets/bosses/meme/silent-lurker.png` | placeholder | Original deterministic Pillow art; 3,504 bytes. |
+| `graphics/assets/bosses/pirate/_default.png` | placeholder | Original deterministic Pillow art; 14,171 bytes. |
+| `graphics/assets/bosses/pirate/algorithm-dragon.png` | placeholder | Original deterministic Pillow art; 5,267 bytes. |
+| `graphics/assets/bosses/pirate/default.png` | placeholder | Original deterministic Pillow art; 2,973 bytes. |
+| `graphics/assets/bosses/pirate/echo-chamber-golem.png` | placeholder | Original deterministic Pillow art; 3,499 bytes. |
+| `graphics/assets/bosses/pirate/gatekeeper.png` | placeholder | Original deterministic Pillow art; 3,683 bytes. |
+| `graphics/assets/bosses/pirate/silent-lurker.png` | placeholder | Original deterministic Pillow art; 3,431 bytes. |
+| `graphics/assets/levels/default.png` | placeholder | Original deterministic Pillow art; 1,249 bytes. |
+| `graphics/assets/levels/knight/default.png` | placeholder | Original deterministic Pillow art; 2,802 bytes. |
+| `graphics/assets/levels/knight/level-1.png` | placeholder | Original deterministic Pillow art; 1,980 bytes. |
+| `graphics/assets/levels/knight/level-2.png` | placeholder | Original deterministic Pillow art; 2,568 bytes. |
+| `graphics/assets/levels/knight/level-3.png` | placeholder | Original deterministic Pillow art; 2,806 bytes. |
+| `graphics/assets/levels/knight/level-4.png` | placeholder | Original deterministic Pillow art; 2,228 bytes. |
+| `graphics/assets/levels/knight/level-5.png` | placeholder | Original deterministic Pillow art; 2,530 bytes. |
+| `graphics/assets/levels/level-1.png` | placeholder | Original deterministic Pillow art; 1,249 bytes. |
+| `graphics/assets/levels/level-2.png` | placeholder | Original deterministic Pillow art; 1,249 bytes. |
+| `graphics/assets/levels/level-3.png` | placeholder | Original deterministic Pillow art; 1,249 bytes. |
+| `graphics/assets/levels/level-4.png` | placeholder | Original deterministic Pillow art; 1,249 bytes. |
+| `graphics/assets/levels/level-5.png` | placeholder | Original deterministic Pillow art; 1,249 bytes. |
+| `graphics/assets/levels/meme/default.png` | placeholder | Original deterministic Pillow art; 6,982 bytes. |
+| `graphics/assets/levels/meme/level-1.png` | placeholder | Original deterministic Pillow art; 5,584 bytes. |
+| `graphics/assets/levels/meme/level-2.png` | placeholder | Original deterministic Pillow art; 6,424 bytes. |
+| `graphics/assets/levels/meme/level-3.png` | placeholder | Original deterministic Pillow art; 5,837 bytes. |
+| `graphics/assets/levels/meme/level-4.png` | placeholder | Original deterministic Pillow art; 5,027 bytes. |
+| `graphics/assets/levels/meme/level-5.png` | placeholder | Original deterministic Pillow art; 5,090 bytes. |
+| `graphics/assets/levels/pirate/default.png` | placeholder | Original deterministic Pillow art; 3,769 bytes. |
+| `graphics/assets/levels/pirate/level-1.png` | placeholder | Original deterministic Pillow art; 3,344 bytes. |
+| `graphics/assets/levels/pirate/level-2.png` | placeholder | Original deterministic Pillow art; 3,874 bytes. |
+| `graphics/assets/levels/pirate/level-3.png` | placeholder | Original deterministic Pillow art; 4,060 bytes. |
+| `graphics/assets/levels/pirate/level-4.png` | placeholder | Original deterministic Pillow art; 3,583 bytes. |
+| `graphics/assets/levels/pirate/level-5.png` | placeholder | Original deterministic Pillow art; 3,887 bytes. |
+| `graphics/assets/maps/knight/map-bg.png` | placeholder | Original deterministic Pillow art; 72,828 bytes. |
+| `graphics/assets/maps/meme/map-bg.png` | placeholder | Original deterministic Pillow art; 10,096 bytes. |
+| `graphics/assets/maps/pirate/map-bg.png` | placeholder | Original deterministic Pillow art; 27,211 bytes. |
 
-The source badge sheet has been moved out of runtime assets to `art-source/generated-badge-sheet.png`. Font licenses are beside their font files. See [the art brief](docs/art-brief.md) for slot geometry, safe zones, and production prompts.
+The source badge sheet is stored outside runtime assets at `art-source/generated-badge-sheet.png`. See [the art brief](docs/art-brief.md) for sizes, safe zones, and replaceable production prompts.

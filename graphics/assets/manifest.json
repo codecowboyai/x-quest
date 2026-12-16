@@ -56,7 +56,7 @@
       "body": "#21133B",
       "text": "#21133B",
       "muted": "#55476A",
-      "accent": "#FF3D7F",
+      "accent": "#B00055",
       "onAccent": "#FFFFFF",
       "success": "#11A77A",
       "rarity": {
@@ -214,7 +214,13 @@
         "back-for-more": "assets/badges/meme/back-for-more.png",
         "bridge-builder": "assets/badges/meme/bridge-builder.png",
         "first-breakout": "assets/badges/meme/first-breakout.png",
-        "steady-hand": "assets/badges/meme/steady-hand.png"
+        "steady-hand": "assets/badges/meme/steady-hand.png",
+        "touched-grass": "assets/badges/meme/touched-grass.png",
+        "main-character-briefly": "assets/badges/meme/main-character-briefly.png",
+        "they-replied": "assets/badges/meme/they-replied.png",
+        "certified-yapper": "assets/badges/meme/certified-yapper.png",
+        "ghost-busted": "assets/badges/meme/ghost-busted.png",
+        "mom-liked-it": "assets/badges/meme/mom-liked-it.png"
       }
     },
     "modeLevels": {
@@ -261,16 +267,6 @@
         "echo-chamber-golem": "assets/badges/meme/boss-echo-chamber-golem.png",
         "gatekeeper": "assets/badges/meme/boss-gatekeeper.png",
         "algorithm-dragon": "assets/badges/meme/boss-algorithm-dragon.png"
-      }
-    },
-    "modeExtraBadges": {
-      "meme": {
-        "touched-grass": "assets/badges/meme/touched-grass.png",
-        "main-character-briefly": "assets/badges/meme/main-character-briefly.png",
-        "they-replied": "assets/badges/meme/they-replied.png",
-        "certified-yapper": "assets/badges/meme/certified-yapper.png",
-        "ghost-busted": "assets/badges/meme/ghost-busted.png",
-        "mom-liked-it": "assets/badges/meme/mom-liked-it.png"
       }
     }
   },

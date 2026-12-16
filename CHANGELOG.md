@@ -1,3 +1,11 @@
+## v0.5.1 — 2026-12-15
+
+- Fixed `rest-day` state loading; added CLI coverage for date defaults, streak preservation, weekly limits, and meme-only Touched Grass.
+- Redrew unique knight, pirate, and meme badges, pirate level wheels, and boss seals; removed the pirate placeholder label and meme map scribble.
+- Mapped all meme award stickers, raised meme accent contrast, preserved mode styling for missing values, and made long-word truncation whole-word safe.
+- Added report-triggered streak, boss-loss, and feedback-thanks cards; added `help` and executable contrast reporting.
+- Added asset uniqueness and copy denylist checks, refreshed asset inventory, and bumped art references to `v0.5.1`.
+
 # Changelog
 
 ## v0.5.0 — 2026-12-15

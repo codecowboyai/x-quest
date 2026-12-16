@@ -167,44 +167,40 @@ def _text(draw, xy, text, font, fill, max_width=None, max_lines=2, spacing=6):
     selected_font = font
     def wrap(active_font):
         result, line = [], ""
-        for original in words:
-            pieces = [original]
-            if _measure(draw, original, active_font) > max_width:
-                pieces = []
-                chunk = ""
-                for char in original:
-                    if chunk and _measure(draw, chunk + char, active_font) > max_width:
-                        pieces.append(chunk)
-                        chunk = char
-                    else:
-                        chunk += char
-                if chunk:
-                    pieces.append(chunk)
-            for word in pieces:
-                trial = f"{line} {word}".strip()
-                if _measure(draw, trial, active_font) <= max_width or not line:
-                    line = trial
-                else:
-                    result.append(line)
-                    line = word
+        for word in words:
+            trial = f"{line} {word}".strip()
+            if _measure(draw, trial, active_font) <= max_width or not line:
+                line = trial
+            else:
+                result.append(line)
+                line = word
         if line:
             result.append(line)
         return result
     lines = wrap(selected_font)
-    while len(lines) > max_lines and getattr(selected_font, "size", 14) > 14:
+    while (len(lines) > max_lines or any(_measure(draw, word, selected_font) > max_width for word in words)) and getattr(selected_font, "size", 14) > 8:
         selected_font = _font(selected_font.size - 2, getattr(font, "_xquest_bold", False), getattr(font, "_xquest_mode", None))
+        lines = wrap(selected_font)
+    if any(_measure(draw, word, selected_font) > max_width for word in words):
+        words = [word if _measure(draw, word, selected_font) <= max_width else "…" for word in words]
         lines = wrap(selected_font)
     if len(lines) > max_lines:
         lines = lines[:max_lines]
-        tail = lines[-1]
-        while tail and _measure(draw, tail + "…", selected_font) > max_width:
-            tail = tail[:-1]
-        lines[-1] = tail.rstrip() + "…"
+        tail = lines[-1].split()
+        while tail and _measure(draw, " ".join(tail + ["…"]), selected_font) > max_width:
+            tail.pop()
+        lines[-1] = " ".join(tail + ["…"])
     y = xy[1]
     for content in lines:
         _draw_runs(draw, (xy[0], y), content, selected_font, fill)
         box = draw.textbbox((xy[0], y), content, font=selected_font)
         y = box[3] + spacing
+
+
+def _theme(data: dict, player: dict | None = None) -> str:
+    player = player if isinstance(player, dict) else {}
+    selected = player.get("theme") or data.get("theme") or "knight"
+    return selected if selected in _manifest()["palettes"] else "knight"
 
 
 def _canvas(card_type: str, theme_name: str):
@@ -307,7 +303,7 @@ def _finish(image: Image.Image, out: str | Path, target_size: tuple[int, int]) -
 
 def render_quest(data: dict, out: str | Path) -> Path:
     player = data.get("player") or {}
-    image, draw, p, _, s, manifest = _canvas("quest", player.get("theme", "knight"))
+    image, draw, p, _, s, manifest = _canvas("quest", _theme(data, player))
     width, height = manifest["cards"]["quest"]["size"]
     quests = data.get("quests") or []
     if not isinstance(quests, list):
@@ -316,7 +312,7 @@ def render_quest(data: dict, out: str | Path) -> Path:
     quest = next((row for row in quests if row.get("status") != "verified"), quests[0] if quests else {})
     cleared = quest.get("status") == "verified"
     accent, success, text, muted = p["accent"], p["success"], p["text"], p["muted"]
-    gold = (255, 211, 120) if player.get("theme") == "knight" else (255, 196, 112)
+    gold = (255, 211, 120) if _theme(data, player) == "knight" else (255, 196, 112)
 
     # Rich atmospheric glow behind the conversation token.
     glow = Image.new("RGBA", image.size, (0,0,0,0))
@@ -341,7 +337,7 @@ def render_quest(data: dict, out: str | Path) -> Path:
     _text(draw,(763*s,80*s),date_label,_font(15*s,True),text)
     icon_box=manifest["cards"]["quest"]["boxes"].get("levelIcon")
     if icon_box:
-        icon=_level_icon(player.get("theme","knight"),player.get("level",1),(64*s,64*s))
+        icon=_level_icon(_theme(data, player),player.get("level",1),(64*s,64*s))
         image.alpha_composite(icon,(icon_box[0]*s,icon_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(icon_box[0]*s,icon_box[1]*s),icon)
         draw=ImageDraw.Draw(image,"RGBA")
 
@@ -422,7 +418,7 @@ def render_quest(data: dict, out: str | Path) -> Path:
 def render_post_alert(data: dict, out: str | Path) -> Path:
     """Render an opt-in, public-post opportunity card; it never sends a reply."""
     player = data.get("player") or {}
-    image, draw, p, _, s, manifest = _canvas("post", player.get("theme", "knight"))
+    image, draw, p, _, s, manifest = _canvas("post", _theme(data, player))
     alert = data.get("alert") or data
     accent, success, text, muted = p["accent"], p["success"], p["text"], p["muted"]
     date_text = str(alert.get("createdAt", data.get("date", "")))[:10]
@@ -493,12 +489,12 @@ def render_post_alert(data: dict, out: str | Path) -> Path:
 
 def render_share(data: dict, out: str | Path) -> Path:
     player=data.get("player") or {}
-    image, draw, p, b, s, manifest = _canvas("share", player.get("theme", "knight"))
+    image, draw, p, b, s, manifest = _canvas("share", _theme(data, player))
     badge=data.get("badge") or {};badge_id=badge.get("id","default")
     if badge_id not in manifest["badgeMappings"]:
         warnings.warn(f"Unknown badge {badge_id}; using the default mapping.",RuntimeWarning)
     mapping=manifest["badgeMappings"].get(badge_id,manifest["badgeMappings"]["default"])
-    mode=player.get("theme","knight")
+    mode=_theme(data, player)
     mode_badge_name=_mode_text(mode).get("awards",{}).get(badge_id)
     mode_art=manifest["assets"].get("modeBadges",{}).get(mode,{}).get(badge_id)
     badge_path=ROOT/"graphics"/(mode_art or mapping["art"])
@@ -530,12 +526,12 @@ def render_share(data: dict, out: str | Path) -> Path:
 
 def render_report(data: dict, out: str | Path) -> Path:
     player = data.get("player") or {}
-    image, draw, p, b, s, manifest = _canvas("report", player.get("theme", "knight"))
+    image, draw, p, b, s, manifest = _canvas("report", _theme(data, player))
     _text(draw,(b["title"][0]*s,b["title"][1]*s),"EVENING REPORT",_font(42*s,True),p["text"])
     _text(draw,(b["date"][0]*s,b["date"][1]*s),data.get("date","—"),_font(18*s,True),p["muted"])
     icon_box=b.get("levelIcon")
     if icon_box:
-        icon=_level_icon(player.get("theme","knight"),player.get("level",1),(64*s,64*s))
+        icon=_level_icon(_theme(data, player),player.get("level",1),(64*s,64*s))
         image.alpha_composite(icon,(icon_box[0]*s,icon_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(icon_box[0]*s,icon_box[1]*s),icon)
         draw=ImageDraw.Draw(image,"RGBA")
     _panel(draw,b["hero"],p,s);x,y,w,h=b["hero"]
@@ -556,7 +552,7 @@ def render_report(data: dict, out: str | Path) -> Path:
     badge=data.get("badge")
     if badge:
         _panel(draw,b["badge"],p,s);x,y,w,h=b["badge"]
-        badge_name=_mode_text(player.get("theme","knight")).get("awards",{}).get(badge.get("id"),badge.get("name","Achievement"))
+        badge_name=_mode_text(_theme(data, player)).get("awards",{}).get(badge.get("id"),badge.get("name","Achievement"))
         _text(draw,((x+28)*s,(y+24)*s),f"BADGE UNLOCKED  ·  {badge_name}",_font(22*s,True),p["accent"],max_width=(w-55)*s,max_lines=1)
         _text(draw,((x+28)*s,(y+70)*s),badge.get("description","Verified milestone"),_font(16*s),p["text"],max_width=(w-55)*s,max_lines=3)
     _panel(draw,b["summary"],p,s);x,y,w,h=b["summary"]
@@ -593,17 +589,17 @@ def _render_boss_card(data: dict, out: str | Path, *, progress: bool = False) ->
     player = data.get("player") if isinstance(data.get("player"), dict) else {}
     boss = data.get("boss") if isinstance(data.get("boss"), dict) else {}
     kind = "boss-progress" if progress else "boss-encounter"
-    image, draw, p, boxes, s, manifest = _canvas(kind, player.get("theme", "knight"))
+    image, draw, p, boxes, s, manifest = _canvas(kind, _theme(data, player))
     box = lambda name: boxes[name]
     def put(name, value, size=24, color=None, max_lines=1):
         x,y,w,h=box(name); _text(draw,(x*s,y*s),value,_font(size*s),color or p["text"],w*s,max_lines=max_lines,spacing=4*s)
     title = "BOSS PROGRESS" if progress else "BOSS ENCOUNTER"
     put("header", title, 19, p["accent"])
     boss_id = str(boss.get("id", "default"))
-    mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"].get(player.get("theme"),{})
+    mode_text=json.loads((ROOT/"config/mode-text.json").read_text(encoding="utf-8"))["modes"].get(_theme(data, player),{})
     boss_text=mode_text.get("bosses",{}).get(boss_id,{})
     portrait_box=box("portrait")
-    portrait=_boss_portrait(player.get("theme","knight"),boss_id,(portrait_box[2]*s,portrait_box[3]*s))
+    portrait=_boss_portrait(_theme(data, player),boss_id,(portrait_box[2]*s,portrait_box[3]*s))
     image.paste(portrait,(portrait_box[0]*s,portrait_box[1]*s),portrait)
     draw=ImageDraw.Draw(image,"RGBA")
     name=boss_text.get("name") or boss.get("name") or "—"
@@ -647,11 +643,11 @@ def render_boss_progress(data: dict, out: str | Path) -> Path:
 def render_boss_victory(data: dict, out: str | Path) -> Path:
     player=data.get("player") if isinstance(data.get("player"),dict) else {}
     boss=data.get("boss") if isinstance(data.get("boss"),dict) else {}
-    image,draw,p,boxes,s,manifest=_canvas("boss-victory",player.get("theme","knight"))
+    image,draw,p,boxes,s,manifest=_canvas("boss-victory",_theme(data, player))
     def put(name,value,size=25,color=None):
         x,y,w,h=boxes[name]; _text(draw,(x*s,y*s),value,_font(size*s),color or p["text"],w*s,max_lines=2)
     bx,by,bw,bh=boxes["badge"]
-    mode=player.get("theme","knight")
+    mode=_theme(data, player)
     badge_path=ROOT/"graphics"/f"assets/badges/{mode}/boss-{boss.get('id','')}.png"
     if not badge_path.is_file(): badge_path=ROOT/"graphics"/manifest["assets"]["badges"].get(f"boss-{boss.get('id','')}",manifest["assets"]["badges"]["default"])
     try:
@@ -679,7 +675,7 @@ def _mode_text(mode: str) -> dict:
 
 def render_level_up(data: dict, out: str | Path) -> Path:
     player=data.get("player") if isinstance(data.get("player"),dict) else {}
-    mode=player.get("theme","knight"); level=data.get("level"); image,draw,p,b,s,manifest=_canvas("level-up",mode)
+    mode=_theme(data, player); level=data.get("level"); image,draw,p,b,s,manifest=_canvas("level-up",mode)
     _text(draw,(b['headline'][0]*s,b['headline'][1]*s),f"LEVEL {level if isinstance(level,int) else '—'} UNLOCKED",_font(44*s,True),p['accent'],b['headline'][2]*s,max_lines=1)
     icon=_level_icon(mode,level,(340*s,340*s)); x,y,_,_=b['icon']; image.alpha_composite(icon,(x*s+60*s,y*s+48*s)) if image.mode=='RGBA' else image.paste(icon,(x*s+60*s,y*s+48*s),icon); draw=ImageDraw.Draw(image,'RGBA')
     titles=manifest.get('levelTitles',{}).get(mode,[]); earned=titles[level-1] if isinstance(level,int) and 0<level<=len(titles) else '—'
@@ -695,7 +691,7 @@ def render_level_up(data: dict, out: str | Path) -> Path:
 
 
 def render_boss_lost(data: dict, out: str | Path) -> Path:
-    player=data.get('player') if isinstance(data.get('player'),dict) else {}; mode=player.get('theme','knight')
+    player=data.get('player') if isinstance(data.get('player'),dict) else {}; mode=_theme(data, player)
     boss=data.get('boss') if isinstance(data.get('boss'),dict) else {}; image,draw,p,b,s,manifest=_canvas('boss-lost',mode)
     art=_boss_portrait(mode,str(boss.get('id','default')),(280*s,280*s)).copy(); art.putalpha(art.getchannel('A').point(lambda v:v*0.46)); x,y,_,_=b['portrait']; image.alpha_composite(art,(x*s+30*s,y*s+30*s)) if image.mode=='RGBA' else image.paste(art,(x*s+30*s,y*s+30*s),art); draw=ImageDraw.Draw(image,'RGBA')
     modeboss=_mode_text(mode).get('bosses',{}).get(boss.get('id'),{}).get('name'); name=modeboss or boss.get('name') or '—'
@@ -714,7 +710,7 @@ def render_boss_lost(data: dict, out: str | Path) -> Path:
 
 
 def render_streak(data: dict, out: str | Path) -> Path:
-    player=data.get('player') if isinstance(data.get('player'),dict) else {}; mode=player.get('theme','knight'); image,draw,p,b,s,manifest=_canvas('streak',mode)
+    player=data.get('player') if isinstance(data.get('player'),dict) else {}; mode=_theme(data, player); image,draw,p,b,s,manifest=_canvas('streak',mode)
     x,y,w,h=b['flame']; cx,cy=(x+w//2)*s,(y+h//2)*s
     draw.ellipse((cx-85*s,cy-105*s,cx+85*s,cy+105*s),fill=(*p['accent'],45),outline=(*p['accent'],190),width=4*s)
     draw.polygon([(cx,cy-83*s),(cx+50*s,cy+3*s),(cx+20*s,cy+65*s),(cx,cy+45*s),(cx-21*s,cy+76*s),(cx-52*s,cy+15*s)],fill=(*p['success'],255),outline=(*p['onAccent'],255))
@@ -732,7 +728,7 @@ def render_streak(data: dict, out: str | Path) -> Path:
 def render_feedback_thanks(data: dict, out: str | Path) -> Path:
     # Deliberately accepts no player or message fields: this is a generic thank-you.
     player=data.get('player') if isinstance(data.get('player'),dict) else {}
-    image,draw,p,b,s,manifest=_canvas('feedback-thanks',player.get('theme','knight'))
+    image,draw,p,b,s,manifest=_canvas('feedback-thanks',_theme(data, player))
     x,y,w,h=b['icon']; draw.ellipse((x*s,y*s,(x+w)*s,(y+h)*s),fill=(255,255,255,245),outline=(30,18,43,255),width=8*s)
     draw.line(((x+60)*s,(y+132)*s,(x+105)*s,(y+175)*s,(x+190)*s,(y+72)*s),fill=(*p['success'],255),width=19*s,joint='curve')
     _text(draw,(b['headline'][0]*s,b['headline'][1]*s),'FEEDBACK RECEIVED',_font(42*s,True),p['title'],b['headline'][2]*s,max_lines=1)
@@ -769,7 +765,7 @@ def render_gallery(out: str | Path) -> Path:
 
 def render_map(data: dict, out: str | Path) -> Path:
     player=data.get("player") if isinstance(data.get("player"),dict) else {}
-    mode=player.get("theme","knight")
+    mode=_theme(data, player)
     image,draw,p,boxes,s,manifest=_canvas("map",mode)
     cfg=manifest["map"]; nodes=cfg["nodes"]; points=cfg["path"]
     mode_text=_mode_text(mode)
@@ -829,10 +825,6 @@ def render_map(data: dict, out: str | Path) -> Path:
     level_box=boxes.get("levelIcon")
     if level_box:
         icon=_level_icon(mode,level,(72*s,72*s)); image.alpha_composite(icon,(level_box[0]*s,level_box[1]*s)) if image.mode=="RGBA" else image.paste(icon,(level_box[0]*s,level_box[1]*s),icon); draw=ImageDraw.Draw(image,"RGBA")
-    if mode=="meme":
-        current=next((n for n in nodes if n["level"]==level),nodes[0]); x,y=current["x"]*s,current["y"]*s
-        draw.line((x-110*s,y-100*s,x-68*s,y-56*s,x-45*s,y-75*s),fill=(28,16,43,255),width=7*s,joint="curve")
-        draw.polygon([(x-45*s,y-75*s),(x-61*s,y-72*s),(x-49*s,y-58*s)],fill=(28,16,43,255))
     xp=data.get("xp"); followers=data.get("followers"); goal=data.get("followerGoal")
     footer=f"XP {xp if isinstance(xp,int) else '—'}  ·  FOLLOWERS {followers if isinstance(followers,int) else '—'} to {goal if isinstance(goal,int) else '—'}"
     fx,fy,fw,fh=boxes["footer"]

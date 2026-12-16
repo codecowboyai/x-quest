@@ -174,7 +174,8 @@ def _streak(state: dict, today: str) -> dict:
         elif not saw_day and day == today:
             status = "open"
         elif saw_day:
-            status = "pending"
+            if status != "rested":
+                status = "pending"
         else:
             break
         cursor -= timedelta(days=1)

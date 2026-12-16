@@ -19,11 +19,11 @@ The local Python engine consumes normalized observations, queues deduplicated op
 
 The Bot skill instructions alone do not include the Python engine. In a Grok Bot environment with an approved shell and persistent `/workspace`, install a tagged source release once. Keep game state and generated files outside the release checkout so upgrades do not erase them:
 
-**Version:** use the published `v0.5.0` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
+**Version:** use the published `v0.5.1` source tag. The Grok Bot runtime handoff still needs a clean install check; do not claim live platform support until it passes.
 
 ```sh
 mkdir -p /workspace/x-quest
-git clone --branch v0.5.0 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
+git clone --branch v0.5.1 --depth 1 https://github.com/codecowboyai/x-quest.git /workspace/x-quest/app
 python -m venv /workspace/x-quest/.venv
 /workspace/x-quest/.venv/bin/python -m pip install -e /workspace/x-quest/app
 mkdir -p /workspace/x-quest/output
@@ -130,20 +130,20 @@ One activity item can score at most one mission. Never revoke finalized awards o
 
 ## Commands and routines
 
-- `help`: explain how to play and list the available commands. Also answer natural-language questions such as “How do I play?” or “What can you do?” with the same guide.
+- `help` or `python -m engine.cli help`: explain how to play and list the available engine commands. Also answer natural-language questions such as “How do I play?” or “What can you do?” with the same guide.
 - `boss status`: show the level gate, boss health, remaining days, attempt, and any unavailable verification capability.
 - `feedback --type bug|feature|idea|art|other --text "..."`: validate and save a local draft, then show its message and sharing links; it never sends anything.
 - `feedback --list`: list locally saved feedback drafts.
 - `flavor --preview [--event EVENT]`: preview up to three lines from the validated pool without consuming the daily allowance.
 - `render quest|report|post|share|boss-encounter|boss-progress|boss-victory|boss-lost|level-up|streak|feedback-thanks|map`: create a local card under `/workspace/x-quest/output/`; these commands are drafts only and never publish to X. `report` attaches a level-up card on a verified unlock day.
-- `render gallery`: create `/workspace/x-quest/output/gallery/contact-sheet.png` with every card in each mode.
+- `render gallery`: create `/workspace/x-quest/output/gallery/contact-sheet.png` with every card in each mode. `render gallery --out PATH` takes a PNG file path, not a folder.
 - `rest-day [--date YYYY-MM-DD]`: mark a planned rest day for today or within six days. At most one rest day is allowed in any seven-day period; it preserves the streak and awards no XP.
 - `X Quest` or `start`: initialize or resume.
 - `status`: show level, XP, streak state, latest follower snapshot with observation time, descriptive daily activity counts with coverage, sync freshness, read use/remaining budget, schedule, notification preferences, approved-watchlist count, pending alerts, and deferred operations.
 - `sync` or `refresh`: perform one requested public account refresh or opted-in signal check only when supported, outside cooldown/quiet hours, and within the reserved budget; otherwise explain what was deferred and keep the last verified snapshot.
 - `ingest`: validate one normalized observation against the shipped schema, then score it through the engine; never hand-edit `game-state.json`.
 - `missions`: show current quests, win conditions, XP, verification state, and evidence.
-- `report [date]`: summarize saved observations, verified quest outcomes, available daily activity counts, and evidence links; refresh only when explicitly requested and within budget.
+- `report [date]`: summarize saved observations, verified quest outcomes, available daily activity counts, and evidence links; refresh only when explicitly requested and within budget. It creates a streak card on days 3, 7, 14, 30, 50, or 100; a boss-lost card only when a loss is recorded that day; and a generic feedback-thanks card only when a feedback draft was created that day.
 - `settings`: change strategy, pace, theme (knight, pirate, meme), goals, sync times, daytime checks, notification switches, notification quiet hours, and flavor tone/frequency/events/quiet hours/easter eggs without resetting progress. “Change my notification style” maps here.
 - `watchlist`: review, add, remove, or pause approved public authors (maximum 15).
 - `alerts`: review or change public-reply and author-post notification preferences.

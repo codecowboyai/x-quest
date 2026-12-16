@@ -428,7 +428,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("render", help="render a local game card or map; never posts to X")
     _state_parser(p)
     p.add_argument("type", choices=["quest","share","report","post","boss-encounter","boss-progress","boss-victory","boss-lost","level-up","streak","feedback-thanks","map","gallery"])
-    p.add_argument("--out")
+    p.add_argument("--out", help="output file path (for gallery, a PNG file path, not a folder)")
+
+    p = sub.add_parser("help", help="show the local X Quest command guide")
 
     p = sub.add_parser("missions", help="show quests for a date")
     _state_parser(p)
@@ -508,6 +510,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "help":
+        print("X Quest: start to choose a goal and pace; missions suggests a quest; do it yourself on X; ingest verified observations; report reviews progress. The engine never posts automatically.\n\nCommands: start, status, missions, ingest, report, settings, rest-day, boss status, feedback, flavor, render, page, export, import, update, reset. Run `python -m engine.cli COMMAND --help` for command options.")
+        return 0
     if args.command == "demo":
         state = run_demo(args.out)
         print(f"Demo complete: {state['xp']} XP, {len(state['achievements'])} badges. Outputs: {Path(args.out).resolve()}")
@@ -528,6 +533,7 @@ def _main(argv: list[str] | None = None) -> int:
         print(json.dumps({"theme":state["player"]["theme"],"flavor": flavor_settings, "preview": preview,"modePreviewCards":_mode_preview_cards(state,path) if is_new else []}, ensure_ascii=False, indent=2))
         return 0
     if args.command == "rest-day":
+        state = load_state(path)
         from zoneinfo import ZoneInfo
         from .achievements import unlock
         today=datetime.now(ZoneInfo(state["player"].get("timeZone","UTC"))).date()
@@ -632,7 +638,7 @@ def _main(argv: list[str] | None = None) -> int:
         renderers={"quest":render_quest,"report":render_report,"share":render_share,"post":render_post_alert,"boss-encounter":render_boss_encounter,"boss-progress":render_boss_progress,"boss-victory":render_boss_victory,"boss-lost":render_boss_lost,"level-up":render_level_up,"streak":render_streak,"feedback-thanks":render_feedback_thanks,"map":render_map}
         if args.type == "post":
             payload=json.loads((ROOT/"fixtures/demo/post-alert.json").read_text(encoding="utf-8")); payload["player"].update(player)
-        elif args.type == "feedback-thanks": payload={}
+        elif args.type == "feedback-thanks": payload={"player":player}
         elif args.type == "map": payload.update(map_data_for_state(state))
         elif args.type == "streak": payload["streak"]=state.get("streak",{})
         elif args.type == "level-up":
@@ -720,25 +726,46 @@ def _main(argv: list[str] | None = None) -> int:
             print("Remote sync is a Grok Bot adapter and is not available in this local CLI. No reads were made.")
         from .bosses import boss_status
         map_card=None
+        streak_card=None
+        boss_lost_card=None
+        feedback_thanks_card=None
+        output_dir=path.parent/"output"
+        from .scoring import _streak
+        streak_snapshot=_streak(state,args.date)
+        if streak_snapshot.get("current") in {3,7,14,30,50,100}:
+            from graphics.render_card import render_streak
+            streak_card=output_dir/f"streak-{args.date}.png"
+            render_streak({"player":state.get("player",{}),"streak":streak_snapshot},streak_card)
+            streak_card=str(streak_card)
+        if (state.get("boss") or {}).get("status")=="lost" and (state.get("boss") or {}).get("lostOn")==args.date:
+            from graphics.render_card import render_boss_lost
+            boss_lost_card=output_dir/f"boss-lost-{args.date}.png"
+            render_boss_lost({"player":state.get("player",{}),"boss":state.get("boss")},boss_lost_card)
+            boss_lost_card=str(boss_lost_card)
+        if any(row.get("createdOn")==args.date for row in state.get("feedback",[])):
+            from graphics.render_card import render_feedback_thanks
+            feedback_thanks_card=output_dir/f"feedback-thanks-{args.date}.png"
+            render_feedback_thanks({"player":state.get("player",{})},feedback_thanks_card)
+            feedback_thanks_card=str(feedback_thanks_card)
         last_boss=state.get("boss") or {}
         level_up_today=any(row.get("kind")=="boss-win" and row.get("localDay")==args.date for row in state.get("awardLedger",{}).values())
         if date.fromisoformat(args.date).weekday()==0 or level_up_today or last_boss.get("status")=="won" and last_boss.get("wonOn")==args.date:
             from .rendering import map_data_for_state
             from graphics.render_card import render_map
-            map_card=Path("/workspace/x-quest/output")/f"map-{args.date}.png"
+            map_card=output_dir/f"map-{args.date}.png"
             render_map({"player":state.get("player",{}),"dayNumber":len(state.get("dailyRecords",{})),"xp":state.get("xp"),"followers":state.get("snapshots",[])[-1].get("followers") if state.get("snapshots") else None,**map_data_for_state(state)},map_card)
             map_card=str(map_card)
         level_up_card=None
         if level_up_today:
             from graphics.render_card import render_level_up
             level_up=next(row for row in state.get("awardLedger",{}).values() if row.get("kind")=="boss-win" and row.get("localDay")==args.date)
-            level_up_card=Path('/workspace/x-quest/output')/f"level-up-{args.date}.png"
+            level_up_card=output_dir/f"level-up-{args.date}.png"
             render_level_up({"player":state.get("player",{}),"level":level_up.get("level"),"boss":{"id":level_up.get("bossId"),"name":last_boss.get("name")},"nextGoal":"Continue with the next level's verified quest."},level_up_card)
             level_up_card=str(level_up_card)
         flavor_text = _flavor_line(state, _flavor_events_for_state(state, args.date), args.date)
         if flavor_text:
             save_state(state, path)
-        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"levelUpCard":level_up_card,"flavor":flavor_text},indent=2))
+        print(json.dumps({"date":args.date,"report":state.get("dailyRecords", {}).get(args.date, {}).get("report", "No saved report for that date."),"level":state.get("level",1),"boss":boss_status(state),"mapCard":map_card,"levelUpCard":level_up_card,"streakCard":streak_card,"bossLostCard":boss_lost_card,"feedbackThanksCard":feedback_thanks_card,"flavor":flavor_text},indent=2))
     elif args.command == "settings":
         player = state["player"]
         automation = state.setdefault("automation", new_state(time_zone=state["player"].get("timeZone", "UTC"))["automation"])

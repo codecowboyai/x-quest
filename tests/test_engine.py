@@ -351,7 +351,7 @@ def test_schema_v3_migrates_to_v4_preserving_progress_and_adding_flavor_defaults
     old.pop("lastCliError")
     path.write_text(json.dumps(old))
     migrated = migrate_file(path)
-    assert migrated["schemaVersion"] == 4 and migrated["gameVersion"] == "0.5.0"
+    assert migrated["schemaVersion"] == 4 and migrated["gameVersion"] == "0.5.1"
     assert migrated["xp"] == 180 and migrated["level"] == 3 and migrated["boss"]["id"] == "saved-boss"
     assert migrated["feedback"] == [] and migrated["lastCliError"] is None
     assert migrated["settings"]["flavor"]["tone"] == "mixed" and migrated["flavor"]["recent"] == []
@@ -497,7 +497,7 @@ def test_page_render_injects_payload_and_timestamp_without_file_dependency():
     assert "window.X_QUEST_DATA=" in page
     assert '"asOf":' in page
     assert "<style>" in page and '<script src="app.js"' not in page
-    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.5.0/graphics/assets/badges/knight/trailhead.png" in page
+    assert "https://raw.githubusercontent.com/codecowboyai/x-quest/v0.5.1/graphics/assets/badges/knight/trailhead.png" in page
     assert safe_evidence_url("javascript:alert(1)") is None
 
 
@@ -511,7 +511,7 @@ def test_feedback_builds_all_types_with_encoded_links_and_no_recipient_when_unse
     for category in ("bug", "feature", "idea", "art", "other"):
         result = feedback.build_feedback(state, category, text)
         assert result["message"].startswith(f"[X Quest feedback] {category.upper()}\n{text}\n—\n")
-        assert result["message"].endswith("version: v0.5.0 · mode: knight · schema: v4")
+        assert result["message"].endswith("version: v0.5.1 · mode: knight · schema: v4")
         assert result["chars"] == len(result["message"]) <= cfg["maxLength"]
         assert "dmLink" not in result
         issue = parse_qs(urlsplit(result["issueLink"]).query)
@@ -630,4 +630,66 @@ def test_local_fixtures_do_not_contain_private_handle_or_credentials():
             text = path.read_text(encoding="utf-8")
             assert "@anozerov" not in text
             assert "ghp_" not in text and "Bearer " not in text
+
+
+def _seed_streak_state(theme: str, today: date) -> dict:
+    state=new_state(theme=theme)
+    state["player"]["timeZone"]="UTC"
+    for offset in range(1,4):
+        day=(today-timedelta(days=offset)).isoformat()
+        state["dailyRecords"][day]={"localDate":day,"status":"complete","coverage":"verified","allCoreComplete":True,"missions":[],"usedEvidenceIds":[],"xpEarned":0}
+    return state
+
+
+@pytest.mark.parametrize("explicit_date",[False,True])
+def test_rest_day_cli_keeps_streak_and_refuses_second_rest_within_seven_days(tmp_path,capsys,explicit_date):
+    today=datetime.now(timezone.utc).date()
+    state=_seed_streak_state("knight",today); state_path=tmp_path/"state.json"; save_state(state,state_path)
+    args=["rest-day","--state",str(state_path)]
+    if explicit_date: args += ["--date",today.isoformat()]
+    assert main(args)==0
+    result=json.loads(capsys.readouterr().out)
+    assert result["restDay"]==today.isoformat()
+    assert result["streak"]["current"]==3 and result["streak"]["status"]=="rested"
+    restored=load_state(state_path)
+    assert restored["xp"]==state["xp"] and restored["dailyRecords"][today.isoformat()]["restDay"] is True
+    with pytest.raises(SystemExit,match="Rest days are limited"):
+        main(["rest-day","--state",str(state_path),"--date",(today+timedelta(days=2)).isoformat()])
+
+
+@pytest.mark.parametrize("theme,expected",[("meme",True),("knight",False),("pirate",False)])
+def test_touched_grass_cli_award_is_meme_only(tmp_path,capsys,theme,expected):
+    today=datetime.now(timezone.utc).date(); state=_seed_streak_state(theme,today)
+    state_path=tmp_path/f"{theme}.json"; save_state(state,state_path)
+    assert main(["rest-day","--state",str(state_path),"--date",today.isoformat()])==0
+    result=json.loads(capsys.readouterr().out)
+    assert (result["achievement"] is not None)==expected
+    assert state_path.exists()
+
+
+def test_report_auto_generates_only_matching_milestone_cards(tmp_path,capsys):
+    from engine.feedback import add_feedback_record
+    today=datetime.now(timezone.utc).date(); day=today.isoformat()
+    state=_seed_streak_state("meme",today)
+    state["boss"]={"id":"silent-lurker","name":"The Lurker","status":"lost","startedOn":(today-timedelta(days=3)).isoformat(),"endsOn":(today-timedelta(days=1)).isoformat(),"lostOn":day,"hp":0,"maxHp":120,"damageLog":[],"attempts":1}
+    add_feedback_record(state,"idea","A helpful idea",14,day)
+    state_path=tmp_path/"state.json"; save_state(state,state_path)
+    assert main(["report","--state",str(state_path),day])==0
+    result=json.loads(capsys.readouterr().out)
+    assert Path(result["streakCard"]).is_file()
+    assert Path(result["bossLostCard"]).is_file()
+    assert Path(result["feedbackThanksCard"]).is_file()
+
+
+def test_report_does_not_generate_feedback_thanks_without_a_draft(tmp_path,capsys):
+    today=datetime.now(timezone.utc).date(); state=new_state(); state["player"]["timeZone"]="UTC"
+    state_path=tmp_path/"state.json"; save_state(state,state_path)
+    assert main(["report","--state",str(state_path),today.isoformat()])==0
+    result=json.loads(capsys.readouterr().out)
+    assert result["feedbackThanksCard"] is None
+
+
+def test_cli_help_command_exists(capsys):
+    assert main(["help"])==0
+    assert "ingest" in capsys.readouterr().out
 

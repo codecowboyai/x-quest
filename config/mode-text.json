@@ -14,7 +14,7 @@
       "bosses": {
         "silent-lurker": {
           "name": "The Lurker",
-          "taunt": "I\u2019ll post tomorrow."
+          "taunt": "I’ll post tomorrow."
         },
         "echo-chamber-golem": {
           "name": "Reply Guy Prime",
@@ -34,7 +34,7 @@
         "conversation-starter": "Touching the Timeline",
         "back-for-more": "Still Here Somehow",
         "bridge-builder": "Mutuals (Unforced)",
-        "first-breakout": "Main Character (Briefly)",
+        "first-breakout": "Went Mildly Viral",
         "steady-hand": "Consistently Online"
       },
       "extraAwards": {

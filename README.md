@@ -42,7 +42,7 @@ The quest map shows cleared, current, boss-active, and locked level nodes. Use `
 | `conversation-starter` | Touching the Timeline | Observed original post receives another account’s reply; requires the existing reply capability |
 | `back-for-more` | Still Here Somehow | Core quests across three eligible days |
 | `bridge-builder` | Mutuals (Unforced) | Verified later follow-up with a prior contact |
-| `first-breakout` | Main Character (Briefly) | Existing configured impressions milestone; unavailable without impressions |
+| `first-breakout` | Went Mildly Viral | Existing configured impressions milestone; unavailable without impressions |
 | `steady-hand` | Consistently Online | Core quests on four verified days in one local week |
 
 Meme-mode extra awards include **Touched Grass** (one planned rest day while preserving an existing streak), **Main Character (Briefly)** (a verified reply above 1,000 impressions), **They Replied?!** (verified reply-back from an account at the configured 10K+ threshold), **Certified Yapper (Respectfully)** (ten distinct verified reply-backs), and **Ghost Busted** (an original post after seven fully verified quiet days). **Mom Liked It** remains unavailable until like-count data is supported and verified. We do not include Ratio Survivor. Capability-gated awards stay locked when evidence is unavailable. `rest-day` awards no XP, preserves the current streak, and is limited to one in any rolling seven-day period.
@@ -53,6 +53,8 @@ Meme-mode extra awards include **Touched Grass** (one planned rest day while pre
 | Boss encounter, progress, victory, escaped | `render boss-encounter`, `render boss-progress`, `render boss-victory`, `render boss-lost` |
 | Level up, streak, feedback thanks | `render level-up`, `render streak`, `render feedback-thanks` |
 | Map, full gallery | `render map`, `render gallery` |
+
+Reports also create milestone cards for 3, 7, 14, 30, 50, and 100-day streaks, record a boss-loss card on its recorded date, and show a generic feedback thank-you card only on the date a draft is created.
 
 Cards are local drafts and are never posted. `report` attaches a level-up card only on a day with a verified level unlock. `render gallery` writes `/workspace/x-quest/output/gallery/contact-sheet.png`. See [the art brief](docs/art-brief.md) for production prompts and [ASSETS.md](ASSETS.md) for placeholder/final status.
 
@@ -85,7 +87,7 @@ Follow [@anozerov on X](https://x.com/anozerov) for updates on my 76-to-1,000 ch
 
 Stars and follows are voluntary and never affect XP, badges, access, or gameplay.
 
-Source tag: [`v0.5.0`](https://github.com/codecowboyai/x-quest/tree/v0.5.0) is current and supersedes [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0), [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
+Source tag: [`v0.5.1`](https://github.com/codecowboyai/x-quest/tree/v0.5.1) is current and supersedes [`v0.4.0`](https://github.com/codecowboyai/x-quest/tree/v0.4.0), [`v0.3.0`](https://github.com/codecowboyai/x-quest/tree/v0.3.0), [`v0.2.0`](https://github.com/codecowboyai/x-quest/tree/v0.2.0), [`v0.1.1`](https://github.com/codecowboyai/x-quest/tree/v0.1.1), and [`v0.1.0`](https://github.com/codecowboyai/x-quest/tree/v0.1.0). No separate GitHub Release entry or verified Bot template is available yet.
 
 ## License
 
