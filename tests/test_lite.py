@@ -109,9 +109,15 @@ def test_handle_limit_and_timezone(tmp_path, capsys):
     assert "Traceback" not in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("baseline", [1, 5, 9, 10, 80, 999, 5000, 45000, 1_000_000])
+@pytest.mark.parametrize(
+    "baseline",
+    [0, 1, 5, 9, 10, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000, 9_999_999, 10_000_000],
+)
 def test_every_suggestion_is_selectable_and_milestones_are_balanced(baseline):
     options = suggestions(baseline)
+    if baseline == LIMIT:
+        assert options == []
+        return
     assert len(options) == len(set(options))
     assert all(baseline < goal <= LIMIT for goal in options)
     for goal in options:
@@ -174,7 +180,10 @@ def test_live_lite_docs_have_no_removed_system_instructions():
         assert not forbidden.search(content), relative
 
 
-@pytest.mark.parametrize("baseline", [1, 5, 9, 10, 76, 80, 999, 5000, 45000, 1_000_000])
+@pytest.mark.parametrize(
+    "baseline",
+    [0, 1, 5, 9, 10, 76, 80, 999, 5000, 45000, 1_000_000, 5_000_000, 9_000_000, 9_999_999],
+)
 def test_cli_can_set_every_suggested_goal(tmp_path, baseline):
     start(tmp_path, followers=baseline)
     for target in suggestions(baseline):
@@ -182,6 +191,32 @@ def test_cli_can_set_every_suggested_goal(tmp_path, baseline):
             cli.main(["goal", "set", str(target), "--state", state_path(tmp_path)]) == 0
         )
     assert load(state_path(tmp_path))["player"]["goal"] == suggestions(baseline)[-1]
+
+
+def test_start_at_goal_cap_refuses_without_internal_error(tmp_path, capsys):
+    result = cli.main(
+        [
+            "start",
+            "--handle",
+            "@sample",
+            "--followers",
+            str(LIMIT),
+            "--baseline-source",
+            "manual",
+            "--timezone",
+            "UTC",
+            "--topics",
+            "AI",
+            "--minutes",
+            "15",
+            "--goal",
+            "suggested",
+            "--state",
+            state_path(tmp_path),
+        ]
+    )
+    assert result == 1
+    assert "No valid follower goal" in capsys.readouterr().err
 
 
 def test_goal_change_preserves_reached_progress_and_rejects_bad_goal(tmp_path, capsys):
