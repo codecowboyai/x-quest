@@ -160,6 +160,7 @@ def draft(state, kind, day, event=None):
         ]
         snaps.sort(key=lambda row: row.get("observedAt", ""))
         followers = [s["followers"] for s in snaps]
+        followers_label = f"{followers[0]} to {followers[-1]}" if len(followers) >= 2 else "not checked"
         respawn = missed >= 2 or (len(followers) > 1 and followers[-1] < followers[0])
         copy = (
             "Took damage. Respawning."
@@ -180,6 +181,8 @@ def draft(state, kind, day, event=None):
             _fact("challengeDays", 30, "rules", observed),
             _fact("questsDone", len(done), "daily", observed),
             _fact("streak", state["streak"]["current"], "daily", observed),
+            _fact("followers", [followers[0], followers[-1]] if len(followers) >= 2 else None, "snapshots", snaps[-1].get("observedAt") if snaps else observed),
+            _fact("level", state.get("level", 1), "xp", observed),
             _fact("rank", rank, "xp", observed),
         ]
         if len(snaps) >= 2:
@@ -203,12 +206,13 @@ def draft(state, kind, day, event=None):
             "type": "weekly",
             "week": week,
             "text": text,
-            "alt": "X Quest weekly trophy card.",
+            "alt": f"X Quest Week {week}/4: Level {state.get('level', 1)}, {len(done)} quests done, streak {state['streak']['current']}, followers {followers_label}, rank {rank}. {copy}",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
             "respawn": respawn,
             "rank": rank,
+            "level": state.get("level", 1),
             "questsDone": len(done),
             "streak": state["streak"]["current"],
             "copyLine": copy,
@@ -247,6 +251,7 @@ def draft(state, kind, day, event=None):
                 _fact("followerGoal", goal, "player", observed),
                 _fact("questTitle", quest_title, "daily quest", quest.get("selectedAt") or observed),
                 _fact("questType", quest_type, "daily quest", quest.get("selectedAt") or observed),
+                _fact("level", state.get("level", 1), "xp", observed),
             ]
             state["shareEvents"].append(key)
             return {
@@ -258,8 +263,9 @@ def draft(state, kind, day, event=None):
                 "goal": goal,
                 "questTitle": quest_title,
                 "questType": quest_type,
+                "level": state.get("level", 1),
                 "text": text,
-                "alt": f"Day 1 X Quest start card for {handle}: starting at {baseline} followers, goal {goal}, quest {quest_title}.",
+                "alt": f"X Quest PRESS START, Day 1/30 for {handle}, Level {state.get('level', 1)}: baseline {baseline} followers, goal {goal}, quest {quest_title}, one quest a day.",
                 "imagePath": None,
                 "hashtags": tags,
                 "facts": facts,
@@ -318,6 +324,7 @@ def draft(state, kind, day, event=None):
             "event": event,
             "name": name,
             "rank": rank,
+            "level": state.get("level", 1),
             "text": _fit(f"Badge unlocked: {name}" if event == "badge" else f"Achievement unlocked: {name}", tags),
             "alt": f"X Quest achievement: {name}.",
             "imagePath": None,
@@ -329,7 +336,7 @@ def draft(state, kind, day, event=None):
             result["rarity"] = badge_definition.get("rarity", "common")
             result["criteria"] = badge_definition.get("description", "")
             result["earnedDate"] = (state.get("badgeEarned") or {}).get(badge_id) or day
-            result["alt"] = f"X Quest badge unlocked: {name}, {result['rarity']} rarity. {result['criteria']} Earned {result['earnedDate']}."
+            result["alt"] = f"X Quest badge unlocked: {name}, {result['rarity']} rarity. {result['criteria']} Earned {result['earnedDate']}. Rank {rank}."
         if event == "milestone":
             goal = state["player"]["goal"]
             source = current_snapshot.get("source", "snapshot")
@@ -342,6 +349,7 @@ def draft(state, kind, day, event=None):
                     "progressPct": min(100, round(100 * current / goal)),
                     "badgeId": ("trailhead", "back-for-more", "steady-hand", "default")[min(ix - 1, 3)],
                     "rank": rank,
+                    "level": state.get("level", 1),
                 }
             )
             result["alt"] = f"X Quest milestone card: {target:,} followers reached; {current:,} of {goal:,} toward the goal; rank {rank}."
@@ -406,6 +414,18 @@ def _wrap(draw, text, font, width):
     return lines
 
 
+def _hero_art(art, size=330):
+    """Crop transparent padding and scale existing art to its hero slot."""
+    from PIL import Image
+
+    bounds = art.getchannel("A").getbbox()
+    if bounds:
+        art = art.crop(bounds)
+    scale = size / max(art.size)
+    dimensions = (max(1, round(art.width * scale)), max(1, round(art.height * scale)))
+    return art.resize(dimensions, Image.Resampling.LANCZOS)
+
+
 def render_card(data, out, kind):
     from PIL import Image, ImageDraw
 
@@ -438,21 +458,22 @@ def render_card(data, out, kind):
         fill=None if badge_event else panel, outline=accent, width=5
     )
     if quest_style:
-        art = Image.open(BytesIO(read_bytes("graphics", "assets", "levels", "knight", "level-1.png"))).convert("RGBA")
-        art.thumbnail((230, 230), Image.Resampling.LANCZOS)
-        image.paste(art, (920, 120), art)
+        level = max(1, min(5, int(data.get("level", 1) or 1)))
+        art = Image.open(BytesIO(read_bytes("graphics", "assets", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
+        art = _hero_art(art)
+        image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     if badge_event or milestone_event or kind == "weekly":
-        badge_id = data.get("badgeId") or "default"
         if kind == "weekly":
-            badge_id = ("trailhead", "back-for-more", "steady-hand", "default")[max(0, min(int(data.get("week", 1)) - 1, 3))]
-        try:
-            art = Image.open(
-                BytesIO(read_bytes("graphics", "assets", "badges", str(badge_id) + ".png"))
-            ).convert("RGBA")
-        except (FileNotFoundError, OSError):
-            art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", "default.png"))).convert("RGBA")
-        art.thumbnail((210, 210), Image.Resampling.LANCZOS)
-        image.paste(art, (930, 145), art)
+            level = max(1, min(5, int(data.get("level", 1) or 1)))
+            art = Image.open(BytesIO(read_bytes("graphics", "assets", "levels", "knight", f"level-{level}.png"))).convert("RGBA")
+        else:
+            badge_id = data.get("badgeId") or "default"
+            try:
+                art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", str(badge_id) + ".png"))).convert("RGBA")
+            except (FileNotFoundError, OSError):
+                art = Image.open(BytesIO(read_bytes("graphics", "assets", "badges", "default.png"))).convert("RGBA")
+        art = _hero_art(art)
+        image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     title = (
         "PRESS START"
         if is_start
@@ -591,7 +612,8 @@ def render_card(data, out, kind):
         )
     elif not is_start:
         text = data.get("name", "") if kind == "moment" else data.get("text", "")
-        for line in _wrap(draw, text, body_font, 720)[:5]:
+        text_width = 620 if badge_event or milestone_event or kind == "weekly" else 720
+        for line in _wrap(draw, text, body_font, text_width)[:5]:
             draw.text((82, y + 30), line, font=body_font, fill=(224, 225, 239))
             y += 47
     display_name = data.get("displayName")
@@ -614,13 +636,13 @@ def render_card(data, out, kind):
         and kind != "weekly"
         and not (kind in {"moment", "finale"} and data.get("event") == "milestone")
     ):
-        draw.text((82, 566), str(rank), font=small_font, fill=(255, 198, 87))
+        draw.text((82, 566), f"RANK: {rank}", font=small_font, fill=(255, 198, 87))
     if badge_event:
         rarity = str(data.get("rarity") or "common").upper()
         earned_date = str(data.get("earnedDate") or "—")
         criteria = str(data.get("criteria") or "A verified milestone in your X Quest run.")
         draw.text((82, 465), f"{rarity} BADGE · EARNED {earned_date}", font=_font("regular", 18), fill=(255, 198, 87))
-        for index, line in enumerate(_wrap(draw, criteria, _font("regular", 19), 760)[:2]):
+        for index, line in enumerate(_wrap(draw, criteria, _font("regular", 19), 620)[:2]):
             draw.text((82, 500 + index * 25), line, font=_font("regular", 19), fill=(224, 225, 239))
     draw.text(
         (800, 574), "30-DAY CHALLENGE", font=_font("regular", 21), fill=(182, 179, 203)

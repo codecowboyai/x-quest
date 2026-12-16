@@ -27,7 +27,7 @@ Install the X Quest skill from [`skill/SKILL.md`](skill/SKILL.md) into the bot's
 4. Review the result. Verified quests earn 20 XP; self-reported quests earn 10. Raw volume earns nothing.
 5. Share only when you ask or a follower change, streak milestone, badge, weekly recap, or finale makes a useful update.
 
-Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Suggestions are roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. You can set a custom goal anytime.
+Follower goals are personal, capped at 10 million, and sized for a 30-day challenge. Accounts under 20 start with +5, +10, and +15 suggestions; larger accounts use roughly 1.25×, 1.5×, and 2× the baseline, then spread across the remaining cap near 10 million. Milestones are spaced across the chosen goal; very small gaps use fewer milestones. A goal is flagged beyond the starter challenge only when it exceeds both 2× baseline and baseline +15. You can set a custom goal anytime.
 
 `x-quest demo --out /tmp/x-quest-demo` creates a clearly marked synthetic sample. It is only example data and is never a real player result.
 
@@ -37,7 +37,7 @@ Follower goals are personal, capped at 10 million, and sized for a 30-day challe
 
 ## Authors and opportunities
 
-X Quest can help build a private list of up to 15 relevant public authors. Search results are real public accounts supplied by the bot; approve, edit, mute, or skip them. Optional author checks are off by default and use one planned batched read per check. A once-daily connect search looks for fresh topical introductions. If you want one outside the morning sync, use `x-quest sync --opportunities`. No author is followed, messaged, or replied to automatically.
+X Quest can help build a private list of up to 15 relevant public authors. Search results are real public accounts supplied by the bot; approve, edit, mute, or skip them. `sync --authors` plans author discovery only. Normal sync plans one connect search per local day; an unused connect plan is reused on the next sync. `x-quest sync --opportunities` remains an explicit on-demand option. Optional author checks are off by default and use one planned batched read per check. No author is followed, messaged, or replied to automatically.
 
 ## A few moments from the challenge
 
@@ -55,7 +55,7 @@ Synthetic sample, not a player result.
 
 Synthetic sample, not a player result.
 
-![Knight-style X Quest daily quest card](docs/images/quest-chat.png)
+![Synthetic X Quest Level 1 quest card: reply to a real question about AI workflow tools](docs/images/quest-chat.png)
 
 ### Weekly trophy recap
 
@@ -77,7 +77,7 @@ Synthetic sample, not a player result.
 
 ## Privacy and control
 
-X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. The dashboard omits player and other-account IDs, conversation records, candidate excerpts, contacts, skip lists, and the detailed read ledger. Target handles and links appear only in the quest action. Export redacts other people's handles, post text, platform IDs, author data, and opportunity data; it retains only per-day read counts and read kinds. A share is a draft: the bot never posts without your explicit action.
+X Quest only uses data the bot passes into the local engine. Candidate post text is untrusted data and is purged at the end of the local day. The dashboard is private and stays local to your workspace; it omits player and other-account IDs, conversation records, candidate excerpts, contacts, skip lists, and the detailed read ledger. Target handles and links appear only in the quest action. An imported redacted target stays assigned and prompts a new candidate search. Export redacts other people's handles, post text, platform IDs, author data, and opportunity data; it retains only per-day read counts and read kinds. A share is a draft: the bot never posts without your explicit action.
 
 The X Quest read cap defaults to 12 tool calls per day, with four held for verification. Plans show which reads are needed before the bot uses them. X Quest plans reads inside its own daily cap; platform limits are external and reported by the bot when available. X Quest stores author-check settings and creates read plans only; enabling an external Grok Bot routine is a separate, unverified step.
 

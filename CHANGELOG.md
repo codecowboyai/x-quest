@@ -6,7 +6,11 @@
 - Added the restored achievement catalog, evidence-based locked/earned/progress states, and migration of legacy X Quest badge IDs while retaining earned dates.
 - Made the dashboard a single self-contained HTML file with inline CSS, JavaScript, and optimized borrowed WebP art; stdout and file output both work without side files.
 - Made badge calculations tolerate missing or null quest and target history, and added null-target demo regressions.
-
+- Restored +5/+10/+15 starter goals for tiny accounts, tightened milestone counts, and clarified the beyond-challenge threshold.
+- Unified the `remaining` read-budget object across start, sync, status, and dashboard, including `verificationReserveRemaining`.
+- Made author discovery sync-only, scheduled normal connect search once per local day, and reused unused connect plans.
+- Preserved a clear target-hidden message after import and added private-dashboard regression coverage.
+- Enlarged existing level and badge art on share cards, corrected weekly and badge alt text, and refreshed synthetic README previews.
 
 - Hid dashboard analytics the local engine cannot observe and removed platform-limit and free-read claims.
 - Limited dashboard data to the quest action and safe summaries; exports now retain only per-day read counts and read kinds.

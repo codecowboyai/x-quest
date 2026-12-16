@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .resources import read_bytes, read_text
 from .ranks import title
+from .state import read_budget
 
 def _asset_files() -> dict[str, bytes]:
     """Return existing optimized WebP artwork packaged with the engine."""
@@ -100,9 +101,12 @@ def _payload(state: dict) -> dict:
         quest["xp"] = 0
     quest["effort"] = quest.get("effort") or player.get("minutes") or "5–10"
     target = quest.get("target") or {}
+    quest["targetHiddenAfterImport"] = bool(target.get("redacted"))
     # Keep only action-ready public fields. Never serialize platform ids or
     # candidate excerpts into a local dashboard.
     safe_target = {}
+    if quest["targetHiddenAfterImport"]:
+        safe_target["redacted"] = True
     if target.get("source") in {"connect", "author", "approved_author", "topic", "follow_up", "follow-up", "fallback"}:
         safe_target["source"] = target["source"]
     handle = target.get("authorHandle")
@@ -156,17 +160,9 @@ def _payload(state: dict) -> dict:
     schedule = ", ".join(settings.get("times", [])[: settings.get("checks", 0)])
     latest_share = state.get("latestShare") or {}
     share = {"text": latest_share.get("text"), "createdOn": latest_share.get("createdOn"), "alt": "X Quest share card"}
-    read_usage = state.get("readUsage") or {}
-    day_usage = read_usage.get(today) or {}
-    used_today = day_usage.get("used")
-    if not isinstance(used_today, int):
-        used_today = sum(1 for row in state.get("readLedger", []) if row.get("date") == today)
-    pending_planned = day_usage.get("pendingPlanned")
-    if not isinstance(pending_planned, int):
-        pending_planned = sum(len(plan.get("reads", [])) - len(plan.get("used", [])) for plan in (state.get("readPlans") or {}).values() if plan.get("date") == today)
-    kinds = day_usage.get("kinds") or {}
-    verification_reserve = max(0, 4 - int(kinds.get("posts", 0)) - int(kinds.get("conversation", 0)))
-    remaining_reads = remaining_minute = rate_errors = None
+    budget = read_budget(state, today)
+    used_today = budget["used"]
+    remaining_minute = rate_errors = None
     current_streak = state.get("streak") or {}
     day_num = max(1, min(30, int(challenge.get("day", 1))))
     finale = day_num >= 30
@@ -181,8 +177,8 @@ def _payload(state: dict) -> dict:
         "quests": [quest],
         "badges": _inline_badge_art(badge_catalog),
         "stats": {"asOf": as_of, "followers": followers, "baseline": baseline, "target": goal, "milestones": challenge.get("milestones", []), "goalReached": followers is not None and goal is not None and followers >= goal},
-        "sync": {"coverage": "verified" if state.get("lastSync") else "unavailable", "lastSuccessfulAt": state.get("lastSync"), "usedReads": used_today, "pendingPlanned": pending_planned, "verificationReserve": verification_reserve, "remainingReads": None, "hardLimit": int(player.get("readCap", state.get("readCap", 12)) or 12)},
-        "usage": {"asOf": state.get("lastSync"), "todayCount": used_today, "dailyBudget": int(player.get("readCap", state.get("readCap", 12)) or 12), "readsLeftToday": remaining_reads, "readsLeftMinute": remaining_minute, "rateLimitErrorsToday": rate_errors},
+        "sync": {"coverage": "verified" if state.get("lastSync") else "unavailable", "lastSuccessfulAt": state.get("lastSync"), "remaining": budget},
+        "usage": {"asOf": state.get("lastSync"), "todayCount": used_today, "dailyBudget": budget["cap"], "readsLeftToday": None, "readsLeftMinute": remaining_minute, "rateLimitErrorsToday": rate_errors},
         "latestReport": "One quest, verified only when the planned sync confirms it." if status not in {"verified", "rest", "missed"} else {"verified": "Today's quest is verified. Progress is based on the action, not raw volume.", "rest": "A planned rest day is recorded.", "missed": "A quest day was missed. Your next step starts when you're ready."}.get(status, ""),
         "authorRadar": {"count": len(authored), "tiers": tier_text or None, "enabled": checks_on, "schedule": schedule or None},
         "map": {"dayNumber": day_num, "nodes": _map_nodes(state, zone_today), "path": [[140,145],[800,330],[320,520],[760,710],[360,900],[850,1085],[520,1250]], "backgroundUrl": _data_uri(_asset_files().get("backgrounds/knight-map.webp"))},

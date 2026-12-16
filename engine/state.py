@@ -78,6 +78,35 @@ def local_day(state, instant=None):
     )
 
 
+def read_budget(state, day):
+    """Summarize the daily read cap with a single, shared field contract."""
+    row = (state.get("readUsage") or {}).get(day) or {}
+    ledger = [item for item in state.get("readLedger", []) if item.get("date") == day]
+    used = max(int(row.get("used", 0)), len(ledger))
+    kinds = dict(row.get("kinds") or {})
+    if not kinds:
+        for item in ledger:
+            kind = item.get("kind", "other")
+            kinds[kind] = kinds.get(kind, 0) + 1
+    pending = sum(
+        len(plan.get("reads", [])) - len(plan.get("used", []))
+        for plan in (state.get("readPlans") or {}).values()
+        if plan.get("date") == day
+    )
+    if not pending:
+        pending = int(row.get("pendingPlanned", 0) or 0)
+    status = (state.get("daily", {}).get(day) or {}).get("status")
+    reserve = 0 if status in {"verified", "self-reported", "rest", "missed"} else max(
+        0, 4 - int(kinds.get("posts", 0)) - int(kinds.get("conversation", 0))
+    )
+    return {
+        "used": used,
+        "verificationReserveRemaining": reserve,
+        "pendingPlanned": pending,
+        "cap": int(state.get("player", {}).get("readCap", state.get("readCap", 12)) or 12),
+    }
+
+
 def validate(state):
     if not isinstance(state, dict) or state.get("schemaVersion") != SCHEMA:
         raise StateError("State schema must be version 7.")

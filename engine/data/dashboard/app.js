@@ -117,7 +117,7 @@ function render(data) {
     setText("mission-title",active.title||"One good move beats ten noisy ones."); setText("mission-brief",active.brief||"A useful action, a clear win, then back to your day.");
     const sourceLabels={connect:"Fresh connect post",author:"Approved author",approved_author:"Approved author",topic:"Topic candidate",follow_up:"Prior conversation","follow-up":"Prior conversation",fallback:"Fresh conversation"};
     setText("mission-why",active.whyItFits||active.reason||"A small, relevant action is easier to build on."); setText("mission-win",active.winCondition||"The planned sync confirms this action.");
-    const target=active.target||{}, source=sourceLabels[String(target.source||"").toLowerCase()]||"", targetText=[source,target.authorHandle?`@${safeText(target.authorHandle.replace(/^@/,""),32)}`:target.url?"A conversation picked for today":"Target needed. Sync to find a fresh conversation."].filter(Boolean).join(" · ");
+    const target=active.target||{}, source=sourceLabels[String(target.source||"").toLowerCase()]||"", targetText=[source,target.authorHandle?`@${safeText(target.authorHandle.replace(/^@/,""),32)}`:target.url?"A conversation picked for today":active.targetHiddenAfterImport?"Target hidden after import — run candidates for a new one":"Target needed. Sync to find a fresh conversation."].filter(Boolean).join(" · ");
     const targetNode=$("mission-target"); targetNode.replaceChildren();
     if(typeof target.url==="string"&&/^https:\/\/x\.com\//.test(target.url)){const link=document.createElement("a");link.href=target.url;link.rel="noreferrer";link.textContent=targetText;targetNode.append(link);}else targetNode.textContent=targetText;
     if(active.angle){const angle=document.createElement("span");angle.textContent=` · Suggested angle: ${safeText(active.angle,180)}`;targetNode.append(angle);}
@@ -143,16 +143,12 @@ function render(data) {
       "No verified activity yet. Your first sync will add a snapshot.",
   );
   renderStats(data);
-  const hard = Number(data.sync?.hardLimit) || 12,
-    used = Number(data.sync?.usedReads) || 0,
-    remaining = finite(data.sync?.remainingReads)
-      ? Number(data.sync.remainingReads)
-      : Math.max(0, hard - used);
+  const budget=data.sync?.remaining||{},hard=Number(budget.cap)||12,used=Number(budget.used)||0,planned=Number(budget.pendingPlanned)||0,remaining=Math.max(0,hard-used-planned);
   $("budget-label").textContent = `${used} / ${hard} · ${remaining} left`;
   $("budget-fill").style.width =
     `${Math.max(0, Math.min(100, (used / hard) * 100))}%`;
   const usage = $("usage-stats");usage.replaceChildren();
-  [["X Quest reads today",`${fmt(used)} / ${fmt(hard)}`],["Verification reserve remaining",`${fmt(data.sync?.verificationReserve)} / 4`],["Reads planned",fmt(data.sync?.pendingPlanned)]].forEach(([label,value])=>{const p=document.createElement("p");p.textContent=`${label}: ${value}`;usage.append(p)});
+  [["X Quest reads today",`${fmt(used)} / ${fmt(hard)}`],["Verification reserve remaining",`${fmt(budget.verificationReserveRemaining)} / 4`],["Reads planned",fmt(budget.pendingPlanned)]].forEach(([label,value])=>{const p=document.createElement("p");p.textContent=`${label}: ${value}`;usage.append(p)});
   const updated = data.asOf
     ? `Page updated · ${new Date(data.asOf).toLocaleString()}`
     : "Page update time unavailable";

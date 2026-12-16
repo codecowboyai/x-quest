@@ -3,6 +3,13 @@
 import math
 
 LIMIT = 10_000_000
+
+
+def beyond_challenge(goal, baseline):
+    """A goal is beyond the starter challenge only when both cutoffs are crossed."""
+    return goal > baseline * 2 and goal > baseline + 15
+
+
 def nice_nearest(value):
     """Round to three significant figures for readable but close goals."""
     if value <= 0:
@@ -19,10 +26,12 @@ def suggestions(baseline):
     count = min(3, gap)
     if count == 1:
         return [LIMIT]
-    if baseline and gap / baseline < 0.25:
+    if baseline < 20:
+        desired = [baseline + 5, baseline + 10, baseline + 15]
+    elif gap / baseline < 0.25:
         desired = [baseline + round(gap * .25), baseline + round(gap * .50), LIMIT]
     else:
-        desired = [nice_nearest(baseline * factor) for factor in (1.25, 1.5, 2)] if baseline else [1, 2, 3]
+        desired = [nice_nearest(baseline * factor) for factor in (1.25, 1.5, 2)]
     result = []
     for index, target in enumerate(desired[:count]):
         target = min(LIMIT, max(baseline + 1, int(target)))

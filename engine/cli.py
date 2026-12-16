@@ -16,8 +16,9 @@ from .state import (
     now_utc,
     resolve_state_path,
     ignored_legacy_state,
+    read_budget,
 )
-from .goals import suggestions, milestones, LIMIT
+from .goals import suggestions, milestones, LIMIT, beyond_challenge
 from .quests import (
     assign,
     choose_type,
@@ -211,28 +212,6 @@ def _read_use(state, plan_id, used, kinds=None):
     return ids
 
 
-def _used_reads(state, day):
-    row = (state.get("readUsage") or {}).get(day)
-    ledger_count = sum(r.get("date") == day for r in state.get("readLedger", []))
-    return max(int(row.get("used", 0)), ledger_count) if isinstance(row, dict) and isinstance(row.get("used"), int) else ledger_count
-
-
-def _pending_planned(state, day):
-    active = sum(len(plan.get("reads", [])) - len(plan.get("used", [])) for plan in state.get("readPlans", {}).values() if plan.get("date") == day)
-    return active or int((((state.get("readUsage") or {}).get(day) or {}).get("pendingPlanned", 0)))
-
-
-def _verification_reserve(state, day):
-    kinds = dict(((state.get("readUsage") or {}).get(day) or {}).get("kinds", {}))
-    if not kinds:
-        for row in state.get("readLedger", []):
-            if row.get("date") == day:
-                kind = row.get("kind", "other")
-                kinds[kind] = int(kinds.get(kind, 0)) + 1
-    used = int(kinds.get("posts", 0)) + int(kinds.get("conversation", 0))
-    return max(0, 4 - used)
-
-
 def _next_plan_id(state, day):
     sequence = state.setdefault("planSequence", {})
     for old_day in list(sequence):
@@ -378,7 +357,8 @@ def run(a):
             {
                 "status": "started",
                 "goalSuggestions": options,
-                "beyondChallenge": goal > a.followers * 2,
+                "beyondChallenge": beyond_challenge(goal, a.followers),
+                "remaining": read_budget(state, day),
                 "day": 1,
                 "quest": state["quest"],
             }
@@ -530,7 +510,7 @@ def run(a):
                 {
                     "baseline": p["followers"],
                     "goal": p["goal"],
-                    "beyondChallenge": p["goal"] > p["followers"] * 2,
+                    "beyondChallenge": beyond_challenge(p["goal"], p["followers"]),
                     "suggestions": suggestions(p["followers"]),
                     "milestones": state["challenge"]["milestones"],
                     "day": _day_index(state),
@@ -560,7 +540,7 @@ def run(a):
             {
                 "goal": a.target,
                 "milestones": state["challenge"]["milestones"],
-                "beyondChallenge": a.target > p["followers"] * 2,
+                "beyondChallenge": beyond_challenge(a.target, p["followers"]),
             }
         )
         return 0
@@ -578,6 +558,9 @@ def run(a):
                     "day": state["challenge"]["day"],
                     "of": 30,
                     "quest": quest,
+                    "targetMessage": "Target hidden after import — run candidates for a new one"
+                    if (quest.get("target") or {}).get("redacted")
+                    else None,
                     "status": (state["daily"].get(day) or {}).get(
                         "status", quest.get("status", "complete")
                     ),
@@ -739,22 +722,29 @@ def run(a):
             raise ValueError("Read cap must be between 4 and 20.")
         state["player"]["readCap"] = cap
         state["readCap"] = cap
-        state["readPlans"] = (
-            {}
-        )  # The next sync releases any reads unused from the last plan.
-        state.setdefault("readUsage", {}).setdefault(day, {"used": 0, "kinds": {}}).update({"pendingPlanned": 0, "pendingKinds": {}})
-        used = _used_reads(state, day)
-        reserved = _pending_planned(state, day)
+        pending_connect = next(
+            ((key, plan) for key, plan in state.get("readPlans", {}).items()
+             if plan.get("date") == day and any(
+                 read.get("kind") == "connect-search" and read.get("readId") not in plan.get("used", [])
+                 for read in plan.get("reads", [])
+             )),
+            None,
+        )
+        state["readPlans"] = {pending_connect[0]: pending_connect[1]} if pending_connect else {}
+        if not pending_connect:
+            state.setdefault("readUsage", {}).setdefault(day, {"used": 0, "kinds": {}}).update({"pendingPlanned": 0, "pendingKinds": {}})
+        budget = read_budget(state, day)
+        used, reserved = budget["used"], budget["pendingPlanned"]
         available = max(0, cap - used - reserved)
         reads = []
-        if available == 0:
+        if available == 0 and not pending_connect:
             plan_id = _next_plan_id(state, day)
             save(state, path)
             _json(
                 {
                     "planId": plan_id,
                     "reads": [],
-                    "remaining": {"used": used, "verificationReserve": _verification_reserve(state, day), "pendingPlanned": 0, "cap": cap},
+                    "remaining": {**budget, "pendingPlanned": 0},
                     "message": "Daily read cap reached; no reads planned.",
                 }
             )
@@ -827,10 +817,10 @@ def run(a):
             ZoneInfo(state["player"]["timezone"])
         )
         connect_already_searched = day in state.get("connectSearchDates", [])
-        connect_morning = 5 <= local_now.hour < 12
         plan_connect = (
             needs_search
-            and (connect_morning or a.opportunities)
+            and not a.authors
+            and not pending_connect
             and not connect_already_searched
             and optional_count < optional_capacity
         )
@@ -849,6 +839,7 @@ def run(a):
         already_checked = state.get("authorCheckDates", [])
         if (
             a.check_authors
+            and not a.authors
             and not due_window
             and today_record.get("status") == "assigned"
             and quest.get("status") == "assigned"
@@ -885,7 +876,7 @@ def run(a):
                 }
             )
             optional_count += 1
-        if not profile_read_today and optional_count < optional_capacity:
+        if not a.authors and not profile_read_today and optional_count < optional_capacity:
             reads.append(
                 {
                     "readId": "r-profile",
@@ -911,8 +902,10 @@ def run(a):
         connect_finished = day in state.get("connectSearchDates", [])
         if (
             needs_search
+            and not a.authors
+            and not pending_connect
             and not plan_connect
-            and (not connect_morning or connect_finished)
+            and connect_finished
             and optional_count < optional_capacity
         ):
             reads.append(
@@ -922,24 +915,35 @@ def run(a):
                     "purpose": "find a target for today's quest",
                 }
             )
-        plan_id = _next_plan_id(state, day)
-        if reads:
-            state["readPlans"][plan_id] = {"date": day, "reads": reads, "used": []}
+        plan_id = pending_connect[0] if pending_connect else _next_plan_id(state, day)
+        if pending_connect:
+            plan = pending_connect[1]
+            existing_ids = {row["readId"] for row in plan.get("reads", [])}
+            plan["reads"].extend(row for row in reads if row["readId"] not in existing_ids)
+            reads = [row for row in plan["reads"] if row["readId"] not in plan.get("used", [])]
+        elif reads:
+            plan = {"date": day, "reads": reads, "used": []}
+        else:
+            plan = None
+        if plan:
+            state["readPlans"] = {plan_id: plan}
             usage = state.setdefault("readUsage", {}).setdefault(day, {"used": 0, "kinds": {}})
-            usage["pendingPlanned"] = len(reads)
+            pending_reads = [row for row in plan["reads"] if row["readId"] not in plan.get("used", [])]
+            usage["pendingPlanned"] = len(pending_reads)
             usage["pendingKinds"] = {}
-            for read in reads:
+            for read in pending_reads:
                 kind = read["kind"]
                 usage["pendingKinds"][kind] = usage["pendingKinds"].get(kind, 0) + 1
         save(state, path)
         finale = _finale(state, path)
         save(state, path)
+        budget = read_budget(state, day)
         if not reads:
             _json(
                 {
                     "planId": plan_id,
                     "reads": [],
-                    "remaining": {"used": used, "verificationReserve": _verification_reserve(state, day), "pendingPlanned": 0, "cap": cap},
+                    "remaining": budget,
                     "message": "No X reads are needed for the current quest and sync state.",
                     "finale": finale,
                 }
@@ -949,12 +953,7 @@ def run(a):
             {
                 "planId": plan_id,
                 "reads": reads,
-                "remaining": {
-                    "used": used,
-                    "verificationReserve": _verification_reserve(state, day),
-                    "pendingPlanned": reserved + len(reads),
-                    "cap": cap,
-                },
+                "remaining": budget,
                 "finale": finale,
             }
         )
@@ -1117,8 +1116,7 @@ def run(a):
         return 0
     if a.command == "status":
         day = _ensure_today(state)
-        used = _used_reads(state, day)
-        reserved = _pending_planned(state, day)
+        budget = read_budget(state, day)
         finale = _finale(state, path)
         _json(
             {
@@ -1133,14 +1131,8 @@ def run(a):
                 "xp": state["xp"],
                 "level": state["level"],
                 "rank": _rank(state),
-                "readBudget": {
-                    "used": used,
-                    "verificationReserve": _verification_reserve(state, day),
-                    "pendingPlanned": reserved,
-                    "cap": state["player"]["readCap"],
-                },
-                "beyondChallenge": state["player"]["goal"]
-                > state["player"]["followers"] * 2,
+                "remaining": budget,
+                "beyondChallenge": beyond_challenge(state["player"]["goal"], state["player"]["followers"]),
                 "lastSync": state["lastSync"],
                 "finale": finale,
             }
