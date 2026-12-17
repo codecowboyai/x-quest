@@ -9,35 +9,58 @@ from .state import local_day, now_utc
 
 
 def _update_streak(state, day):
-    current = 0
-    cursor = date.fromisoformat(day)
-    daily = state["daily"]
-    today_status = daily.get(day, {}).get("status", "assigned")
-    if today_status in {"assigned", "missed"}:
-        cursor -= timedelta(days=1)
-    for _ in range(31):
-        row = daily.get(cursor.isoformat(), {})
-        status = row.get("status")
-        if status in {"verified", "self-reported", "rest", "done-pending"}:
-            current += 1
-            cursor -= timedelta(days=1)
-        else:
-            break
+    current, status = calculate_streak(state, day)
     state["streak"]["current"] = current
     state["streak"]["best"] = max(current, state["streak"].get("best", 0))
-    yesterday = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-    if today_status == "missed" or daily.get(yesterday, {}).get("status") == "missed":
-        status = "broken"
-    elif (
-        today_status == "done-pending"
-        or daily.get(yesterday, {}).get("status") == "done-pending"
-    ):
-        status = "provisional"
-    elif today_status in {"verified", "self-reported", "rest"}:
-        status = "alive"
-    else:
-        status = "at risk" if current else "open"
     state["streak"]["status"] = status
+
+
+def calculate_streak(state, day):
+    """Derive the current run and its state from challenge-day history."""
+    counted = {"verified", "self-reported", "rest", "done-pending"}
+    daily = state.get("daily") or {}
+    today_status = (daily.get(day) or {}).get("status", "assigned")
+    cursor = date.fromisoformat(day)
+    if today_status not in counted:
+        cursor -= timedelta(days=1)
+    current = 0
+    provisional = False
+    for _ in range(31):
+        row = daily.get(cursor.isoformat()) or {}
+        row_status = row.get("status")
+        if row_status not in counted:
+            break
+        current += 1
+        provisional |= row_status == "done-pending"
+        cursor -= timedelta(days=1)
+
+    yesterday = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+    yesterday_status = (daily.get(yesterday) or {}).get("status")
+    if today_status == "missed":
+        return 0, "broken"
+    if today_status in counted:
+        if provisional:
+            return current, "provisional"
+        if yesterday_status == "missed":
+            return current, "restarted"
+        return current, "active"
+    if yesterday_status == "missed":
+        return 0, "broken"
+    return current, "at-risk" if current else "open"
+
+
+def streak_explanation(status):
+    return {
+        "active": "Streak active.",
+        "restarted": "Streak restarted today after a missed day.",
+        "provisional": "Streak is provisional while verification is pending.",
+        "at-risk": "Streak is at risk until today's quest is completed.",
+        "broken": "Streak broken after a missed day.",
+        "open": "Your streak starts with your first completed day.",
+        # Read old v0.8.6 values safely until the next state update.
+        "alive": "Streak active.",
+        "at risk": "Streak is at risk until today's quest is completed.",
+    }.get(status, "Streak status unavailable.")
 
 
 def _award(state, amount, reason, day):

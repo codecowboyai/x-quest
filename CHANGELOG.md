@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.8.7
 
-- Add a zero-read `wrapup` command for status-aware end-of-day summaries and optional morning/evening check-in guidance.
+- Add a zero-read `wrapup` command for status-aware end-of-day summaries and optional check-in guidance.
+- Format share drafts with readable line breaks, verified quest context, and explicit follower comparison bases.
+- Derive streak counts and explanations consistently from daily history, including restarts and pending verification.
+- Correct quest-specific read plans, release unused reads after ingest, and improve target-reason clarity.
+- Refine weekly card rendering and align dashboard activity copy with the active quest target.
 
 ## v0.8.6
-
 - Verify linked post authors using the username returned by X, never the handle in the URL.
 - Only a confirmed profile read can set the player ID through ingest; post reads cannot overwrite it.
 

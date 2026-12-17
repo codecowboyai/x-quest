@@ -12,11 +12,9 @@ X Quest is a 30-day challenge companion for small X accounts, with one daily que
 - Author Radar and connect opportunities
 - Verified progress, XP, streaks, badges, and weekly share cards
 
-## See the dashboard
+## Dashboard
 
-![Synthetic Day 7 dashboard: @peerbuilder quest and angle, Knight level, XP and streak, three authors, 93/120 followers, verification, badge progress, and 30-day path](docs/images/dashboard.webp)
-
-*Synthetic dashboard sample, not a player result. The full dashboard is generated locally by X Quest.*
+Run `x-quest dashboard` to generate a self-contained `dashboard.html` from the current saved state. The sample screenshot is omitted here until it can be refreshed from the updated renderer.
 
 ## How it works
 

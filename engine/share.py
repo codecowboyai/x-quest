@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 from .resources import read_bytes
+from .progress import calculate_streak, streak_explanation
 
 
 def _chars(text):
@@ -40,6 +41,15 @@ def _fit(text, tags):
     return full
 
 
+def _multiline(text, tags):
+    """Keep copy in readable paragraphs and put missing tags on their own line."""
+    text = text.strip()
+    missing = [tag for tag in dict.fromkeys(tags) if tag not in text]
+    if missing:
+        text += "\n\n" + " ".join(missing)
+    return _fit(text, tags)
+
+
 def _human_day(value):
     parsed = date.fromisoformat(value)
     return f"{parsed.strftime('%b')} {parsed.day}"
@@ -54,6 +64,73 @@ def _fact(name, value, source, observed_at):
     }
 
 
+def _follower_context(state, snapshots, observed):
+    player = state.get("player") or {}
+    challenge = state.get("challenge") or {}
+    baseline = player.get("followers")
+    current = snapshots[-1] if snapshots else None
+    facts = []
+    display = None
+    if current and isinstance(current.get("followers"), int):
+        count = current["followers"]
+        goal = player.get("goal")
+        line = f"Followers {count:,}/{goal:,}" if isinstance(goal, int) else f"Followers {count:,}"
+        if isinstance(baseline, int):
+            total_delta = count - baseline
+            change = "no change" if total_delta == 0 else f"{total_delta:+d}"
+            line += f", {change} since Day 1."
+            facts.append({
+                "name": "followersChangeTotal",
+                "value": total_delta,
+                "source": current.get("source", "snapshots"),
+                "observedAt": current.get("observedAt") or "unknown",
+                "comparisonDate": challenge.get("startedOn"),
+                "comparisonLabel": "since Day 1",
+            })
+        else:
+            line += "."
+        display = line
+
+        current_date = current.get("localDate")
+        prior = next((item for item in reversed(snapshots[:-1])
+                      if item.get("localDate") and item.get("localDate") < (current_date or "")), None)
+        if prior and isinstance(prior.get("followers"), int):
+            comparison_date = prior["localDate"]
+            day_before = (date.fromisoformat(current_date) - timedelta(days=1)).isoformat() if current_date else None
+            comparison_label = "since yesterday" if comparison_date == day_before else f"since {_human_day(comparison_date)}"
+            facts.append({
+                "name": "followersChange",
+                "value": count - prior["followers"],
+                "source": current.get("source", "snapshots"),
+                "observedAt": current.get("observedAt") or "unknown",
+                "comparisonDate": _human_day(comparison_date),
+                "comparisonLabel": comparison_label,
+                "basis": "previous distinct local-day snapshot",
+            })
+    return display, facts
+
+
+def _proof_line(quest):
+    """Describe only the quest action and source category; omit target data."""
+    quest_type = quest.get("type")
+    target = quest.get("target") or {}
+    source = target.get("source")
+    action = {
+        "answer-question": "Answered a question",
+        "join-conversation": "Joined a relevant conversation",
+        "learn-from-problem": "Explored a problem in a conversation",
+        "original-idea": "Shared one original idea",
+        "follow-up": "Followed up in a previous conversation",
+    }.get(quest_type)
+    if not action:
+        return None
+    if source == "author":
+        action += " through Author Radar"
+    elif source == "connect":
+        action += " from a connect search"
+    return action + "."
+
+
 def draft(state, kind, day, event=None):
     p = state["player"]
     current = state["daily"].get(day, {})
@@ -63,76 +140,59 @@ def draft(state, kind, day, event=None):
         quest = current.get("quest") or state.get("quest") or {}
         status = current.get("status", "assigned")
         status_text = {
-            "verified": "✅ Quest done",
-            "self-reported": "Quest done · self-reported",
-            "done-pending": "Quest done · checking",
-            "rest": "Planned rest day",
-            "missed": "Quest missed",
-            "assigned": "Quest ready",
+            "verified": "Quest done and verified",
+            "self-reported": "Quest done (self-reported)",
+            "done-pending": "Quest marked done; verification pending",
+            "rest": "Planned rest day; streak protected",
+            "missed": "No quest completed today",
+            "assigned": "Today's quest is ready",
         }.get(status, "Quest ready")
         xp = current.get("xp") if status in {"verified", "self-reported"} and isinstance(current.get("xp"), int) else None
         xp_fact = xp if xp is not None else 0 if status in {"rest", "missed"} else None
-        snapshots = sorted(state.get("snapshots") or [], key=lambda row: row.get("observedAt") or "")
-        followers = snapshots[-1].get("followers") if snapshots else None
+        snapshots = sorted(
+            [row for row in (state.get("snapshots") or []) if isinstance(row, dict)
+             and row.get("source") in {"public", "snapshot", "manual"}],
+            key=lambda row: (row.get("localDate", ""), row.get("observedAt", "")),
+        )
+        followers = snapshots[-1].get("followers") if snapshots and isinstance(snapshots[-1].get("followers"), int) else None
         goal = p.get("goal")
-        follower_text = f"followers {followers:,} → {goal:,}" if followers is not None and goal is not None else None
+        follower_text, follower_facts = _follower_context(state, snapshots, observed)
+        streak, streak_status = calculate_streak(state, day)
+        streak_note = streak_explanation(streak_status)
+        quest_title = quest.get("title") or "today's quest"
+        proof_line = _proof_line(quest) if status in {"verified", "self-reported"} else None
         facts = [
             _fact("day", state["challenge"]["day"], "challenge", observed),
             _fact("challengeDays", 30, "rules", observed),
-            _fact("questTitle", quest.get("title"), "daily quest", quest.get("selectedAt") or observed),
+            _fact("questTitle", quest_title, "daily quest", quest.get("selectedAt") or observed),
+            _fact("questType", quest.get("type"), "daily quest", quest.get("selectedAt") or observed),
             _fact("questStatus", status, "daily", current.get("completedAt") or observed),
             _fact("xp", xp_fact, "daily", current.get("completedAt") or observed),
             _fact("rank", _rank(state), "xp", observed),
-            _fact("streak", state["streak"].get("current"), "daily", observed),
+            _fact("streak", streak, "daily", observed),
+            _fact("streakStatus", streak_status, "daily history", observed),
+            _fact("streakExplanation", streak_note, "daily history", observed),
             _fact("followers", followers, "snapshots", snapshots[-1].get("observedAt") if snapshots else observed),
             _fact("goal", goal, "player", observed),
+            *follower_facts,
         ]
-        parts = [f"Day {state['challenge']['day']}/30 of #XQuest", status_text]
-        if xp is not None:
-            parts.append(f"+{xp} XP")
-        parts.append(f"streak {state['streak'].get('current', 0)}")
+        if proof_line:
+            facts.append(_fact("proofLine", proof_line, "daily quest type and target source category", quest.get("selectedAt") or observed))
+        lines = [f"Day {state['challenge']['day']}/30 of #XQuest ✅" if status == "verified" else f"Day {state['challenge']['day']}/30 of #XQuest"]
+        body = [f"{status_text}: {quest_title}."]
+        if proof_line:
+            body.append(proof_line)
+        if status == "verified" and streak_status == "restarted":
+            body.append("Streak restarted today after a missed day.")
         if follower_text:
-            parts.append(follower_text)
-        quest_title = quest.get("title") or "today's quest"
-        parts.append(quest_title)
-        streak = state["streak"]["current"]
-        snaps = [
-            snapshot
-            for snapshot in state["snapshots"]
-            if snapshot.get("source") in {"public", "snapshot", "manual"}
-        ]
-        snaps.sort(key=lambda snapshot: (snapshot.get("localDate", ""), snapshot.get("observedAt", "")))
-        now = snaps[-1] if snaps else None
-        prior = next(
-            (snapshot for snapshot in reversed(snaps[:-1])
-             if snapshot.get("localDate", "") < now.get("localDate", "")),
-            None,
-        ) if now else None
-        if now and prior:
-            delta = now["followers"] - prior["followers"]
-            prev = date.fromisoformat(prior["localDate"])
-            today = date.fromisoformat(now["localDate"])
-            compare = (
-                "since yesterday"
-                if prev == today - timedelta(days=1)
-                else f"since {_human_day(prior['localDate'])}"
-            )
-            change = f"{delta:+d}" if delta else "no change"
-            parts.append(f"{change} followers {compare}")
-            facts.append(
-                {
-                    "name": "followersChange",
-                    "value": delta,
-                    "source": now.get("source", "snapshots"),
-                    "observedAt": now.get("observedAt") or "unknown",
-                    "comparisonDate": _human_day(prior["localDate"]),
-                }
-            )
-        text = _fit(" · ".join(parts), tags)
+            body.append(follower_text)
+        else:
+            body.append("Followers not checked yet.")
+        text = _multiline("\n\n".join([lines[0], "\n".join(body)]), tags)
         xp_alt = f"{xp} XP" if xp is not None else "no XP" if xp_fact == 0 else "XP pending" if status == "done-pending" else "XP unknown"
         badge_art_id, badge_name = _daily_badge_art(state)
         allowed = (
-            any(f.get("name") == "followersChange" and f.get("value") for f in facts)
+            any(f.get("name") == "followersChangeTotal" and f.get("value") for f in facts)
             or streak in {3, 7, 14, 21, 30}
             or any(earned == day for earned in state.get("badgeEarned", {}).values())
         )
@@ -142,16 +202,19 @@ def draft(state, kind, day, event=None):
             "day": state["challenge"]["day"],
             "questTitle": quest_title,
             "questStatus": status,
+            "proofLine": proof_line,
             "questDone": status in {"verified", "self-reported"},
             "xp": xp,
-            "streak": state["streak"].get("current", 0),
+            "streak": streak,
+            "streakStatus": streak_status,
+            "streakExplanation": streak_note,
             "followers": followers,
             "goal": goal,
             "level": state.get("level", 1),
             "rank": _rank(state),
             "badgeArtId": badge_art_id,
             "badgeName": badge_name,
-            "alt": f"X Quest Day {state['challenge']['day']}/30: {status_text}; rank {_rank(state)}; {xp_alt}; streak {state['streak'].get('current', 0)}; followers {followers if followers is not None else 'not checked'} of {goal}.",
+            "alt": f"X Quest Day {state['challenge']['day']}/30: {status_text}; {quest_title}; rank {_rank(state)}; {xp_alt}; streak {streak} ({streak_note}); followers {followers if followers is not None else 'not checked'} of {goal}.",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -169,6 +232,10 @@ def draft(state, kind, day, event=None):
             days=(week - 1) * 7
         )
         days = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+        streak_day = (
+            date.fromisoformat((state.get("challenge") or {}).get("startedOn", day))
+            + timedelta(days=day_index - 1)
+        ).isoformat()
         rows = [state["daily"].get(d, {}) for d in days]
         done = [r for r in rows if r.get("status") in {"verified", "self-reported"}]
         missed = sum(r.get("status") == "missed" for r in rows)
@@ -185,26 +252,36 @@ def draft(state, kind, day, event=None):
         copy = (
             "Took damage. Respawning."
             if respawn
-            else "Small quests. Real progress. Keep the streak alive."
+            else "Small quests. Real progress. Keep moving."
         )
         rank = _rank(state)
-        labels = (
-            f"Week {week}/4: {len(done)} quests done, "
-            f"streak {state['streak']['current']}, rank {rank}"
-        )
-        if len(followers) >= 2:
-            labels += f", followers {followers[0]} to {followers[-1]}"
-        text = _fit(f"{labels}. {copy}", tags)
+        streak, streak_status = calculate_streak(state, streak_day)
+        streak_note = streak_explanation(streak_status)
+        weekly_follower_line = "Followers not checked yet."
+        week_delta = None
+        if len(snaps) >= 2:
+            week_delta = followers[-1] - followers[0]
+            week_change = "no change" if week_delta == 0 else f"{week_delta:+d}"
+            weekly_follower_line = f"Followers {followers[0]:,} to {followers[-1]:,} this week ({week_change})."
+        elif len(snaps) == 1:
+            weekly_follower_line = f"Followers checked: {followers[0]:,} on {_human_day(snaps[0]['localDate'])}."
+        lines = [f"Week {week}/4 of #XQuest: {len(done)} quests done.",
+                 f"Streak {streak}. {streak_note}", weekly_follower_line, copy]
+        text = _multiline("\n".join([lines[0], "", *lines[1:]]), tags)
         observed = now_utc(state)
         facts = [
             _fact("week", week, "challenge", observed),
             _fact("challengeDays", 30, "rules", observed),
             _fact("questsDone", len(done), "daily", observed),
-            _fact("streak", state["streak"]["current"], "daily", observed),
+            _fact("streak", streak, "daily", observed),
+            _fact("streakStatus", streak_status, "daily history", observed),
+            _fact("streakExplanation", streak_note, "daily history", observed),
             _fact("followers", [followers[0], followers[-1]] if len(followers) >= 2 else None, "snapshots", snaps[-1].get("observedAt") if snaps else observed),
             _fact("level", state.get("level", 1), "xp", observed),
             _fact("rank", rank, "xp", observed),
         ]
+        if week_delta is not None:
+            facts.append(_fact("followersChangeWeek", week_delta, snaps[-1].get("source", "snapshots"), snaps[-1].get("observedAt")))
         if len(snaps) >= 2:
             facts.extend(
                 [
@@ -226,7 +303,7 @@ def draft(state, kind, day, event=None):
             "type": "weekly",
             "week": week,
             "text": text,
-            "alt": f"X Quest Week {week}/4: Level {state.get('level', 1)}, {len(done)} quests done, streak {state['streak']['current']}, followers {followers_label}, rank {rank}. {copy}",
+            "alt": f"X Quest Week {week}/4: Level {state.get('level', 1)}, {len(done)} quests done, streak {streak} ({streak_note}), followers {followers_label}, rank {rank}. {copy}",
             "imagePath": None,
             "hashtags": tags,
             "facts": facts,
@@ -234,7 +311,7 @@ def draft(state, kind, day, event=None):
             "rank": rank,
             "level": state.get("level", 1),
             "questsDone": len(done),
-            "streak": state["streak"]["current"],
+            "streak": streak,
             "copyLine": copy,
             "followersStartEnd": (
                 followers[:1] + followers[-1:] if len(followers) >= 2 else None
@@ -257,8 +334,8 @@ def draft(state, kind, day, event=None):
             quest_title = quest.get("title") or quest.get("type") or "Today's quest"
             quest_type = quest.get("type") or "unknown"
             name = "Challenge Accepted"
-            text = _fit(
-                f"Day 1/30 of #XQuest for {handle}: {baseline:,} to {goal:,} followers. {quest_title}. One quest a day.",
+            text = _multiline(
+                f"Day 1/30 of #XQuest\n\nChallenge started: {baseline:,} to {goal:,} followers.\nToday's quest: {quest_title}. One quest a day.",
                 tags,
             )
             facts = [
@@ -345,7 +422,10 @@ def draft(state, kind, day, event=None):
             "name": name,
             "rank": rank,
             "level": state.get("level", 1),
-            "text": _fit(f"Badge unlocked: {name}" if event == "badge" else f"Achievement unlocked: {name}", tags),
+            "text": _multiline(
+                f"{'Badge' if event == 'badge' else 'Achievement'} unlocked: {name}\n\nRank {rank}, Level {state.get('level', 1)}.",
+                tags,
+            ),
             "alt": f"X Quest achievement: {name}.",
             "imagePath": None,
             "hashtags": tags,
@@ -537,6 +617,10 @@ def render_card(data, out, kind):
         )
         left, top = (bg.width - 1200) // 2, (bg.height - 675) // 2
         image = bg.crop((left, top, left + 1200, top + 675))
+        if kind == "weekly":
+            # The source share background has a cyan strip along the top edge;
+            # cover only that bleed with the card's existing navy frame color.
+            ImageDraw.Draw(image).rectangle((0, 0, 1199, 15), fill=(10, 14, 28))
     else:
         image = Image.new("RGB", (1200, 675), (10, 14, 28))
     draw = ImageDraw.Draw(image)
@@ -583,7 +667,7 @@ def render_card(data, out, kind):
                 art = Image.open(BytesIO(read_bytes(*parts))).convert("RGBA")
             except (FileNotFoundError, OSError):
                 art = Image.open(BytesIO(read_bytes("graphics", "share-cards", "badges", "default.png"))).convert("RGBA")
-        art = _hero_art(art)
+        art = _hero_art(art, size=248 if kind == "weekly" else 330)
         image.paste(art, (810 + (330 - art.width) // 2, 150 + (330 - art.height) // 2), art)
     title = (
         "CHALLENGE ACCEPTED"
@@ -658,6 +742,10 @@ def render_card(data, out, kind):
         draw.text((82, 326), state_text, font=_font("regular", 27), fill=(255, 250, 239))
         for index, line in enumerate(_wrap(draw, data.get("questTitle") or "Today's quest", _font("regular", 24), 700)[:2]):
             draw.text((82, 374 + index * 32), line, font=_font("regular", 24), fill=(197, 222, 238))
+        if data.get("streakStatus") == "restarted":
+            draw.text((82, 452), "STREAK RESTARTED TODAY", font=_font("regular", 16), fill=accent)
+        elif data.get("streakStatus") == "provisional":
+            draw.text((82, 452), "STREAK PROVISIONAL", font=_font("regular", 16), fill=accent)
         followers = data.get("followers")
         goal = data.get("goal")
         status = data.get("questStatus")

@@ -91,7 +91,7 @@ function renderStats(data){
   const activityAsOf=data.asOf?new Date(data.asOf).toLocaleString(undefined,{timeZone:data.timezone||undefined,month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'—';
   setText('early-signals-asof',`As of ${activityAsOf}`);
   const active=data.quests?.[0]||{},status=active.status||'target-needed';
-  const copy={assigned:active.type==='original-idea'?'Original idea quest. No target is needed.':'Quest ready. Sync to find a specific conversation.','done-pending':'Marked done · waiting for the planned verification sync.', 'self-reported':'Self-reported · waiting for verification.',verified:'Quest verified. Your progress is recorded.',rest:'Planned rest day. Your streak is protected.',missed:'A quest day was missed. Begin again when ready.',finale:'Your 30-day finale is ready.'};
+  const copy={assigned:active.type==='original-idea'?'Original idea quest. No target is needed.':active.target&&Object.keys(active.target).length?'A conversation is selected for today’s quest.':'Quest ready. Sync to find a specific conversation.','done-pending':'Marked done · waiting for the planned verification sync.', 'self-reported':'Self-reported · waiting for verification.',verified:'Quest verified. Your progress is recorded.',rest:'Planned rest day. Your streak is protected.',missed:'A quest day was missed. Begin again when ready.',finale:'Your 30-day finale is ready.'};
   setText('early-signals-values',copy[status]||'Target needed. Sync to find a fresh conversation.');
 }
 
@@ -111,7 +111,7 @@ function render(data) {
   $("xp-fill").style.width=`${percent}%`;
   setText("xp-current",finite(next)?`${fmt(within)} / ${fmt(span)} XP`:`${fmt(within)} XP · MAX`);
   setText("xp-caption",`${fmt(total)} XP total · ${finite(next)?`${fmt(Math.max(0,Number(next)-total))} XP to next level`:"top level reached"}`);
-  const streak=data.progress?.streak||{}; setText("streak",streak.current??0); setText("streak-label",`day streak · ${streak.status||"in progress"}`); setText("today-xp",finite(data.progress?.xpToday)?data.progress.xpToday:0); setText("run-quip","One useful quest. Then back to your day.");
+  const streak=data.progress?.streak||{}; setText("streak",streak.current??0); setText("streak-label",`day streak · ${(streak.status||"in progress").replaceAll("-"," ")}`); setText("today-xp",finite(data.progress?.xpToday)?data.progress.xpToday:0); setText("run-quip",streak.status==="restarted"||streak.status==="provisional"?streak.explanation||"Streak status updated from verified quest history.":"One useful quest. Then back to your day.");
   if(active){
     const stateLabels={assigned:"READY WHEN YOU ARE","done-pending":"AWAITING VERIFICATION","verified":"ALL CLEAR","self-reported":"SELF-REPORTED · VERIFYING","rest":"REST DAY","missed":"QUEST MISSED","finale":"CHALLENGE FINALE","target-needed":"TARGET NEEDED"};
     setText("quest-index",done?"MISSION CLEARED":"FIELD NOTE 01"); setText("mission-kicker",done?"TODAY'S MOVE · COMPLETE":"YOUR DAILY MOVE");

@@ -10,6 +10,7 @@ from pathlib import Path
 from .resources import read_bytes, read_text
 from .ranks import title
 from .state import read_budget
+from .progress import calculate_streak, streak_explanation
 
 def _asset_files() -> dict[str, bytes]:
     """Return existing optimized WebP artwork packaged with the engine."""
@@ -166,6 +167,7 @@ def _payload(state: dict) -> dict:
     used_today = budget["used"]
     remaining_minute = rate_errors = None
     current_streak = state.get("streak") or {}
+    streak_count, streak_status = calculate_streak(state, today)
     day_num = max(1, min(30, int(challenge.get("day", 1))))
     finale = day_num >= 30
     if finale:
@@ -176,7 +178,7 @@ def _payload(state: dict) -> dict:
         "timezone": player.get("timezone", "UTC"),
         "localDate": today,
         "player": {"handle": player.get("handle") or "Player", "theme": "knight"},
-        "progress": {"level": level, "levelTitle": title(level), "xp": xp, "xpToday": xp_today, "currentThreshold": current_threshold, "nextThreshold": next_threshold, "streak": {"current": current_streak.get("current", 0), "best": current_streak.get("best", 0), "status": current_streak.get("status", "open")}, "levelIconUrl": _data_uri(_asset_files().get(f"levels/knight/level-{min(level,5)}.webp"))},
+        "progress": {"level": level, "levelTitle": title(level), "xp": xp, "xpToday": xp_today, "currentThreshold": current_threshold, "nextThreshold": next_threshold, "streak": {"current": streak_count, "best": max(current_streak.get("best", 0), streak_count), "status": streak_status, "explanation": streak_explanation(streak_status)}, "levelIconUrl": _data_uri(_asset_files().get(f"levels/knight/level-{min(level,5)}.webp"))},
         "quests": [quest],
         "badges": _inline_badge_art(badge_catalog),
         "stats": {"asOf": as_of, "followers": followers, "baseline": baseline, "target": goal, "milestones": challenge.get("milestones", []), "goalReached": followers is not None and goal is not None and followers >= goal},

@@ -30,7 +30,7 @@ from .quests import (
 )
 from .command_parser import COMMANDS, Parser, parser
 from .progress import (
-    _award, _complete, _finale, _maybe_finish_badge, _milestone_awards, _new_badge, _rank, _update_streak,
+    _award, _complete, _finale, _maybe_finish_badge, _milestone_awards, _new_badge, _rank, _update_streak, streak_explanation,
 )
 
 
@@ -231,6 +231,33 @@ def _read_use(state, plan_id, used, kinds=None):
                 pending_kinds.pop(read["kind"], None)
         day_usage["pendingPlanned"] = max(0, int(day_usage.get("pendingPlanned", 0)) - 1)
     return ids
+
+
+def _release_unused_reads(state, plan_id):
+    """Close an ingested plan without charging reads the bot never made."""
+    plan = state["readPlans"].get(plan_id)
+    if not plan:
+        return []
+    used = set(plan.get("used") or [])
+    released = [row.get("readId") for row in plan.get("reads", []) if row.get("readId") not in used]
+    plan["reads"] = [row for row in plan.get("reads", []) if row.get("readId") in used]
+    day = plan.get("date")
+    if not day:
+        return released
+    pending = [
+        row
+        for item in state.get("readPlans", {}).values()
+        if item.get("date") == day
+        for row in item.get("reads", [])
+        if row.get("readId") not in set(item.get("used") or [])
+    ]
+    usage = state.setdefault("readUsage", {}).setdefault(day, {"used": 0, "kinds": {}})
+    usage["pendingPlanned"] = len(pending)
+    usage["pendingKinds"] = {}
+    for row in pending:
+        kind = row.get("kind", "other")
+        usage["pendingKinds"][kind] = usage["pendingKinds"].get(kind, 0) + 1
+    return released
 
 
 def _next_plan_id(state, day):
@@ -985,6 +1012,8 @@ def run(a):
             and not quest.get("target")
             and not (state.get("poolDate") == day and state.get("candidatePool"))
         )
+        needs_connect_search = needs_search and quest.get("type") == "join-conversation"
+        needs_topic_search = needs_search and not needs_connect_search
         local_now = datetime.now(timezone.utc).astimezone(
             ZoneInfo(state["player"]["timezone"])
         )
@@ -995,7 +1024,7 @@ def run(a):
             and quest.get("status") == "assigned"
         )
         plan_connect = (
-            (needs_search or explicit_connect)
+            (needs_connect_search or explicit_connect)
             and not a.authors
             and not pending_connect
             and not connect_already_searched
@@ -1078,11 +1107,10 @@ def run(a):
                 optional_count += 1
         connect_finished = day in state.get("connectSearchDates", [])
         if (
-            needs_search
+            (needs_topic_search or (needs_connect_search and connect_finished))
             and not a.authors
             and not pending_connect
             and not plan_connect
-            and connect_finished
             and optional_count < optional_capacity
         ):
             reads.append(
@@ -1172,21 +1200,26 @@ def run(a):
             if created_at.tzinfo is None:
                 raise ValueError("Observation createdAt must include a timezone.")
             accepted.append(item)
-        used = _read_use(state, a.plan_id, a.used)
-        kinds = {
-            next(
-                read["kind"]
-                for read in state["readPlans"][a.plan_id]["reads"]
-                if read["readId"] == rid
-            )
-            for rid in used
-        }
+        plan = state.get("readPlans", {}).get(a.plan_id)
+        if not plan:
+            raise ValueError("Unknown or expired read plan.")
+        requested_ids = [value.strip() for value in a.used.split(",") if value.strip()]
+        planned_by_id = {read["readId"]: read for read in plan.get("reads", [])}
+        if not requested_ids or len(requested_ids) != len(set(requested_ids)):
+            raise ValueError("Provide planned read IDs with --used.")
+        for read_id in requested_ids:
+            if read_id not in planned_by_id or read_id in plan.get("used", []):
+                raise ValueError(f"Read ID {read_id} was not available in this plan.")
+        kinds = {planned_by_id[read_id]["kind"] for read_id in requested_ids}
         if accepted and not kinds.intersection({"posts", "post", "conversation"}):
             raise ValueError(
                 "Observation data requires a planned posts or conversation read."
             )
         if a.followers is not None and "profile" not in kinds:
             raise ValueError("Follower snapshots require a planned profile read.")
+        used = _read_use(state, a.plan_id, a.used)
+        kinds = {planned_by_id[read_id]["kind"] for read_id in used}
+        released_read_ids = _release_unused_reads(state, a.plan_id)
         if a.player_id is not None or a.player_handle is not None:
             if not a.player_id or not a.player_handle:
                 raise ValueError("Pass both --player-id and --player-handle to confirm the account identity.")
@@ -1347,12 +1380,13 @@ def run(a):
                 {
                     "status": "ingested",
                     "verified": verified,
+                    "releasedReadIds": released_read_ids,
                     "snapshot": {"followers": a.followers, "observedAt": observed},
                     **({"reason": verification_reason} if verification_reason else {}),
                 }
             )
         else:
-            _json({"status": "ingested", "verified": verified,
+            _json({"status": "ingested", "verified": verified, "releasedReadIds": released_read_ids,
                    **({"reason": verification_reason} if verification_reason else {})})
         _update_streak(state, day)
         save(state, path)
@@ -1383,7 +1417,7 @@ def run(a):
             "day": state["challenge"]["day"],
             "challengeDays": 30,
             "quest": {"title": quest_title, "status": quest_status, "type": quest.get("type")},
-            "streak": {"current": state["streak"].get("current", 0), "best": state["streak"].get("best", 0), "status": state["streak"].get("status")},
+            "streak": {"current": state["streak"].get("current", 0), "best": state["streak"].get("best", 0), "status": state["streak"].get("status"), "explanation": streak_explanation(state["streak"].get("status"))},
             "followers": followers,
             "goal": state["player"]["goal"],
             "xp": state["xp"],
@@ -1397,7 +1431,7 @@ def run(a):
         summary = "\n".join([
             f"Day {data['day']}/30 · {quest_title} · {quest_status}",
             f"XP {data['xp']} · Level {data['level']} · {data['rank']}",
-            f"Streak {state['streak'].get('current', 0)} current · {state['streak'].get('best', 0)} best",
+            f"Streak {state['streak'].get('current', 0)} current · {state['streak'].get('best', 0)} best · {streak_explanation(state['streak'].get('status'))}",
             f"Followers {followers if followers is not None else '—'} / {data['goal']}",
             f"Badges {', '.join(earned) if earned else 'none yet'} · Next {next_badge_data['name'] if next_badge_data else '—'} {((next_badge_data or {}).get('progress') or {}).get('label', '')}".rstrip(),
             f"Author suggestions waiting {pending_authors} · Reads left {reads_left}/{budget['cap']}",
@@ -1406,7 +1440,7 @@ def run(a):
         save(state, path)
         return 0
     if a.command == "wrapup":
-        day = _day(state)
+        day = _ensure_today(state)
         row = state.get("daily", {}).get(day) or {}
         stored_status = row.get("status") or (state.get("quest") or {}).get("status") or "assigned"
         status_map = {"rest": "rest-day", "missed": "assigned"}
@@ -1433,21 +1467,31 @@ def run(a):
             "readCap": budget["cap"],
         }
         challenge_day = (state.get("challenge") or {}).get("day", 1)
+        streak_status = (state.get("streak") or {}).get("status", "open")
+        streak_note = streak_explanation(streak_status)
         if quest_status in {"verified", "self-reported"}:
-            badge_text = ""
+            extra_lines = []
             if next_badge_data:
                 progress = next_badge_data.get("progress") or {}
                 label = progress.get("label")
-                badge_text = f" Next badge: {next_badge_data['name']}" + (f" ({label})." if label else ".")
+                extra_lines.append(f"Next badge: {next_badge_data['name']}" + (f" ({label})" if label else ""))
             day_xp = row.get("xp")
-            summary = (
-                f"Day {challenge_day}: {day_xp if day_xp is not None else '—'} XP earned, "
-                f"streak {stats['streak']}.{badge_text} "
-                "Want a share card? Run `x-quest share daily`."
-            ).strip()
+            extra_lines.insert(0, f"Day {challenge_day}: {day_xp if day_xp is not None else '—'} XP earned · streak {stats['streak']}.")
+            from .share import _follower_context
+            snapshots = sorted(
+                [item for item in (state.get("snapshots") or []) if isinstance(item, dict)
+                 and item.get("source") in {"public", "snapshot", "manual"}],
+                key=lambda item: (item.get("localDate", ""), item.get("observedAt", "")),
+            )
+            follower_line, _ = _follower_context(state, snapshots, now_utc())
+            extra_lines.append(follower_line or "Followers not checked yet.")
+            if streak_status in {"restarted", "provisional"}:
+                extra_lines.append(streak_note)
+            extra_lines.append("Want a share card? Run `x-quest share daily`.")
+            summary = "\n".join(extra_lines)
             suggested_action = "share"
         elif quest_status == "done-pending":
-            summary = "Today's quest is marked done but is not verified yet. Share the post link or say `sync` to check it."
+            summary = "Today's quest is marked done, but is not verified yet.\nShare the post link or say `sync` to check it."
             suggested_action = "sync"
         elif quest_status == "assigned":
             today = date.fromisoformat(day)
@@ -1460,9 +1504,11 @@ def run(a):
                 summary = "There is still time before local midnight to complete today's quest. Your rest day was already used in the last seven days."
             else:
                 summary = "There is still time before local midnight to complete today's quest, or you can say `rest day` if you want to protect your streak."
+            if streak_status in {"broken", "restarted"}:
+                summary += "\n" + streak_note
             suggested_action = "complete-or-rest"
         else:
-            summary = "Your streak is protected for today. Come back tomorrow for the next quest."
+            summary = "Rest day recorded. Your streak is protected for today."
             suggested_action = "none"
         _json({
             "type": "wrapup",
@@ -1475,6 +1521,7 @@ def run(a):
             "stats": stats,
             "suggestedAction": suggested_action,
         })
+        save(state, path)
         return 0
     if a.command == "rest-day":
         day = _ensure_today(state)
@@ -1560,7 +1607,7 @@ def run(a):
 
         day = _ensure_today(state)
         result = draft(state, a.action, day, a.event if a.action == "moment" else None)
-        if a.action in {"weekly", "moment"} or (a.action == "daily" and a.out):
+        if a.action in {"daily", "weekly", "moment"}:
             from .share import render_card
 
             output = (

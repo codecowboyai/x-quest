@@ -429,7 +429,7 @@ def test_wrapup_is_local_safe_and_status_specific(tmp_path, capsys, status, rest
     if status == "done-pending":
         assert "post link" in result["summary"] and "sync" in result["summary"]
     if status == "rest":
-        assert "streak is protected" in result["summary"] and "tomorrow" in result["summary"]
+        assert "streak is protected for today" in result["summary"]
 
 
 def test_wrapup_is_in_help_and_player_keyword_routes(capsys):
@@ -441,7 +441,52 @@ def test_wrapup_is_in_help_and_player_keyword_routes(capsys):
     assert "wrapup, end of day, daily summary" in guide
     assert "x-quest wrapup" in guide
     assert "automatic daily check-ins — a morning quest at 9:00 AM and an evening wrap-up at 9:00 PM" in guide
-    assert "customize either time" in guide
+    assert "customize the times" in guide
+
+
+def test_wrapup_day_one_and_unknown_followers_is_honest(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    state["daily"][day]["status"] = "self-reported"
+    state["daily"][day]["xp"] = 10
+    state["daily"][day]["quest"]["status"] = "self-reported"
+    state["streak"]["current"] = 1
+    state["streak"]["status"] = "active"
+    state["snapshots"] = []
+    save(state, state_path(tmp_path))
+    assert invoke("wrapup", "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["day"] == 1 and result["questStatus"] == "self-reported"
+    assert "Day 1: 10 XP" in result["summary"]
+    assert "Followers not checked yet." in result["summary"]
+    assert "0 followers" not in result["summary"]
+    assert result["suggestedAction"] == "share"
+
+
+def test_wrapup_day_two_explains_restart_after_missed_day(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    today = date.fromisoformat(cli._day(state))
+    yesterday = (today - timedelta(days=1)).isoformat()
+    today_text = today.isoformat()
+    state["challenge"]["startedOn"] = yesterday
+    quest = state["quest"]
+    quest["status"] = "verified"
+    state["daily"] = {
+        yesterday: {"date": yesterday, "status": "missed", "quest": None, "xp": 0},
+        today_text: {"date": today_text, "status": "verified", "quest": quest, "xp": 20, "xpAwarded": True},
+    }
+    state["quest"] = quest
+    state["challenge"]["day"] = 1
+    save(state, state_path(tmp_path))
+    assert invoke("wrapup", "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    saved = load(state_path(tmp_path))
+    assert result["day"] == 2 and result["questStatus"] == "verified"
+    assert result["stats"]["streak"] == 1
+    assert saved["streak"]["status"] == "restarted"
+    assert "Streak restarted today after a missed day." in result["summary"]
 
 
 def test_start_card_is_private_fact_complete_and_one_per_challenge(tmp_path, capsys):
@@ -958,7 +1003,7 @@ def test_golden_path_connect_verification_dashboard_and_redacted_import(tmp_path
     assert badges["next"]["id"] == "back-for-more"
     assert invoke("status", "--state", state_path(tmp_path)) == 0
     original_status = json.loads(capsys.readouterr().out)
-    assert original_status["data"]["reads"]["verificationReserveRemaining"] == 0
+    assert original_status["data"]["reads"]["verificationReserveRemaining"] == 2
     assert original_status["data"]["quest"]["type"] == "join-conversation"
 
     dashboard_file = tmp_path / "dashboard.html"
@@ -1044,8 +1089,8 @@ def test_live_lite_docs_have_no_removed_system_instructions():
     }
     forbidden = re.compile(
         r"\b(?:pirate mode|meme mode|watchlists?|author alerts?|flavor settings|"
-        r"strategy profiles?|pace profiles?|morning routines?|midday routines?|"
-        r"evening routines?|quiet hours|reply reminders?|weekly bosses?)\b",
+        r"strategy profiles?|pace profiles?|midday routines?|"
+        r"quiet hours|reply reminders?|weekly bosses?)\b",
         re.I,
     )
     for path in ROOT.rglob("*"):
@@ -1409,6 +1454,146 @@ def test_rest_day_preserves_streak_and_second_day_is_refused(tmp_path, capsys):
     assert "Traceback" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("day1_status", "expected_current", "expected_status"),
+    [
+        ("verified", 2, "active"),
+        ("done-pending", 2, "provisional"),
+        ("missed", 1, "restarted"),
+        ("rest", 2, "active"),
+    ],
+)
+def test_streak_recomputes_from_day_history(day1_status, expected_current, expected_status):
+    from engine.progress import _update_streak
+
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    start_day = date.fromisoformat(state["challenge"]["startedOn"])
+    day1 = start_day.isoformat()
+    day2 = (start_day + timedelta(days=1)).isoformat()
+    state["challenge"]["day"] = 2
+    state["daily"] = {
+        day1: {"date": day1, "status": day1_status, "quest": None, "xp": 20 if day1_status == "verified" else 0},
+        day2: {"date": day2, "status": "verified", "quest": None, "xp": 20},
+    }
+    _update_streak(state, day2)
+    assert state["streak"]["current"] == expected_current
+    assert state["streak"]["status"] == expected_status
+    assert not (state["streak"]["status"] == "broken" and expected_current >= 1)
+
+
+def test_late_verification_recomputes_the_current_streak():
+    from engine.progress import _complete, _update_streak
+
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    start_day = date.fromisoformat(state["challenge"]["startedOn"])
+    day1, day2 = start_day.isoformat(), (start_day + timedelta(days=1)).isoformat()
+    state["challenge"]["day"] = 2
+    state["daily"] = {
+        day1: {"date": day1, "status": "done-pending", "quest": {"status": "done-pending"}, "xp": None, "xpAwarded": False},
+        day2: {"date": day2, "status": "verified", "quest": {"status": "verified"}, "xp": 20, "xpAwarded": True},
+    }
+    state["xp"] = 20
+    _complete(state, day1, "verified")
+    _update_streak(state, day2)
+    assert state["daily"][day1]["status"] == "verified"
+    assert state["streak"]["current"] == 2 and state["streak"]["status"] == "active"
+
+
+@pytest.mark.parametrize(
+    ("quest_type", "expected_read"),
+    [("learn-from-problem", "search"), ("join-conversation", "connect-search")],
+)
+def test_first_sync_plans_search_by_quest_type(tmp_path, capsys, quest_type, expected_read):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    quest = assign(state, day, quest_type)
+    quest["target"] = None
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    state["daily"][day]["questType"] = quest_type
+    save(state, state_path(tmp_path))
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    kinds = [read["kind"] for read in plan["reads"]]
+    assert expected_read in kinds
+    assert not ({"search", "connect-search"} - {expected_read}) & set(kinds)
+
+
+def test_mismatched_ingest_plan_is_rejected_before_read_charge(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    plan_id = "p-mismatch"
+    state["readPlans"] = {plan_id: {"date": day, "reads": [
+        {"readId": "r-profile-only", "kind": "profile", "purpose": "profile"},
+    ], "used": []}}
+    save(state, state_path(tmp_path))
+    before = load(state_path(tmp_path))
+    observation = {
+        "postId": "unplanned-post", "type": "original", "inReplyToPostId": None,
+        "referencedPostIds": [], "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "isReplyByOther": False,
+        "authorId": "other",
+    }
+    source = tmp_path / "unplanned-post.json"
+    source.write_text(json.dumps([observation]))
+    assert invoke("ingest", "--plan-id", plan_id, "--used", "r-profile-only",
+        "--file", str(source), "--state", state_path(tmp_path)) == 1
+    assert "planned posts or conversation" in capsys.readouterr().err
+    after = load(state_path(tmp_path))
+    assert after["readLedger"] == before["readLedger"]
+    assert after["readUsage"] == before["readUsage"]
+
+
+def test_ingest_releases_unused_verification_reads_and_restores_reserve(tmp_path, capsys):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    quest = assign(state, day, "join-conversation")
+    quest["target"] = {"postId": "target-post", "conversationId": "target-thread", "source": "connect"}
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    state["daily"][day]["questType"] = "join-conversation"
+    save(state, state_path(tmp_path))
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    kinds = {read["readId"]: read["kind"] for read in plan["reads"]}
+    assert {"r-own-posts", "r-conversation", "r-profile"} <= set(kinds)
+    selected_at = datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00"))
+    source = tmp_path / "verified-reply.json"
+    source.write_text(json.dumps([{
+        "postId": "reply-post", "type": "reply", "conversationId": "target-thread",
+        "inReplyToPostId": "target-post", "referencedPostIds": ["target-post"],
+        "createdAt": (selected_at + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "isReplyByOther": False, "authorId": None,
+    }]))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-own-posts,r-profile",
+        "--file", str(source), "--state", state_path(tmp_path)) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["verified"] == ["reply-post"]
+    assert result["releasedReadIds"] == ["r-conversation"]
+    saved = load(state_path(tmp_path))
+    assert saved["readUsage"][day]["pendingPlanned"] == 0
+    assert {row["readId"] for row in saved["readLedger"]} == {"r-own-posts", "r-profile"}
+    assert cli.read_budget(saved, day)["verificationReserveRemaining"] == 3
+    assert cli.read_budget(saved, day)["pendingPlanned"] == 0
+
+
+def test_topic_target_reason_avoids_duplicate_topic_and_zero_hours():
+    from engine.quests import assign
+
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI building"], goal=125)
+    day = state["challenge"]["startedOn"]
+    state["candidatePool"] = [candidate_row(matchedTopic="AI building", metrics={"like": 0, "reply": 0, "repost": 0})]
+    state["poolDate"] = day
+    quest = assign(state, day, "learn-from-problem")
+    assert quest["reason"].startswith("About AI building · 0 replies · <1h old")
+    assert quest["reason"].count("AI building") == 1
+    assert "0h old" not in quest["reason"]
+
+
 def test_undo_is_same_day_and_pending_self_reports_after_48_hours(tmp_path, capsys):
     state = start(tmp_path)
     path = state_path(tmp_path)
@@ -1618,7 +1803,7 @@ def test_ingest_verifies_once_without_volume_xp(tmp_path, capsys):
     capsys.readouterr()
     assert invoke("status", "--state", state_path(tmp_path)) == 0
     status = json.loads(capsys.readouterr().out)
-    assert status["data"]["reads"]["verificationReserveRemaining"] == 0
+    assert status["data"]["reads"]["verificationReserveRemaining"] == 3
     xp = data["xp"]
     assert xp == 20
     assert (
@@ -1944,7 +2129,7 @@ def test_daily_share_never_calls_unknown_followers_flat():
     state = new_state("@sample", 80, "manual", goal=125)
     state["snapshots"] = []
     result = draft(state, "daily", state["challenge"]["startedOn"])
-    assert "followers" not in result["text"].lower()
+    assert "followers not checked yet" in result["text"].lower()
     assert "flat" not in result["text"].lower()
     assert len(result["text"]) <= 280
 
@@ -2240,9 +2425,9 @@ def test_daily_share_compares_only_with_an_earlier_local_day():
         "followers": 90, "observedAt": today_stamp, "source": "public", "localDate": today,
     }]
     same_day = draft(state, "daily", today)
-    assert "followers 90 → 120" in same_day["text"]
+    assert "Followers 90/120, +8 since Day 1." in same_day["text"]
     assert "followersChange" not in {fact["name"] for fact in same_day["facts"]}
-    assert "+8" not in same_day["text"]
+    assert next(fact for fact in same_day["facts"] if fact["name"] == "followersChangeTotal")["value"] == 8
 
     yesterday = (date.fromisoformat(today) - timedelta(days=1)).isoformat()
     state["snapshots"].insert(0, {
@@ -2250,16 +2435,97 @@ def test_daily_share_compares_only_with_an_earlier_local_day():
     })
     since_yesterday = draft(state, "daily", today)
     change = next(fact for fact in since_yesterday["facts"] if fact["name"] == "followersChange")
-    assert "since yesterday" in since_yesterday["text"]
+    assert "since yesterday" not in since_yesterday["text"]
     assert change["value"] == 8 and change["source"] == "public"
     assert change["observedAt"] == today_stamp and change["comparisonDate"] == _human_day_for_test(yesterday)
+    assert change["comparisonLabel"] == "since yesterday"
 
     two_days_ago = (date.fromisoformat(today) - timedelta(days=2)).isoformat()
     state["snapshots"][0]["localDate"] = two_days_ago
     state["snapshots"][0]["observedAt"] = two_days_ago + "T10:00:00Z"
     state["snapshots"][0]["followers"] = 80
     since_earlier = draft(state, "daily", today)
-    assert "since " + date.fromisoformat(two_days_ago).strftime("%b") + " " + str(date.fromisoformat(two_days_ago).day) in since_earlier["text"]
+    earlier = date.fromisoformat(two_days_ago).strftime("%b") + " " + str(date.fromisoformat(two_days_ago).day)
+    older_fact = next(fact for fact in since_earlier["facts"] if fact["name"] == "followersChange")
+    assert older_fact["comparisonLabel"] == "since " + earlier
+    assert "since Day 1" in since_earlier["text"]
+
+
+def test_day_two_share_has_clear_delta_streak_and_safe_quest_proof():
+    from engine.progress import _update_streak
+
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI tools"], goal=160)
+    state["challenge"]["startedOn"] = "2026-12-16"
+    state["challenge"]["day"] = 2
+    day1, day2 = "2026-12-16", "2026-12-17"
+    state["daily"] = {
+        day1: {"date": day1, "status": "verified", "quest": {"type": "answer-question"}, "xp": 20},
+        day2: {"date": day2, "status": "verified", "xp": 20, "quest": {
+            "type": "learn-from-problem", "title": "Learn from a problem",
+            "target": {"source": "author", "authorHandle": "@private-author", "excerpt": "private post text"},
+        }},
+    }
+    state["snapshots"] = [
+        {"followers": 84, "observedAt": "2026-12-16T18:00:00Z", "localDate": day1, "source": "public"},
+        {"followers": 95, "observedAt": "2026-12-17T18:00:00Z", "localDate": day2, "source": "public"},
+    ]
+    _update_streak(state, day2)
+    result = draft(state, "daily", day2)
+    total = next(fact for fact in result["facts"] if fact["name"] == "followersChangeTotal")
+    since_yesterday = next(fact for fact in result["facts"] if fact["name"] == "followersChange")
+    serialized = json.dumps(result)
+    assert result["streak"] == 2 and result["streakStatus"] == "active"
+    assert total["value"] == 15 and total["comparisonLabel"] == "since Day 1"
+    assert since_yesterday["value"] == 11 and since_yesterday["comparisonLabel"] == "since yesterday"
+    assert result["text"] == (
+        "Day 2/30 of #XQuest ✅\n\n"
+        "Quest done and verified: Learn from a problem.\n"
+        "Explored a problem in a conversation through Author Radar.\n"
+        "Followers 95/160, +15 since Day 1.\n\n#BuildInPublic"
+    )
+    assert "private-author" not in serialized and "private post text" not in serialized
+    assert result["text"].count("#XQuest") == 1 and result["text"].count("#BuildInPublic") == 1
+    assert " · " not in result["text"] and len(result["text"]) <= 280
+
+
+@pytest.mark.parametrize("status", ["verified", "done-pending", "self-reported", "rest", "missed"])
+def test_daily_share_copy_is_multiline_and_status_accurate(status):
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    day = state["challenge"]["startedOn"]
+    quest = {"title": "Answer a real question", "type": "answer-question", "target": None}
+    state["daily"][day] = {"date": day, "status": status, "quest": quest, "xp": 20 if status == "verified" else 10 if status == "self-reported" else 0}
+    state["quest"] = quest
+    result = draft(state, "daily", day)
+    assert "\n\n" in result["text"]
+    assert " · " not in result["text"]
+    assert len(result["text"]) <= 280
+    assert result["text"].count("#XQuest") == 1
+    assert result["text"].count("#BuildInPublic") == 1
+    if status == "done-pending":
+        assert "verification pending" in result["text"] and not result["questDone"]
+    if status == "rest":
+        assert "streak protected" in result["text"]
+    if status == "missed":
+        assert "No quest completed today" in result["text"]
+
+
+def test_weekly_and_moment_share_text_are_multiline_and_within_limit():
+    state = new_state("@sample", 80, "manual", timezone="UTC", topics=["AI"], goal=125)
+    state["challenge"]["day"] = 7
+    weekly = draft(state, "weekly", state["challenge"]["startedOn"])
+    assert "\n\n" in weekly["text"] and " · " not in weekly["text"]
+    assert len(weekly["text"]) <= 280
+    assert weekly["text"].count("#XQuest") == 1 and weekly["text"].count("#BuildInPublic") == 1
+    state["challenge"]["day"] = 1
+    state["quest"] = assign(state, state["challenge"]["startedOn"])
+    state["quest"]["status"] = "assigned"
+    state["shareEvents"] = []
+    start_card = draft(state, "moment", state["challenge"]["startedOn"], "start")
+    assert "\n\n" in start_card["text"] and len(start_card["text"]) <= 280
+    state["badges"] = ["trailhead"]
+    state["shareEvents"] = []
+    badge = draft(state, "moment", state["challenge"]["startedOn"], "badge")
+    assert "\n\n" in badge["text"] and len(badge["text"]) <= 280
 
 
 def _human_day_for_test(value):
@@ -2577,6 +2843,12 @@ def test_feedback_prompt_full_issue_body_and_daily_card_output(tmp_path, capsys)
     from PIL import Image
     with Image.open(card) as image:
         assert image.size == (1200, 675)
+    assert invoke("share", "daily", "--state", state_path(tmp_path)) == 0
+    default_payload = json.loads(capsys.readouterr().out)
+    default_day = cli._day(load(state_path(tmp_path)))
+    default_card = tmp_path / "output" / f"daily-{default_day}.png"
+    assert default_payload["imagePath"] == str(default_card)
+    assert default_card.is_file()
 
 
 def test_dashboard_original_idea_pending_authors_next_badge_and_local_times():

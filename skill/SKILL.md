@@ -18,7 +18,7 @@ On a first run, follow this order exactly:
 5. Run `start` with the confirmed profile, topics, pace, goal, and `--onboarding-reads N`, where N is the actual number of X reads made since Start challenge.
 6. Show the Day 1 quest, then offer `x-quest share moment --event start --out x-quest/output/day-1.png`.
 7. After the quest and card offer, introduce Author Radar: “Want me to find people in your topics worth replying to? It's one search, and you choose who to keep.” Skipping or failure never blocks Day 1.
-8. Ask optionally: “Want automatic daily check-ins — a morning quest at 9:00 AM and an evening wrap-up at 9:00 PM in your timezone? Both use 0 X reads.” They are off by default. Never create or enable routines without the player's explicit yes. If they agree, offer to customize either time, then create two routines in their timezone: morning runs `x-quest quest` and shows today's quest, angle, and win condition; evening runs `x-quest wrapup` and sends its summary. If they skip, everything remains available on demand.
+8. Offer: “Want automatic daily check-ins — a morning quest at 9:00 AM and an evening wrap-up at 9:00 PM in your timezone? Both use 0 X reads.” They are off by default. Ask before creating either routine, and let the player customize the times or skip. With an explicit yes, create the morning routine (`x-quest quest`, show today's quest, angle, and win condition) and evening routine (`x-quest wrapup`, show its summary) in the player's timezone only when the current bot runtime supports scheduling. If scheduling is unavailable, explain that and offer the commands on demand. This repository does not verify Grok scheduling or notifications.
 
 The welcome command without `--out` must not create an output folder. Returning players see today's quest.
 
@@ -114,7 +114,7 @@ Before planning verification, ask: “Did you post it? Paste the link if you hav
 
 When the sync plan returns `kind: post`, fetch only that post ID with `GET /2/tweets/{id}?expansions=author_id&user.fields=username&tweet.fields=created_at,referenced_tweets,public_metrics,in_reply_to_user_id`. Match the post's `author_id` to `includes.users[].id` and copy that user's `username` to `authorHandle`; pass the X response envelope (`data` and `includes`) to ingest or preserve those values in the observation. The handle in a status URL is never proof of authorship. An unknown player ID is learned from a post only when `authorHandle` matches the saved player handle; missing or different usernames return `reason: playerIdUnknown`, without verification or saving an ID. Otherwise, confirm identity with a planned profile read whose username matches the saved handle, then ingest with `--player-id ID --player-handle @sample`. A post observation can never replace a saved player ID. If author, timing, post type, or topic still cannot be verified, leave it unverified and offer self-report; do not infer missing evidence.
 
-Use schema-valid result files. Ingest only planned reads. Verified completion earns 20 XP; self-report after 48 hours earns 10. Verification may upgrade a self-report to 20 XP. Raw volume, follows, likes, and large targets earn no XP. A rest day preserves the streak; only one is allowed in any rolling seven-day period.
+Use schema-valid result files. Ingest only planned reads, and list only reads the bot actually made in `--used`; ingest releases every planned-but-unused read without charging it. Verified completion earns 20 XP; self-report after 48 hours earns 10. Verification may upgrade a self-report to 20 XP. Raw volume, follows, likes, and large targets earn no XP. A rest day preserves the streak; only one is allowed in any rolling seven-day period. Streak status is derived from daily history: `active`, `restarted`, `provisional`, `at-risk`, `broken`, or `open`; a missed day followed by completion starts a new run and is explained as “Streak restarted today.”
 
 ## Authors and connect opportunities
 
@@ -146,7 +146,7 @@ The once-daily morning connect search is planned only while today's quest is ass
 
 ## Goals, shares, and feedback
 
-Use `x-quest goal show` and `x-quest goal set N`. Beaten milestones remain. A new 30-day challenge requires a recent public follower snapshot. Share drafts use only observed facts, identify sources and observation times, and never include another person's handle. The Day 1 card is available once per challenge. Weekly cards are offered on Days 7, 14, 21, and 28. A share is never posted automatically.
+Use `x-quest goal show` and `x-quest goal set N`. Beaten milestones remain. A new 30-day challenge requires a recent public follower snapshot. Share drafts use only observed facts, identify sources and observation times, and never include another person's handle or post text. Daily follower changes identify whether the comparison is against Day 1 or a dated prior snapshot; no same-day snapshot is described as “since yesterday.” `x-quest share daily` writes its card to the default output folder; `--out` chooses a different path. The Day 1 card is available once per challenge. Weekly cards are offered on Days 7, 14, 21, and 28. A share is never posted automatically.
 
 ```sh
 x-quest share daily

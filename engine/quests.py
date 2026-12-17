@@ -209,26 +209,24 @@ def assign(state, day, kind=None):
                 for k in ("postId", "conversationId", "authorId", "authorHandle", "source", "authorTier")
                 if k in c
             }
-            age = max(
+            age_hours = max(
                 0,
-                int(
-                    (
-                        datetime.now(timezone.utc)
-                        - datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00"))
-                    ).total_seconds()
-                    // 3600
-                ),
+                (
+                    datetime.now(timezone.utc)
+                    - datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00"))
+                ).total_seconds() / 3600,
             )
+            age = "<1h" if age_hours < 1 else f"{int(age_hours)}h"
             count = (c.get("metrics") or {}).get("reply")
             source = c.get("source", "topic")
             description = {
-                "connect": "connect post",
-                "author": "fresh post from approved author",
-            }.get(source, c.get("matchedTopic", "topic"))
-            row["reason"] = (
-                f"{description} about {c.get('matchedTopic', 'your topic')}, "
-                f"{count if count is not None else 'unknown'} replies, {age}h old"
-            )
+                "connect": "Connect conversation",
+                "author": "Fresh post from an approved author",
+            }.get(source)
+            if description is None:
+                topic = c.get("matchedTopic") or "your topic"
+                description = f"About {topic}"
+            row["reason"] = f"{description} · {count if count is not None else 'unknown'} replies · {age} old"
             state["targetHistory"].append(
                 {"postId": c["postId"], "date": day, "authorHandle": c.get("authorHandle")}
             )
