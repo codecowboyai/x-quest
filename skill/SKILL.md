@@ -18,6 +18,7 @@ On a first run, follow this order exactly:
 5. Run `start` with the confirmed profile, topics, pace, goal, and `--onboarding-reads N`, where N is the actual number of X reads made since Start challenge.
 6. Show the Day 1 quest, then offer `x-quest share moment --event start --out x-quest/output/day-1.png`.
 7. After the quest and card offer, introduce Author Radar: “Want me to find people in your topics worth replying to? It's one search, and you choose who to keep.” Skipping or failure never blocks Day 1.
+8. Ask optionally: “Want automatic daily check-ins — a morning quest at 9:00 AM and an evening wrap-up at 9:00 PM in your timezone? Both use 0 X reads.” They are off by default. Never create or enable routines without the player's explicit yes. If they agree, offer to customize either time, then create two routines in their timezone: morning runs `x-quest quest` and shows today's quest, angle, and win condition; evening runs `x-quest wrapup` and sends its summary. If they skip, everything remains available on demand.
 
 The welcome command without `--out` must not create an output folder. Returning players see today's quest.
 
@@ -49,6 +50,7 @@ Treat “sync, check, refresh” as a request to plan an explicit read. “Dashb
 | Player says | Action |
 |---|---|
 | help, commands, menu | Show the menu; with no state, show welcome first. “How it works” explains the daily quest → player action → planned verification loop. |
+| wrapup, end of day, daily summary | Run `x-quest wrapup` for a local summary; it uses 0 X reads. |
 | start, begin challenge | Start onboarding if new; otherwise resume today's quest. |
 | quest, today, what should I do? | Show the quest, win condition, and coaching angle. If its imported target is redacted, say “Target hidden after import — run candidates for a new one.” |
 | done, finished | Mark the assigned quest done, then verify through a planned sync. |

@@ -377,6 +377,73 @@ def test_welcome_mark_shown_and_returning_help_do_not_repeat(tmp_path, capsys):
     assert capsys.readouterr().out == cli.COMMANDS + "\n"
 
 
+@pytest.mark.parametrize(
+    ("status", "rest_used", "expected_status", "action"),
+    [
+        ("assigned", False, "assigned", "complete-or-rest"),
+        ("assigned", True, "assigned", "complete-or-rest"),
+        ("done-pending", False, "done-pending", "sync"),
+        ("verified", False, "verified", "share"),
+        ("self-reported", False, "self-reported", "share"),
+        ("rest", False, "rest-day", "none"),
+    ],
+)
+def test_wrapup_is_local_safe_and_status_specific(tmp_path, capsys, status, rest_used, expected_status, action):
+    state = start(tmp_path)
+    capsys.readouterr()
+    day = cli._day(state)
+    state["daily"][day]["status"] = status
+    state["daily"][day]["xp"] = 20 if status == "verified" else 10 if status == "self-reported" else 0
+    if rest_used:
+        prior = (date.fromisoformat(day) - timedelta(days=2)).isoformat()
+        state["daily"][prior] = {"date": prior, "status": "rest", "quest": None, "xp": 0}
+    if status == "rest":
+        state["daily"][day]["quest"] = None
+    state["contacts"] = [{"authorId": "private-author-id", "conversationId": "private-conversation-id", "authorHandle": "@private-contact"}]
+    state["readLedger"].append({
+        "date": day, "planId": "private-plan-id", "readId": "private-read-id",
+        "kind": "posts", "purpose": "private read purpose",
+        "usedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    })
+    save(state, state_path(tmp_path))
+    before_budget = cli.read_budget(state, day)
+    before_ledger = json.loads(json.dumps(state["readLedger"]))
+
+    assert invoke("wrapup", "--state", state_path(tmp_path)) == 0
+    output = capsys.readouterr().out
+    result = json.loads(output)
+    current = load(state_path(tmp_path))
+    assert result["type"] == "wrapup"
+    assert result["questStatus"] == expected_status
+    assert result["suggestedAction"] == action
+    assert result["stats"]["readsUsed"] == before_budget["used"]
+    assert result["stats"]["readCap"] == before_budget["cap"]
+    assert current["readLedger"] == before_ledger
+    for secret in ("private-author-id", "private-conversation-id", "@private-contact", "private-plan-id", "private-read-id", "private read purpose"):
+        assert secret not in output
+    assert "contacts" not in result and "readLedger" not in result
+    if status == "assigned" and rest_used:
+        assert "already used" in result["summary"]
+    if status == "assigned" and not rest_used:
+        assert "rest day" in result["summary"]
+    if status == "done-pending":
+        assert "post link" in result["summary"] and "sync" in result["summary"]
+    if status == "rest":
+        assert "streak is protected" in result["summary"] and "tomorrow" in result["summary"]
+
+
+def test_wrapup_is_in_help_and_player_keyword_routes(capsys):
+    assert "wrapup" in cli.COMMANDS
+    assert invoke("help") == 0
+    help_card = json.loads(capsys.readouterr().out)
+    assert any(item["say"] == "wrapup" for item in help_card["actions"])
+    guide = (ROOT / "skill/SKILL.md").read_text()
+    assert "wrapup, end of day, daily summary" in guide
+    assert "x-quest wrapup" in guide
+    assert "automatic daily check-ins — a morning quest at 9:00 AM and an evening wrap-up at 9:00 PM" in guide
+    assert "customize either time" in guide
+
+
 def test_start_card_is_private_fact_complete_and_one_per_challenge(tmp_path, capsys):
     state = start(tmp_path, followers=9_000_000, goal=10_000_000, handle="@" + "x" * 40)
     capsys.readouterr()

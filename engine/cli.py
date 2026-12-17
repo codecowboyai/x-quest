@@ -377,6 +377,7 @@ def run(a):
                 {"say": "quest", "what": "See today's action and win condition."},
                 {"say": "done", "what": "Mark the quest complete for verification."},
                 {"say": "status", "what": "Review XP, streak, goal, badges, and reads."},
+                {"say": "wrapup", "what": "Get a no-read end-of-day summary."},
                 {"say": "share", "what": "Prepare a share draft or card."},
                 {"say": "dashboard", "what": "Open the local dashboard."},
                 {"say": "sync", "what": "Plan a data check and verify activity."},
@@ -1403,6 +1404,77 @@ def run(a):
         ])
         _json({"type": "status", "summary": summary, "data": data})
         save(state, path)
+        return 0
+    if a.command == "wrapup":
+        day = _day(state)
+        row = state.get("daily", {}).get(day) or {}
+        stored_status = row.get("status") or (state.get("quest") or {}).get("status") or "assigned"
+        status_map = {"rest": "rest-day", "missed": "assigned"}
+        quest_status = status_map.get(stored_status, stored_status)
+        if quest_status not in {"verified", "done-pending", "assigned", "rest-day", "self-reported"}:
+            quest_status = "assigned"
+
+        budget = read_budget(state, day)
+        from .achievements import badge_state
+
+        next_badge = badge_state(state).get("next") or {}
+        next_badge_data = None
+        if next_badge:
+            next_badge_data = {
+                "name": next_badge.get("name"),
+                "progress": next_badge.get("progress"),
+            }
+        stats = {
+            "xp": state.get("xp", 0),
+            "level": state.get("level", 1),
+            "streak": (state.get("streak") or {}).get("current", 0),
+            "nextBadge": next_badge_data,
+            "readsUsed": budget["used"],
+            "readCap": budget["cap"],
+        }
+        challenge_day = (state.get("challenge") or {}).get("day", 1)
+        if quest_status in {"verified", "self-reported"}:
+            badge_text = ""
+            if next_badge_data:
+                progress = next_badge_data.get("progress") or {}
+                label = progress.get("label")
+                badge_text = f" Next badge: {next_badge_data['name']}" + (f" ({label})." if label else ".")
+            day_xp = row.get("xp")
+            summary = (
+                f"Day {challenge_day}: {day_xp if day_xp is not None else '—'} XP earned, "
+                f"streak {stats['streak']}.{badge_text} "
+                "Want a share card? Run `x-quest share daily`."
+            ).strip()
+            suggested_action = "share"
+        elif quest_status == "done-pending":
+            summary = "Today's quest is marked done but is not verified yet. Share the post link or say `sync` to check it."
+            suggested_action = "sync"
+        elif quest_status == "assigned":
+            today = date.fromisoformat(day)
+            rest_used = any(
+                record.get("status") == "rest"
+                and 0 <= (today - date.fromisoformat(record_day)).days < 7
+                for record_day, record in (state.get("daily") or {}).items()
+            )
+            if rest_used:
+                summary = "There is still time before local midnight to complete today's quest. Your rest day was already used in the last seven days."
+            else:
+                summary = "There is still time before local midnight to complete today's quest, or you can say `rest day` if you want to protect your streak."
+            suggested_action = "complete-or-rest"
+        else:
+            summary = "Your streak is protected for today. Come back tomorrow for the next quest."
+            suggested_action = "none"
+        _json({
+            "type": "wrapup",
+            "day": challenge_day,
+            "challengeDays": 30,
+            "date": day,
+            "timezone": state["player"]["timezone"],
+            "questStatus": quest_status,
+            "summary": summary,
+            "stats": stats,
+            "suggestedAction": suggested_action,
+        })
         return 0
     if a.command == "rest-day":
         day = _ensure_today(state)

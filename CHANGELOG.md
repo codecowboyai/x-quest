@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a zero-read `wrapup` command for status-aware end-of-day summaries and optional morning/evening check-in guidance.
+
 ## v0.8.6
 
 - Verify linked post authors using the username returned by X, never the handle in the URL.
