@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.6
+
+- Verify linked post authors using the username returned by X, never the handle in the URL.
+- Only a confirmed profile read can set the player ID through ingest; post reads cannot overwrite it.
+
 ## v0.8.5
 
 - Recover and verify the player ID from a matching post URL or confirmed profile read; explain when identity is still unknown.

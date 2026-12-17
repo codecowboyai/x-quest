@@ -2761,11 +2761,11 @@ def test_targeted_post_without_start_player_id_verifies_using_matching_handle(tm
     assert invoke("sync", "--state", state_path(tmp_path)) == 0
     plan = json.loads(capsys.readouterr().out)
     source = tmp_path / "matching-post.json"
-    source.write_text(json.dumps([{
+    source.write_text(json.dumps({"data": [{
         "id": "223344", "author_id": "sample-user-id",
         "created_at": (datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
         "text": "An AI lesson from this week", "referenced_tweets": [],
-    }]))
+    }], "includes": {"users": [{"id": "sample-user-id", "username": "sample"}]}}))
     assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-target-post", "--file", str(source), "--state", state_path(tmp_path)) == 0
     result = json.loads(capsys.readouterr().out)
     saved = load(state_path(tmp_path))
@@ -2774,7 +2774,7 @@ def test_targeted_post_without_start_player_id_verifies_using_matching_handle(tm
     assert saved["daily"][day]["xp"] == 20
 
 
-def test_targeted_post_without_confirmable_handle_returns_player_id_unknown(tmp_path, capsys):
+def test_post_url_handle_does_not_prove_author_identity(tmp_path, capsys):
     state = start(tmp_path, timezone="UTC")
     day = cli._day(state)
     quest = assign(state, day, "original-idea")
@@ -2788,15 +2788,47 @@ def test_targeted_post_without_confirmable_handle_returns_player_id_unknown(tmp_
     assert invoke("sync", "--state", state_path(tmp_path)) == 0
     plan = json.loads(capsys.readouterr().out)
     source = tmp_path / "matching-post-no-handle.json"
-    source.write_text(json.dumps([{
+    source.write_text(json.dumps({"data": [{
         "id": "223344", "author_id": "some-user-id",
         "created_at": (datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
         "text": "An AI lesson from this week", "referenced_tweets": [],
-    }]))
+    }], "includes": {"users": [{"id": "some-user-id", "username": "someone-else"}]}}))
     assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-target-post", "--file", str(source), "--state", state_path(tmp_path)) == 0
     result = json.loads(capsys.readouterr().out)
+    saved = load(state_path(tmp_path))
     assert result["reason"] == "playerIdUnknown"
-    assert load(state_path(tmp_path))["daily"][day]["status"] == "done-pending"
+    assert result["verified"] == []
+    assert saved["player"]["playerId"] is None
+    assert saved["daily"][day]["status"] == "done-pending"
+
+
+def test_post_observation_never_overwrites_saved_player_id(tmp_path, capsys):
+    state = start(tmp_path, timezone="UTC")
+    state["player"]["playerId"] = "confirmed-profile-id"
+    state["player"]["playerIdKnown"] = True
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    quest["selectedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    state["quest"] = quest
+    state["daily"][day]["quest"] = quest
+    save(state, state_path(tmp_path))
+    capsys.readouterr()
+    assert invoke("quest", "done", "--post-url", "https://x.com/sample/status/998877", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    source = tmp_path / "different-author.json"
+    source.write_text(json.dumps({"data": [{
+        "id": "998877", "author_id": "attacker-id",
+        "created_at": (datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "text": "An AI lesson from this week", "referenced_tweets": [],
+    }], "includes": {"users": [{"id": "attacker-id", "username": "sample"}]}}))
+    assert invoke("ingest", "--plan-id", plan["planId"], "--used", "r-target-post", "--file", str(source), "--state", state_path(tmp_path)) == 0
+    response = json.loads(capsys.readouterr().out)
+    saved = load(state_path(tmp_path))
+    assert response["reason"] == "playerIdMismatch"
+    assert response["verified"] == []
+    assert saved["player"]["playerId"] == "confirmed-profile-id"
 
 
 def test_daily_share_uses_earned_badge_art_or_trailhead(tmp_path):

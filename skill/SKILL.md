@@ -82,6 +82,7 @@ Each X tool call is one read. X Quest caps itself at 12 per local day, holding f
 | X read field | Engine observation field |
 |---|---|
 | `id`, `author_id`, `created_at`, `text` | `postId`, `authorId`, `createdAt`, transient `text` |
+| `includes.users[].username` matched by `includes.users[].id == author_id` | `authorHandle` (normalized with a leading `@`; required to learn an unknown player ID from a post) |
 | `referenced_tweets` entries | `referencedPostIds`; `replied_to` becomes `inReplyToPostId` and type `reply` |
 | `in_reply_to_user_id` | `inReplyToUserId` |
 | `public_metrics` | `metrics` (descriptive only; no XP) |
@@ -90,9 +91,9 @@ Sample mappings (X read JSON → observation fields):
 
 | Quest | Example |
 |---|---|
-| Original idea | `{"id":"p1","author_id":"me","created_at":"2026-12-16T13:07:00Z","text":"An AI lesson","referenced_tweets":[]}` → `{"postId":"p1","authorId":"me","createdAt":"2026-12-16T13:07:00Z","text":"An AI lesson","type":"original","inReplyToPostId":null,"referencedPostIds":[],"isReplyByOther":false}` |
-| Reply | `{"id":"r1","author_id":"me","created_at":"2026-12-16T13:10:00Z","referenced_tweets":[{"type":"replied_to","id":"p2"}],"in_reply_to_user_id":"u2"}` → `{"postId":"r1","authorId":"me","createdAt":"2026-12-16T13:10:00Z","type":"reply","inReplyToPostId":"p2","referencedPostIds":["p2"],"isReplyByOther":false,"inReplyToUserId":"u2"}` |
-| Connect | `{"id":"r2","author_id":"me","created_at":"2026-12-16T13:12:00Z","referenced_tweets":[{"type":"replied_to","id":"connect-post"}],"in_reply_to_user_id":"u3"}` → `{"postId":"r2","authorId":"me","createdAt":"2026-12-16T13:12:00Z","type":"reply","inReplyToPostId":"connect-post","referencedPostIds":["connect-post"],"isReplyByOther":false,"inReplyToUserId":"u3"}`; match the referenced ID to the assigned connect target. |
+| Original idea | `{"data":[{"id":"p1","author_id":"me","created_at":"2026-12-16T13:07:00Z","text":"An AI lesson","referenced_tweets":[]}],"includes":{"users":[{"id":"me","username":"sample"}]}}` → `{"postId":"p1","authorId":"me","authorHandle":"@sample","createdAt":"2026-12-16T13:07:00Z","text":"An AI lesson","type":"original","inReplyToPostId":null,"referencedPostIds":[],"isReplyByOther":false}` |
+| Reply | `{"data":[{"id":"r1","author_id":"me","created_at":"2026-12-16T13:10:00Z","referenced_tweets":[{"type":"replied_to","id":"p2"}],"in_reply_to_user_id":"u2"}],"includes":{"users":[{"id":"me","username":"sample"}]}}` → `{"postId":"r1","authorId":"me","authorHandle":"@sample","createdAt":"2026-12-16T13:10:00Z","type":"reply","inReplyToPostId":"p2","referencedPostIds":["p2"],"isReplyByOther":false,"inReplyToUserId":"u2"}` |
+| Connect | `{"data":[{"id":"r2","author_id":"me","created_at":"2026-12-16T13:12:00Z","referenced_tweets":[{"type":"replied_to","id":"connect-post"}],"in_reply_to_user_id":"u3"}],"includes":{"users":[{"id":"me","username":"sample"}]}}` → `{"postId":"r2","authorId":"me","authorHandle":"@sample","createdAt":"2026-12-16T13:12:00Z","type":"reply","inReplyToPostId":"connect-post","referencedPostIds":["connect-post"],"isReplyByOther":false,"inReplyToUserId":"u3"}`; match the referenced ID to the assigned connect target. |
 
 Answer, Join, Follow up, and Learn quests verify replies to their selected post/contact. Original ideas verify only original posts made after `selectedAt` that match the confirmed topic. Never classify quotes or reposts as original posts.
 
@@ -109,7 +110,7 @@ x-quest ingest --plan-id p-20261216-002 --used r-own-posts,r-conversation --file
 
 Before planning verification, ask: “Did you post it? Paste the link if you have it.” If supplied, pass the X status URL with `--post-url`; otherwise use the normal verification flow.
 
-When the sync plan returns `kind: post`, fetch only that post ID and map its returned fields through the same observation schema. If the player ID is unknown, a handle-qualified status URL matching the saved player handle lets ingest bind the returned `author_id`; for `/i/status/` links or when the handle cannot be confirmed, use a planned profile read and ingest its ID only after its username matches the saved handle (`--player-id ID --player-handle @sample`). If ingest returns `reason: playerIdUnknown`, plan and complete that profile read, then retry verification. If author, timing, post type, or topic still cannot be verified, leave it unverified and offer self-report; do not infer missing evidence.
+When the sync plan returns `kind: post`, fetch only that post ID with `GET /2/tweets/{id}?expansions=author_id&user.fields=username&tweet.fields=created_at,referenced_tweets,public_metrics,in_reply_to_user_id`. Match the post's `author_id` to `includes.users[].id` and copy that user's `username` to `authorHandle`; pass the X response envelope (`data` and `includes`) to ingest or preserve those values in the observation. The handle in a status URL is never proof of authorship. An unknown player ID is learned from a post only when `authorHandle` matches the saved player handle; missing or different usernames return `reason: playerIdUnknown`, without verification or saving an ID. Otherwise, confirm identity with a planned profile read whose username matches the saved handle, then ingest with `--player-id ID --player-handle @sample`. A post observation can never replace a saved player ID. If author, timing, post type, or topic still cannot be verified, leave it unverified and offer self-report; do not infer missing evidence.
 
 Use schema-valid result files. Ingest only planned reads. Verified completion earns 20 XP; self-report after 48 hours earns 10. Verification may upgrade a self-report to 20 XP. Raw volume, follows, likes, and large targets earn no XP. A rest day preserves the streak; only one is allowed in any rolling seven-day period.
 

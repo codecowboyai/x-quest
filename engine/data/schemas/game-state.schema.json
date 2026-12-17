@@ -24,7 +24,7 @@
       "const": 7
     },
     "gameVersion": {
-      "const": "0.8.5"
+      "const": "0.8.6"
     },
     "player": {
       "type": "object",

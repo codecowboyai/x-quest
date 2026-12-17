@@ -242,7 +242,7 @@ def _next_plan_id(state, day):
     return f"p-{day.replace('-', '')}-{sequence[day]:03d}"
 
 
-def _normalize_observation(raw, state):
+def _normalize_observation(raw, state, usernames=None):
     """Map X post/profile fields to transient engine observation fields."""
     row = dict(raw)
     if "id" in row and "postId" not in row:
@@ -259,6 +259,14 @@ def _normalize_observation(raw, state):
         else:
             kind = "original"
         author_id = row.get("author_id")
+        includes = row.get("includes") or {}
+        included_users = includes.get("users") or []
+        username_by_id = dict(usernames or {})
+        username_by_id.update({
+            str(user.get("id")): user.get("username")
+            for user in included_users
+            if isinstance(user, dict) and user.get("id") and user.get("username")
+        })
         player_id = (state.get("player") or {}).get("playerId")
         return {
             "postId": str(row["id"]),
@@ -270,6 +278,11 @@ def _normalize_observation(raw, state):
             "createdAt": row.get("created_at"),
             "isReplyByOther": bool(player_id and author_id and str(author_id) != str(player_id)),
             "authorId": str(author_id) if author_id is not None else None,
+            "authorHandle": (
+                "@" + str(username_by_id[str(author_id)]).lstrip("@")
+                if author_id is not None and str(author_id) in username_by_id
+                else None
+            ),
             "text": row.get("text") or "",
             "metrics": row.get("public_metrics"),
         }
@@ -1125,9 +1138,19 @@ def run(a):
         )
         return 0
     if a.command == "ingest":
-        items = json.loads(Path(a.file).read_text())
-        items = items if isinstance(items, list) else [items]
-        items = [_normalize_observation(item, state) for item in items]
+        source_data = json.loads(Path(a.file).read_text())
+        if isinstance(source_data, dict) and isinstance(source_data.get("data"), list):
+            includes = source_data.get("includes") or {}
+            usernames = {
+                str(user["id"]): user["username"]
+                for user in includes.get("users", [])
+                if isinstance(user, dict) and user.get("id") and user.get("username")
+            }
+            items = source_data["data"]
+        else:
+            usernames = {}
+            items = source_data if isinstance(source_data, list) else [source_data]
+        items = [_normalize_observation(item, state, usernames) for item in items]
         from .resources import read_text
 
         schema = json.loads(read_text("schemas", "observation.schema.json"))
@@ -1170,8 +1193,8 @@ def run(a):
             confirmed_handle = str(a.player_handle).strip().lstrip("@").casefold()
             if not confirmed_handle or confirmed_handle != stored_handle:
                 raise ValueError("The confirmed player handle does not match this X Quest profile.")
-            if not kinds.intersection({"profile", "post", "posts"}):
-                raise ValueError("Account identity must come from a planned profile or post read.")
+            if "profile" not in kinds:
+                raise ValueError("Account identity must come from a planned profile read.")
             existing_id = state["player"].get("playerId")
             if existing_id and str(existing_id) != str(a.player_id):
                 raise ValueError("The confirmed player ID conflicts with the saved profile ID.")
@@ -1213,9 +1236,9 @@ def run(a):
             row = state["daily"].get(when)
             quest = (row or {}).get("quest")
             if quest and quest.get("verificationPostId") == item.get("postId") and not state["player"].get("playerId"):
-                expected_handle = str(quest.get("verificationPostHandle") or "").lstrip("@").casefold()
                 stored_handle = str(state["player"].get("handle") or "").lstrip("@").casefold()
-                if expected_handle and expected_handle == stored_handle and item.get("authorId"):
+                actual_handle = str(item.get("authorHandle") or "").lstrip("@").casefold()
+                if actual_handle and actual_handle == stored_handle and item.get("authorId"):
                     state["player"]["playerId"] = str(item["authorId"])
                     state["player"]["playerIdKnown"] = True
                 else:
