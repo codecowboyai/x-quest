@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.8
+
+- Match AI-related terms and hashtags cleanly when checking original-idea topics.
+- Verify player-authored original ideas by the local quest date, even when posted before a late assignment, and explain failed checks.
+- Return a clear reason when pending quest observations do not verify.
+- Normalize curly apostrophes and accept “Lets connect” invitations.
+
 ## v0.8.7
 
 - Add a zero-read `wrapup` command for status-aware end-of-day summaries and optional check-in guidance.

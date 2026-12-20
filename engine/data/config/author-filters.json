@@ -9,7 +9,7 @@
     "free crypto"
   ],
   "connectPhrases": {
-    "en": ["let's connect", "looking to connect", "introduce yourself", "who else is building", "connect with"],
+    "en": ["let's connect", "lets connect", "looking to connect", "introduce yourself", "who else is building", "connect with"],
     "ru": ["давай коннект", "давайте знакомиться", "ищу единомышленников", "кто ещё делает"]
   },
   "connectSpamTerms": [

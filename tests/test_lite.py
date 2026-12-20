@@ -265,8 +265,8 @@ def test_targeted_quest_brief_does_not_repeat_its_title():
 def test_original_idea_win_condition_uses_player_local_time():
     state = new_state("@sample", 80, "manual", timezone="America/Chicago", topics=["AI"], goal=125)
     quest = assign(state, state["challenge"]["startedOn"], "original-idea")
-    assert re.search(r"after \d{1,2}(?::\d{2})? (?:AM|PM) CT", quest["winCondition"])
-    assert "2026-" not in quest["winCondition"] and "Z" not in quest["winCondition"]
+    assert f"today ({quest['date']})" in quest["winCondition"]
+    assert "It must not be a reply, quote, or repost." in quest["winCondition"]
 
 
 def test_author_suggestions_are_ranked_balanced_and_deduplicated():
@@ -330,6 +330,94 @@ def test_author_connect_filters_and_check_window_settings():
     assert due_author_check(state, datetime(2026, 12, 17, 12, 30, tzinfo=timezone.utc)) is None
     state["authorCheckDates"] = ["2026-12-16:1"]
     assert due_author_check(state, datetime(2026, 12, 16, 20, 0, tzinfo=timezone.utc)) == "2026-12-16:2"
+
+    assert connect_reason(state, dict(candidate, excerpt="Lets connect!")) is None
+    assert connect_reason(state, dict(candidate, excerpt="Let’s connect")) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["OpenAI is changing software", "#openai is useful", "#ai builders", "#aiagents are here", "ChatGPT tools", "LLM systems"],
+)
+def test_ai_topic_matches_domain_terms_and_hashtags(text):
+    from engine.authors import topic_matches
+
+    assert topic_matches(text, ["AI building"])
+
+
+def test_ai_topic_does_not_match_unrelated_ai_substrings():
+    from engine.authors import topic_matches
+
+    assert not topic_matches("I said wait for my daily email", ["AI building"])
+
+
+@pytest.mark.parametrize(
+    ("post_type", "text", "local_offset", "author_handle", "expected_status", "expected_reason"),
+    [
+        ("original", "An OpenAI building lesson", 0, "@sample", "verified", None),
+        ("original", "An OpenAI building lesson", -1, "@sample", "done-pending", "before-quest-day"),
+        ("original", "An OpenAI building lesson", 1, "@sample", "done-pending", "after-quest-day"),
+        ("reply", "An OpenAI building lesson", 0, "@sample", "done-pending", "not-original-post"),
+        ("quote", "An OpenAI building lesson", 0, "@sample", "done-pending", "not-original-post"),
+        ("original", "I said wait for my daily email", 0, "@sample", "done-pending", "topic-mismatch"),
+        ("original", "An OpenAI building lesson", 0, "@someone-else", "done-pending", "author-mismatch"),
+    ],
+)
+def test_original_idea_verifies_only_on_local_quest_day_with_reason(
+    tmp_path, capsys, post_type, text, local_offset, author_handle, expected_status, expected_reason
+):
+    from zoneinfo import ZoneInfo
+    from engine.quests import assign
+
+    state = start(tmp_path, timezone="America/Chicago")
+    capsys.readouterr()
+    day = cli._day(state)
+    quest = assign(state, day, "original-idea")
+    quest["date"] = day
+    late = datetime.combine(
+        date.fromisoformat(day), datetime.min.time().replace(hour=21, minute=13),
+        tzinfo=ZoneInfo("America/Chicago"),
+    )
+    quest["selectedAt"] = late.isoformat()
+    state["quest"] = quest
+    state["daily"][day].update(quest=quest, questType="original-idea")
+    save(state, state_path(tmp_path))
+    assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
+    capsys.readouterr()
+    assert invoke("sync", "--state", state_path(tmp_path)) == 0
+    plan = json.loads(capsys.readouterr().out)
+    read_ids = [row["readId"] for row in plan["reads"] if row["kind"] in {"posts", "post", "conversation"}]
+    assert read_ids
+
+    post_day = date.fromisoformat(day) + timedelta(days=local_offset)
+    created_at = datetime.combine(
+        post_day, datetime.min.time().replace(hour=13, minute=25),
+        tzinfo=ZoneInfo("America/Chicago"),
+    ).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    observation = {
+        "postId": "idea-post", "type": post_type, "createdAt": created_at,
+        "text": text, "authorHandle": author_handle,
+        "referencedPostIds": ["source-post"] if post_type == "quote" else [],
+        "inReplyToPostId": "source-post" if post_type == "reply" else None,
+        "inReplyToUserId": "other-user" if post_type == "reply" else None,
+        "isReplyByOther": False, "authorId": None,
+    }
+    source = tmp_path / "idea-observation.json"
+    source.write_text(json.dumps([observation]))
+    assert invoke(
+        "ingest", "--plan-id", plan["planId"], "--used", ",".join(read_ids[:1]),
+        "--file", str(source), "--state", state_path(tmp_path),
+    ) == 0
+    result = json.loads(capsys.readouterr().out)
+    saved = load(state_path(tmp_path))
+    assert saved["daily"][day]["status"] == expected_status
+    if expected_status == "verified":
+        assert result["verified"] == ["idea-post"]
+        assert "reason" not in result
+    else:
+        assert result["verified"] == []
+        assert result["reason"] == expected_reason
+        assert saved["daily"][day]["verificationReason"] == expected_reason
 
 
 def test_welcome_is_self_contained_deterministic_and_never_creates_state(tmp_path, capsys):
@@ -1773,6 +1861,7 @@ def test_ingest_verifies_once_without_volume_xp(tmp_path, capsys):
             "createdAt": (datetime.fromisoformat(state["quest"]["selectedAt"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
             "isReplyByOther": False,
             "authorId": None,
+            "authorHandle": "@sample",
             "text": "An AI observation",
         }
         for post_id, activity_type in (
@@ -2754,16 +2843,18 @@ def test_original_idea_brief_and_old_post_is_not_verified(tmp_path, capsys):
     state["daily"][day]["questType"] = "original-idea"
     save(state, state_path(tmp_path))
     assert quest["reason"] and quest["angle"] and quest["winCondition"]
-    assert "after " in quest["winCondition"]
+    assert f"today ({day})" in quest["winCondition"]
     assert invoke("quest", "done", "--state", state_path(tmp_path)) == 0
     capsys.readouterr()
     assert invoke("sync", "--state", state_path(tmp_path)) == 0
     plan = json.loads(capsys.readouterr().out)
     read_ids = [row["readId"] for row in plan["reads"]]
     assert "r-own-posts" in read_ids
-    selected = datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00"))
+    from zoneinfo import ZoneInfo
+    yesterday = date.fromisoformat(day) - timedelta(days=1)
+    created = datetime.combine(yesterday, datetime.min.time().replace(hour=13, minute=25), tzinfo=ZoneInfo("America/Chicago")).astimezone(timezone.utc)
     raw = [{
-        "id": "too-early", "author_id": "player", "created_at": (selected - timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+        "id": "too-early", "author_id": "player", "created_at": created.isoformat().replace("+00:00", "Z"),
         "text": "A practical AI lesson from building in public", "referenced_tweets": [],
         "public_metrics": {"like_count": 2},
     }]
@@ -2771,7 +2862,9 @@ def test_original_idea_brief_and_old_post_is_not_verified(tmp_path, capsys):
     source.write_text(json.dumps(raw))
     assert invoke("ingest", "--plan-id", plan["planId"], "--used", ",".join(read_ids), "--file", str(source), "--state", state_path(tmp_path)) == 0
     capsys.readouterr()
-    assert load(state_path(tmp_path))["daily"][day]["status"] == "done-pending"
+    saved = load(state_path(tmp_path))
+    assert saved["daily"][day]["status"] == "done-pending"
+    assert saved["daily"][day]["verificationReason"] == "before-quest-day"
 
 
 def test_reply_verification_maps_referenced_tweets_without_conversation_id(tmp_path, capsys):

@@ -1259,6 +1259,7 @@ def run(a):
                 _new_badge(state, "goal-reached", local)
         verified = []
         verification_reason = None
+        unverified_reasons = []
         state["lastSync"] = now_utc()
         for item in sorted(accepted, key=lambda row: row["isReplyByOther"]):
             when = (
@@ -1267,6 +1268,19 @@ def run(a):
                 .date()
                 .isoformat()
             )
+            active_row = state["daily"].get(day)
+            active_quest = (active_row or {}).get("quest") or {}
+            if (
+                active_row
+                and active_row.get("status") == "done-pending"
+                and active_quest.get("type") == "original-idea"
+                and when != (active_quest.get("date") or active_row.get("date") or day)
+            ):
+                unverified_reasons.append(
+                    "before-quest-day"
+                    if when < (active_quest.get("date") or active_row.get("date") or day)
+                    else "after-quest-day"
+                )
             row = state["daily"].get(when)
             quest = (row or {}).get("quest")
             if quest and quest.get("verificationPostId") == item.get("postId") and not state["player"].get("playerId"):
@@ -1278,9 +1292,11 @@ def run(a):
                 else:
                     verification_reason = "playerIdUnknown"
                     row["verificationReason"] = verification_reason
+                    unverified_reasons.append(verification_reason)
             elif quest and quest.get("verificationPostId") == item.get("postId") and str(item.get("authorId")) != str(state["player"].get("playerId")):
                 verification_reason = "playerIdMismatch"
                 row["verificationReason"] = verification_reason
+                unverified_reasons.append(verification_reason)
             if (
                 item["type"] in {"original", "reply"}
                 and not item["isReplyByOther"]
@@ -1323,39 +1339,71 @@ def run(a):
                 or row["status"] not in {"done-pending", "self-reported"}
             ):
                 continue
-            selected_at = datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00"))
             created_at = datetime.fromisoformat(item["createdAt"].replace("Z", "+00:00"))
-            if created_at < selected_at:
-                continue
             target = quest.get("target") or {}
             typ = item["type"]
             match = False
             if quest["type"] == "original-idea":
                 from .authors import topic_matches
 
+                quest_day = quest.get("date") or row.get("date") or when
+                if when != quest_day:
+                    reason = "before-quest-day" if when < quest_day else "after-quest-day"
+                    unverified_reasons.append(reason)
+                    continue
+
                 original_post = (
                     typ == "original"
+                    and not item.get("isReplyByOther")
                     and not item.get("referencedPostIds")
                     and not item.get("inReplyToUserId")
                 )
+                if not original_post:
+                    unverified_reasons.append("not-original-post")
+                    continue
+                player_id = state["player"].get("playerId")
+                if player_id:
+                    authored_by_player = (
+                        item.get("authorId") is not None
+                        and str(item["authorId"]) == str(player_id)
+                    )
+                    author_failure = "author-mismatch"
+                else:
+                    expected_handle = str(state["player"].get("handle") or "").lstrip("@").casefold()
+                    actual_handle = str(item.get("authorHandle") or "").lstrip("@").casefold()
+                    authored_by_player = bool(expected_handle and actual_handle == expected_handle)
+                    author_failure = "author-mismatch" if actual_handle else "playerIdUnknown"
+                if not authored_by_player:
+                    unverified_reasons.append(author_failure)
+                    continue
                 topic = quest.get("topic") or state["player"].get("topics") or []
                 match = original_post and topic_matches(item.get("text"), [topic] if isinstance(topic, str) else topic)
+                if not match:
+                    unverified_reasons.append("topic-mismatch")
                 if quest.get("verificationPostId") and item.get("postId") != quest["verificationPostId"]:
                     match = False
-            elif target and typ == "quote":
-                match = target.get("postId") in item["referencedPostIds"]
-            elif typ == "reply":
-                target_post = target.get("postId")
-                target_author = target.get("authorId")
-                matched_post = not target_post or target_post == item.get("inReplyToPostId") or target_post in item["referencedPostIds"]
-                matched_author = not target_author or not item.get("inReplyToUserId") or str(item["inReplyToUserId"]) == str(target_author)
-                match = matched_post and matched_author
+                    unverified_reasons.append("no-matching-post")
+            else:
+                selected_at = datetime.fromisoformat(quest["selectedAt"].replace("Z", "+00:00"))
+                if created_at < selected_at:
+                    unverified_reasons.append("before-selected-at")
+                    continue
+                if target and typ == "quote":
+                    match = target.get("postId") in item["referencedPostIds"]
+                elif typ == "reply":
+                    target_post = target.get("postId")
+                    target_author = target.get("authorId")
+                    matched_post = not target_post or target_post == item.get("inReplyToPostId") or target_post in item["referencedPostIds"]
+                    matched_author = not target_author or not item.get("inReplyToUserId") or str(item["inReplyToUserId"]) == str(target_author)
+                    match = matched_post and matched_author
             if quest.get("verificationPostId") and item.get("postId") != quest["verificationPostId"]:
                 match = False
+                unverified_reasons.append("no-matching-post")
             if quest.get("verificationPostId"):
                 player_id = state["player"].get("playerId")
                 if not player_id or str(item.get("authorId")) != str(player_id):
                     match = False
+                    unverified_reasons.append("playerIdUnknown" if not player_id else "playerIdMismatch")
             if match:
                 if not row.get("xpAwarded"):
                     row["status"] = "verified"
@@ -1375,6 +1423,18 @@ def run(a):
                     for contact in state["contacts"]:
                         if contact.get("conversationId") == item["conversationId"]:
                             contact["usedAt"] = when
+        pending_row = state["daily"].get(day)
+        if pending_row and pending_row.get("status") == "done-pending":
+            reason_priority = (
+                "playerIdUnknown", "playerIdMismatch", "author-mismatch", "before-quest-day", "after-quest-day",
+                "before-selected-at", "not-original-post", "topic-mismatch", "no-matching-post",
+            )
+            if verification_reason not in {"playerIdUnknown", "playerIdMismatch"}:
+                verification_reason = next(
+                    (code for code in reason_priority if code in unverified_reasons),
+                    "no-matching-post",
+                )
+            pending_row["verificationReason"] = verification_reason
         if a.followers is not None:
             _json(
                 {

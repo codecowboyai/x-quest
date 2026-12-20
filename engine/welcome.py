@@ -34,7 +34,7 @@ def payload(state=None):
         "facts": [
             {
                 "name": "version",
-                "value": "0.8.7",
+                "value": "0.8.8",
                 "source": "package",
                 "observedAt": now_utc(),
             }

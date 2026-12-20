@@ -17,7 +17,7 @@ def _filters():
 def connect_reason(state, row, now=None):
     """Return a stable rejection code or mark a genuine connect invitation."""
     now = now or datetime.now(timezone.utc)
-    excerpt = str(row.get("excerpt") or "").casefold()
+    excerpt = str(row.get("excerpt") or "").casefold().replace("\u2019", "'").replace("\u2018", "'")
     if not excerpt.strip():
         return "empty-excerpt"
     try:

@@ -104,11 +104,22 @@ def format_schedule(settings, zone_name):
 
 def topic_matches(text, topics):
     """Require at least one tagged topic term to occur in the supplied post."""
-    words = set(re.findall(r"[a-z0-9+#]+", str(text or "").casefold()))
+    words = {
+        token.lstrip("#")
+        for token in re.findall(r"[a-z0-9+#]+", str(text or "").casefold())
+    }
+    words.discard("")
     ignored = {"a", "an", "and", "about", "for", "from", "in", "of", "on", "the", "to", "with"}
+    ai_terms = {"openai", "genai", "aiagents", "chatgpt", "claude", "grok", "llm", "llms", "codex", "mcp"}
     for topic in topics or []:
-        terms = [word for word in re.findall(r"[a-z0-9+#]+", str(topic).casefold()) if word not in ignored]
-        if any(term in words or any(len(term) >= 4 and word.startswith(term[:4]) for word in words) for term in terms):
+        terms = [word.lstrip("#") for word in re.findall(r"[a-z0-9+#]+", str(topic).casefold())]
+        terms = [term for term in terms if term and term not in ignored]
+        if any(
+            term in words
+            or (term == "ai" and bool(words & ai_terms))
+            or any(len(term) >= 4 and word.startswith(term[:4]) for word in words)
+            for term in terms
+        ):
             return True
     return False
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 import hashlib, json, re
 from jsonschema import Draft202012Validator, FormatChecker
 from .resources import read_text
@@ -165,15 +164,10 @@ def assign(state, day, kind=None):
         "swapUsed": False,
     }
     if kind == "original-idea":
-        zone_name = state["player"].get("timezone", "UTC")
-        selected_local = datetime.fromisoformat(selected_at.replace("Z", "+00:00")).astimezone(ZoneInfo(zone_name))
-        from .authors import format_local_time
-
-        assigned_time = format_local_time(selected_local.strftime("%H:%M"), zone_name)
         row["topic"] = topic
         row["reason"] = f"An original post about {topic} can start a useful conversation from your own experience."
         row["angle"] = f"Share one specific lesson, observation, or experiment about {topic}."
-        row["winCondition"] = f"Post one original idea about {topic} after {assigned_time}. It must not be a reply, quote, or repost."
+        row["winCondition"] = f"Post one original idea about {topic} today ({day}). It must not be a reply, quote, or repost."
     elif kind == "follow-up":
         candidates = sorted(
             (
