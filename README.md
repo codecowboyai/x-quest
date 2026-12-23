@@ -6,13 +6,15 @@
 
 X Quest is a 30-day challenge companion for small X accounts, with one daily quest, relevant authors, honest verification, a follower goal, streaks, badges, and shareable progress.
 
+**Dashboard:** https://ai-experiment-hub.pages.dev/x-quest/
+
 **Beta:** for small X accounts using Grok Bot. Tell us what feels useful, confusing, or broken.
 
 - One quest a day
 - Author Radar and connect opportunities
 - Verified progress, XP, streaks, badges, and weekly share cards
 
-## Dashboard
+## Local dashboard
 
 Run `x-quest dashboard` to generate a self-contained `dashboard.html` from the current saved state. The sample screenshot is omitted here until it can be refreshed from the updated renderer.
 
